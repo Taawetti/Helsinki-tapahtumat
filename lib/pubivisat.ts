@@ -3,7 +3,10 @@
 
 import { helsinkiISO } from './helsinki-time'
 
-export const PUBIVISAT_SOURCE_URL = 'https://pubivisat.fi/helsinki'
+// Sivusto uudistettiin marraskuussa 2026: /helsinki on nyt pelkkä esittelysivu
+// ilman visalistaa (jäsentyi 0 visaa, todettu 28.11.2026). Viikon taulukko on
+// tässä osoitteessa samassa rakenteessa kuin ennen, joten parseRows toimii sellaisenaan.
+export const PUBIVISAT_SOURCE_URL = 'https://pubivisat.fi/tietovisa/helsingin-tietovisat'
 
 export const WEEKDAY_JS: Record<string, number> = {
   maanantai: 1,
@@ -30,7 +33,7 @@ export interface PubVisa {
   minute: number
 }
 
-// Parses the weekly quiz table on pubivisat.fi/helsinki.
+// Parses the weekly quiz table on pubivisat.fi/tietovisa/helsingin-tietovisat.
 //
 // The markup has two quirks (format change observed 2026-07):
 // 1. The name cell's <td> is left unclosed, so a lazy <td>…</td> regex merges

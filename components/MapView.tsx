@@ -901,7 +901,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
         ticketUrl: null,
         // Lähde omana vakiona: lib/pubivisat sisältää skraperin, jota ei pidä
         // vetää klienttinippuun pelkän osoitteen takia (= PUBIVISAT_SOURCE_URL).
-        infoUrl: 'https://pubivisat.fi/helsinki',
+        infoUrl: 'https://pubivisat.fi/tietovisa/helsingin-tietovisat',
         categories: [],
         source: 'pubivisat',
       } as Event]
