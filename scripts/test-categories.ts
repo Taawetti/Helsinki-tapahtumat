@@ -90,6 +90,9 @@ import tapahtumakorjausFile from '../data/tapahtumakorjaukset.json'
 import { koostaTilastot, helsinkiPaivanAlku, siirraPaivaa, paivatValilla, ratkaiseJakso, onLippukauppa, onLippuklikki, type KlikkiRivi } from '../lib/kavijatilastot'
 import { tulolahde } from '../lib/tulolahde'
 import { KASIN_LISATYT, kasinTapahtuma, kasinValilla, kasinTulevat } from '../lib/kasin-lisatyt'
+import { visanKuvaus, visaPaivana, isoViikko, visanTiedot } from '../lib/pubivisa-kuvaukset'
+import pubivisaKuvaukset from '../data/pubivisa-kuvaukset.json'
+import { parseRows as parsePubiRows } from '../lib/pubivisat'
 import { aktiivisetNostot, yhdistaNostot, type NostoMaaritys, type NostoTiedosto, nostonLammitysOsoitteet, ryhmitteleKuukausittain, kuukausiOtsikko, nostonKuukausi } from '../lib/nostot'
 import nostoFile from '../data/nostot.json'
 import { suodataJoulukonsertit, onJoulukausi } from '../lib/joulukonsertit'
@@ -5398,6 +5401,44 @@ odotettavat.push((async () => {
   for (const c of kCases) {
     if (c.ok) pass++
     else failures.push(`✗ käsin lisätyt: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Pubivisojen kuvaukset ja ajoitus (lib/pubivisa-kuvaukset) ─────────────────
+// Kuvausten pitää erota toisistaan 120 ensimmäisen merkin osalta: lib/tapahtumaperhe
+// niputtaa samalla etuliitteellä ("Tietovisa") alkavat tapahtumat yhdeksi
+// kortiksi, jos niillä on sama vähintään 100 merkin kuvaus.
+{
+  const visat = (pubivisaKuvaukset as unknown as { visat: Record<string, { fi: string; en: string }> }).visat
+  const slugit = Object.keys(visat)
+  const alut = new Map<string, string>()
+  const tormaykset: string[] = []
+  for (const kieli of ['fi', 'en'] as const) {
+    for (const s of slugit) {
+      const k = visanKuvaus(s, kieli) ?? ''
+      if (k.length < 100) continue
+      const avain = kieli + ':' + k.slice(0, 120)
+      if (alut.has(avain)) tormaykset.push(`${alut.get(avain)} = ${s}`)
+      else alut.set(avain, s)
+    }
+  }
+  const rivi = '<tr><td><a href="/helsingin-tietovisat/the-dubliner" rel="bookmark">The Dubliner</a></td><td><time>19:00</time></td><td>Runeberginkatu 53, 00260 Helsinki</td><td><a href="/x">Tiistai</a></td></tr>'
+  const jasennetty = parsePubiRows(rivi)
+  const pvCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'jokaisella visalla suomen- ja englanninkielinen kuvaus', ok: slugit.length >= 90 && slugit.every((s) => visat[s].fi?.length > 10 && visat[s].en?.length > 10), got: String(slugit.length) },
+    { name: 'kuvaukset eivät niputu (120 ensimmäistä merkkiä uniikkeja)', ok: tormaykset.length === 0, got: tormaykset.join(', ') },
+    { name: 'kuvauksissa ei sähköpostiosoitteita', ok: slugit.every((s) => [visat[s].fi, visat[s].en].every((t) => !/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(t))) },
+    { name: 'kuvaus on pelkkä teksti ilman lähde- tai tarkistuslausetta', ok: visanKuvaus('bar-bole', 'fi') === visat['bar-bole'].fi && !slugit.some((s) => /pubivisat\.fi|Varmista|Check with/.test(visanKuvaus(s, 'fi') + ' ' + visanKuvaus(s, 'en'))) },
+    { name: 'tuntematon tunniste: ei kuvausta, näytetään joka viikko', ok: visanKuvaus('ei-ole', 'fi') === null && visaPaivana('ei-ole', 2026, 12, 1) && visaPaivana(undefined, 2026, 12, 1) },
+    { name: 'parseRows poimii visasivun tunnisteen', ok: jasennetty[0]?.slug === 'the-dubliner', got: JSON.stringify(jasennetty) },
+    { name: 'ISO-viikko: su 29.11.2026 = 48, ti 1.12.2026 = 49, to 1.1.2026 = 1', ok: isoViikko(2026, 11, 29) === 48 && isoViikko(2026, 12, 1) === 49 && isoViikko(2026, 1, 1) === 1 },
+    { name: 'The Dubliner vain parittomina viikkoina (ti 1.12. vk 49 kyllä, ti 8.12. vk 50 ei)', ok: visaPaivana('the-dubliner', 2026, 12, 1) && !visaPaivana('the-dubliner', 2026, 12, 8) },
+    { name: 'Sörkan Ruusu vain ilmoitettuina päivinä', ok: visaPaivana('ravintola-sorkan-ruusu', 2026, 12, 9) && !visaPaivana('ravintola-sorkan-ruusu', 2026, 12, 2) },
+    { name: 'päättynyt visa ei näy (Third Place, Skifferin kertakokeilu)', ok: !visaPaivana('third-place-pasta-bar', 2026, 12, 2) && !visaPaivana('ravintola-skiffer', 2026, 12, 2) && visaPaivana('ravintola-skiffer-postipuisto', 2026, 12, 2) && !!visanTiedot('third-place-pasta-bar')?.paattynyt },
+  ]
+  for (const c of pvCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ pubivisojen kuvaukset: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
   }
 }
 

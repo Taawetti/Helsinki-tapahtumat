@@ -39,6 +39,9 @@ export interface PaikkaTieto {
   openingHours?: string | null
   rating?: number | null
   reviews?: number | null
+  /** Kortin oma kuvaus valmiiksi oikealla kielellä (pubivisat: lib/pubivisa-
+   *  kuvaukset). Kuratoitu esittely voittaa, jos sellainen on. */
+  kuvaus?: string | null
 }
 
 // Sama julistepaletti kuin paikkakorteissa (GuideInlineView) — kuvaton
@@ -110,7 +113,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
   // Kuratoitu esittely (lib/kuratoidut-esittelyt, omistaja 6.11.2026):
   // metakortin alle ja suunnitelman infokorttiin samalla kielellä kuin paneeli.
   const esittely = paikka ? paikanEsittely(paikka.name, paikka.address) : null
-  const esittelyTeksti = esittely ? (lang === 'en' ? esittely.en : esittely.fi) : null
+  const esittelyTeksti = esittely ? (lang === 'en' ? esittely.en : esittely.fi) : (paikka?.kuvaus ?? null)
   const suunnitelmaKlik = () => {
     if (!paikka) return
     if (suunnitelmassa) poistaViitteella(paikka.id)
@@ -337,7 +340,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
 
           {/* Esittely — sama paikka ja tyyli kuin ravintolan infopaneelissa */}
           {esittelyTeksti && (
-            <p className="text-white/60 text-sm leading-relaxed">{esittelyTeksti}</p>
+            <p className="text-white/60 text-sm leading-relaxed whitespace-pre-line">{esittelyTeksti}</p>
           )}
 
           {/* Jaa kavereille — identtinen tapahtumapaneelin kanssa */}

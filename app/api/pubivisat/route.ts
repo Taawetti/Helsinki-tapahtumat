@@ -4,6 +4,7 @@ import { PubVisa, fetchVisas, haunTila, PUBIVISAT_SOURCE_URL } from '@/lib/pubiv
 import { helsinkiISO, helsinkiToday } from '@/lib/helsinki-time'
 import { buildPlaceEnricher } from '@/lib/guide-data'
 import koordData from '@/data/pubivisa-koordinaatit.json'
+import { visanKuvaus, visaPaivana } from '@/lib/pubivisa-kuvaukset'
 
 // Geokoodatut varakoordinaatit osoitteen katuosalla avainnettuna —
 // generoitu scripts/geokoodaa-pubivisat.ts:llä (Nominatim, pk-seuturajaus).
@@ -21,9 +22,15 @@ function generateOccurrences(visa: PubVisa, startDate: Date, endDate: Date, inde
 
   // Skip address cleanup — keep as-is, strip postal code for street display
   const streetAddress = visa.address.replace(/,?\s*\d{5}\s*\w+\s*$/, '').trim()
+  // Visan oma kuvaus pubivisat.fi:n visasivun tiedoista (lib/pubivisa-kuvaukset).
+  // Ilman kuvausta jää vanha vakioteksti — se on alle 100 merkkiä, joten
+  // lib/tapahtumaperhe ei niputa eri baarien visoja sen perusteella.
+  const kuvausFi = visanKuvaus(visa.slug, 'fi')
+  const kuvausEn = visanKuvaus(visa.slug, 'en')
+  const visasivu = visa.slug ? `https://pubivisat.fi/helsingin-tietovisat/${visa.slug}` : PUBIVISAT_SOURCE_URL
 
   while (cursor <= endDate) {
-    if (cursor.getDay() === visa.weekday) {
+    if (cursor.getDay() === visa.weekday && visaPaivana(visa.slug, cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate())) {
       // Quiz times are Helsinki wall-clock — build the ISO with the Helsinki
       // offset so a 20.00 quiz doesn't shift to 23.00 on a UTC server.
       const y = cursor.getFullYear()
@@ -36,8 +43,10 @@ function generateOccurrences(visa: PubVisa, startDate: Date, endDate: Date, inde
       events.push({
         id: `pubivisa-${index}-${dateKey}`,
         title: `Tietovisa – ${visa.name}`,
-        shortDescription: `Viikoittainen tietovisa ${visa.name}ssa`,
-        description: `Viikoittainen tietovisa. Lähde: pubivisat.fi`,
+        // Lyhyt kuvaus = kuvauksen ensimmäinen virke (listakortin alarivi).
+        shortDescription: kuvausFi ? (kuvausFi.split('\n')[0].match(/^.*?[.!?](?=\s|$)/)?.[0] ?? kuvausFi.split('\n')[0]) : `Viikoittainen tietovisa ${visa.name}ssa`,
+        description: kuvausFi ?? `Viikoittainen tietovisa. Lähde: pubivisat.fi`,
+        ...(kuvausEn ? { descriptionEn: kuvausEn } : {}),
         startTime: startIso,
         endTime: endIso,
         location: {
@@ -54,7 +63,7 @@ function generateOccurrences(visa: PubVisa, startDate: Date, endDate: Date, inde
         isFree: true,
         price: null,
         ticketUrl: null,
-        infoUrl: PUBIVISAT_SOURCE_URL,
+        infoUrl: visasivu,
         categories: ['Tietovisa', 'Pubivisa', 'Baari'],
         source: 'linked-events',
       })

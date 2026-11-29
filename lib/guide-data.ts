@@ -22,6 +22,7 @@ import saunaCardData from '@/data/sauna-cards.json'
 import activityReasonData from '@/data/activity-reasons.json'
 import secondhandData from '@/data/secondhand.json'
 import { fetchVisas, nextOccurrenceISO } from '@/lib/pubivisat'
+import { visanKuvaus, visaPaivana } from '@/lib/pubivisa-kuvaukset'
 import { HELSINKI_NIGHTCLUBS } from '@/lib/helsinki-nightclubs'
 import type { Event } from '@/lib/types'
 import { suodataJoulukonsertit } from '@/lib/joulukonsertit'
@@ -550,11 +551,17 @@ export async function buildGuidePayload(slug: GuideDataSlug, origin: string): Pr
       // aikajärjestyksen ("tänään klo 19" ensin). Kuva/★/kotisivu
       // ravintoladatasta tiukalla nimi+osoite-matchilla (osumatta jäävä
       // rivi näytetään tekstijulisteena — parempi kuin väärä kuva).
+      // Kuvaus ja ajoitussääntö visasivun tiedoista (lib/pubivisa-kuvaukset);
+      // visa jolla ei ole tulevaa päivää (päättynyt) jätetään pois.
       const rows = visas
         .map((v) => {
+          const nextISO = nextOccurrenceISO(v, (y, kk, pv) => visaPaivana(v.slug, y, kk, pv))
+          if (!nextISO) return null
           const e = enrich(v.name, v.address)
-          return { ...v, nextISO: nextOccurrenceISO(v), image: e?.image ?? null, rating: e?.rating ?? null, www: e?.www ?? null }
+          return { ...v, nextISO, image: e?.image ?? null, rating: e?.rating ?? null, www: e?.www ?? null,
+            kuvaus: visanKuvaus(v.slug, 'fi'), kuvausEn: visanKuvaus(v.slug, 'en') }
         })
+        .filter((r): r is NonNullable<typeof r> => r !== null)
         .sort((a, b) => a.nextISO.localeCompare(b.nextISO))
       return { visas: rows }
     }

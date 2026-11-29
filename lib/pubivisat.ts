@@ -31,6 +31,9 @@ export interface PubVisa {
   weekday: number
   hour: number
   minute: number
+  /** pubivisat.fi:n visasivun tunniste (/helsingin-tietovisat/<slug>):
+   *  avain kuvauksiin (lib/pubivisa-kuvaukset) ja kortin linkki. */
+  slug?: string
 }
 
 // Parses the weekly quiz table on pubivisat.fi/tietovisa/helsingin-tietovisat.
@@ -86,7 +89,8 @@ export function parseRows(html: string): PubVisa[] {
 
     if (!isHelsinki) continue
 
-    results.push({ name, address, weekday, hour, minute })
+    const slug = tr.match(/href="\/helsingin-tietovisat\/([a-z0-9-]+)"/i)?.[1]?.toLowerCase()
+    results.push({ name, address, weekday, hour, minute, ...(slug ? { slug } : {}) })
   }
 
   return results
@@ -94,7 +98,10 @@ export function parseRows(html: string): PubVisa[] {
 
 // Next Helsinki-calendar occurrence of the quiz's weekday, as an ISO timestamp
 // with the correct Helsinki offset (works on UTC servers; used by SEO JSON-LD).
-export function nextOccurrenceISO(visa: PubVisa): string {
+// kelpaa: visasivun ajoitussääntö (lib/pubivisa-kuvaukset visaPaivana) —
+// esim. vain parittomat viikot. null, jos sopivaa päivää ei ole 20 viikossa
+// (visa on päättynyt tai sen ilmoitetut päivät ovat menneet).
+export function nextOccurrenceISO(visa: PubVisa, kelpaa: (y: number, kk: number, pv: number) => boolean = () => true): string | null {
   const hkiNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Helsinki' }))
   const diff = (visa.weekday - hkiNow.getDay() + 7) % 7
   const target = new Date(hkiNow)
@@ -102,7 +109,13 @@ export function nextOccurrenceISO(visa: PubVisa): string {
   const passedToday = diff === 0 &&
     (hkiNow.getHours() > visa.hour || (hkiNow.getHours() === visa.hour && hkiNow.getMinutes() >= visa.minute))
   if (passedToday) target.setDate(target.getDate() + 7)
-  return helsinkiISO(target.getFullYear(), target.getMonth() + 1, target.getDate(), visa.hour, visa.minute)
+  for (let viikko = 0; viikko < 20; viikko++) {
+    if (kelpaa(target.getFullYear(), target.getMonth() + 1, target.getDate())) {
+      return helsinkiISO(target.getFullYear(), target.getMonth() + 1, target.getDate(), visa.hour, visa.minute)
+    }
+    target.setDate(target.getDate() + 7)
+  }
+  return null
 }
 
 let cachedVisas: PubVisa[] | null = null

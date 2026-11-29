@@ -53,6 +53,9 @@ export interface VisaRow extends PubVisa {
   image?: string | null
   rating?: number | null
   www?: string | null
+  /** Infokortin kuvaus (lib/pubivisa-kuvaukset), suomeksi ja englanniksi. */
+  kuvaus?: string | null
+  kuvausEn?: string | null
 }
 export interface GuidePayload {
   saunas?: SaunaRow[]
@@ -369,7 +372,8 @@ export default function GuideInlineView({ slug, onBack, onSwitch, onEventClick, 
           <CardGrid>
             {(data.visas ?? []).map((v, i) => (
               <PlaceCard key={`${v.name}-${i}`} onOpen={setValittu} paikka={{ ...v, id: `${v.name}-${i}`, emoji: '🧠', kicker: t('guides.kicker_quiz'),
-                topBadge: v.rating != null ? `★ ${v.rating.toFixed(1)}` : null, bottomChip: visaTime(v.nextISO, lang) }} />
+                topBadge: v.rating != null ? `★ ${v.rating.toFixed(1)}` : null, bottomChip: visaTime(v.nextISO, lang),
+                kuvaus: (lang === 'en' ? v.kuvausEn : v.kuvaus) ?? null }} />
             ))}
           </CardGrid>
         </div>
