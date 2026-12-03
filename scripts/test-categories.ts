@@ -140,6 +140,9 @@ import { toEvent, lahdeIdsta, eventToPageData, kelpoJakoId, kelpoPaiva, etsiTapa
 import { HELSINKI_NIGHTCLUBS } from '../lib/helsinki-nightclubs'
 import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
 import { onYoelamaa } from '../lib/picks'
+import { valitsePoiminnat } from '../lib/picks'
+import { ensiruudunSiemen, SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
+import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
 import { haeKahdessaVaiheessa, tapahtumaHakuParams, ESILADATTAVAT, lammitettavatParams, sivumaara, SIVUN_PAIVAT } from '../lib/events-fetch'
@@ -5463,6 +5466,69 @@ odotettavat.push((async () => {
   }
 }
 
+// ── Sama esitys, kun otsikon sanat ovat eri järjestyksessä (lib/sama-esitys) ──
+// Yöelämä-listassa 3.12.2026 sama ilta näkyi kahtena korttina, koska toinen
+// lähde lisäsi sarjan nimen otsikon eteen tai esiintyjiä väliin. Mitattu
+// kuukauden datalla (2 962 tapahtumaa): 24 uutta yhdistyvää paria, kaikki
+// aitoja kaksoiskappaleita.
+{
+  const e = (title: string, paikka: string, klo = '22:00', o: Record<string, unknown> = {}) => ({ title, startTime: `2026-12-04T${klo}:00+02:00`, location: { name: kanoninenPaikannimi(paikka) }, ...o })
+  const dCases: { name: string; ok: boolean }[] = [
+    { name: 'sarjan nimi edessä: "pearl: Quelza (FR)" = "Quelza (FR)"', ok: onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku'), e('Quelza (FR)', 'Club Kaiku')) },
+    { name: 'esiintyjiä välissä: INTERLINK-illat Post Barissa', ok: onSamaEsitys(e('INTERLINK: Marcal, Paula Koski, CEB', 'Post Bar'), e('INTERLINK: PAULA KOSKI', 'Post Bar')) },
+    { name: '"Kaiku presents: Mia Koden (UK)" = "Mia Koden (UK)"', ok: onSamaEsitys(e('Kaiku presents: Mia Koden (UK)', 'Kaiku'), e('Mia Koden (UK)', 'Kaiku')) },
+    { name: '"Savoyn uusivuosi: Vilma Jää" = "Vilma Jää"', ok: onSamaEsitys(e('Savoyn uusivuosi: Vilma Jää', 'Savoy-teatteri'), e('Vilma Jää', 'Savoy-teatteri')) },
+    { name: 'yhden sanan otsikko ei yhdisty ("Satutunti" vs "Venäjänkielinen satutunti")', ok: !onSamaEsitys(e('Satutunti', 'Oodi', '10:00'), e('Venäjänkielinen satutunti', 'Oodi', '10:00')) },
+    { name: 'eri alkuminuutti ei yhdisty sanajoukolla', ok: !onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku', '22:00'), e('Quelza (FR)', 'Kaiku', '23:00')) },
+    { name: 'eri paikka ei yhdisty sanajoukolla', ok: !onSamaEsitys(e('Kaiku presents: Mia Koden (UK)', 'Kaiku'), e('Mia Koden (UK)', 'Ääniwalli')) },
+    { name: 'oletusaika (startTimeApprox) ei riitä sanajoukkoon', ok: !onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku', '19:00', { startTimeApprox: true }), e('Quelza (FR)', 'Kaiku', '22:00')) },
+    { name: 'sana-alkusääntö toimii ennallaan 90 min sisällä', ok: onSamaEsitys(e('Neljä Ruusua', 'Tavastia', '20:00'), e('Neljä Ruusua + lämppäri', 'Tavastia', '21:00')) },
+    { name: 'Club Kaiku on Kaiku', ok: kanoninenPaikannimi('Club Kaiku') === 'Kaiku' && kanoninenPaikannimi('Kaiku') === 'Kaiku' },
+  ]
+  for (const c of dCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ sama esitys (sanajoukko): ${c.name}`)
+  }
+}
+
+// ── Ensiruudun siemen koko datasta (lib/ensiruudun-siemen) ───────────────────
+// Omistaja 3.12.2026: "sivu näyttää eka jotain muita tapahtumia ja yhtäkkiä
+// päivittää ne johonkin muuhun". Siemen oli 50 LinkedEvents-tapahtumaa, ja
+// nostot ja parhaat poiminnat valittiin uudelleen kun kaikki lähteet tulivat.
+// Invariantti: siemenestä lasketut nostot ja poiminnat = koko datasta lasketut.
+{
+  const NYT = Date.parse('2026-12-03T10:00:00+02:00')
+  const paikat = ['Tavastia', 'Bar Loose', 'Korjaamo', 'Musiikkitalo', 'Savoy', 'On the Rocks', 'Kaiku', 'Storyville', 'Oodi', 'Kirjasto']
+  const taysi: Event[] = Array.from({ length: 140 }, (_, i) => mkEvent({
+    id: `s${i}`,
+    title: i % 7 === 0 ? `Tietovisa – Baari ${i}` : i % 5 === 0 ? `Lukupiiri ${i}` : `Yhtye ${i} keikka`,
+    startTime: `2026-12-03T${String(10 + (i % 13)).padStart(2, '0')}:${i % 2 ? '30' : '00'}:00+02:00`,
+    description: 'Pitkä kuvaus '.repeat(20),
+    categories: i % 7 === 0 ? ['Tietovisa', 'Baari'] : i % 5 === 0 ? ['kirjastot'] : ['Musiikki', 'Keikka'],
+    location: { name: paikat[i % paikat.length], streetAddress: '', city: 'Helsinki' },
+    image: i % 3 === 0 ? null : `https://example.com/${i}.jpg`,
+    vibes: i % 7 === 0 ? ['baari'] : i % 5 === 0 ? ['tyopaja'] : ['keikka'],
+  }))
+  const jarj = (l: Event[]) => l.filter((e) => onTulossa(e, NYT)).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+  const siemen = ensiruudunSiemen(taysi, NYT)
+  const hT = valitseHero(jarj(taysi), 5), hS = valitseHero(jarj(siemen), 5)
+  const pT = valitsePoiminnat(jarj(taysi), hT), pS = valitsePoiminnat(jarj(siemen), hS)
+  const samat = (a: Event[], b: Event[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id)
+  const sCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'siemen on osajoukko eikä koko lista', ok: siemen.length < taysi.length && siemen.length >= SIEMENEN_KOKO, got: String(siemen.length) },
+    { name: 'nostot siemenestä = nostot koko datasta', ok: hT.length > 0 && samat(hT, hS), got: `${hT.map((e) => e.id)} vs ${hS.map((e) => e.id)}` },
+    { name: 'parhaat poiminnat siemenestä = koko datasta', ok: pT.length > 0 && samat(pT, pS), got: `${pT.length} vs ${pS.length}` },
+    { name: 'ei toistoa, aikajärjestys', ok: new Set(siemen.map((e) => e.id)).size === siemen.length && siemen.every((e, i) => i === 0 || new Date(siemen[i - 1].startTime).getTime() <= new Date(e.startTime).getTime()) },
+    { name: 'kuvauksesta vain alku (sarjasäännön vertaama osa) ja kevyt-lippu päälle, lyhyt kuvaus säilyy', ok: siemen.every((e) => e.description.length === 120 && e.kevyt === true && e.shortDescription.length > 0) },
+    { name: 'mennyt tapahtuma ei päädy siemeneen', ok: !ensiruudunSiemen([mkEvent({ id: 'vanha', title: 'Eilinen keikka', startTime: '2026-12-02T20:00:00+02:00' }), ...taysi], NYT).some((e) => e.id === 'vanha') },
+    { name: 'onTulossa: käynnissä 3 h alusta ilman loppuaikaa, loppuajalla sen mukaan', ok: onTulossa({ startTime: '2026-12-03T08:00:00+02:00', endTime: null }, NYT) && !onTulossa({ startTime: '2026-12-03T06:00:00+02:00', endTime: null }, NYT) && onTulossa({ startTime: '2026-12-03T06:00:00+02:00', endTime: '2026-12-03T12:00:00+02:00' }, NYT) },
+  ]
+  for (const c of sCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ ensiruudun siemen: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
 // ── Yöelämä-kategoria (lib/picks onYoelamaa, lib/kide-luokat) ────────────────
 // Omistaja 3.12.2026: Googlesta haulla "yöelämä helsinki tänään" tullut näki
 // klassisen pianon konsertin, kuoron ja äänimaljarentoutuksen. Syyt: suodatin
@@ -5717,7 +5783,7 @@ odotettavat.push((async () => {
     { name: 'esityskausi + "ennakko" (Taru hohtavasta helmestä) → sama', ok: onSamaEsitys(E('Taru hohtavasta helmestä', '2026-11-14T11:00:00Z', { name: 'Suomen Kansallisteatteri', lat: 60.172485, lon: 24.943838 }, { endTime: '2026-12-19T14:00:00Z' }), E('Taru hohtavasta helmestä ennakko', '2026-11-14T13:00:00+02:00', { name: 'Suomen Kansallisteatteri', lat: 60.17253, lon: 24.94353 })) },
     { name: 'tarkkeet eivät erota: Uuspõld vs Uuspold (17Z = 19 +02) → sama', ok: onSamaEsitys(E('Jan Uuspõld STAND-UP (eesti keeles)', '2026-11-25T17:00:00Z', { name: 'Savoy-teatteri', lat: 60.16663, lon: 24.947306 }), E('Jan Uuspold STAND-UP', '2026-11-25T19:00:00+02:00', { name: 'Savoy-teatteri', lat: 60.166639, lon: 24.947417 })) },
     { name: 'lyhyt yksisanainen otsikko ("Jazz") → EI sama; "Nightwish" (9 merkkiä) → sama', ok: !onSamaEsitys(E('Jazz', '2026-11-05T19:00:00+02:00', KT), E('Jazz Night', '2026-11-05T19:00:00+02:00', KT)) && onSamaEsitys(E('Nightwish', '2026-11-05T19:00:00+02:00', KT), E('Nightwish: Yesterwynde', '2026-11-05T19:00:00+02:00', KT)) },
-    { name: 'täsmälleen sama otsikko → false (avain hoitaa); eri päivä → false; ei sana-alku → false', ok: !onSamaEsitys(E('Cory Henry', '2026-11-29T19:00:00+02:00', KT), E('Cory Henry', '2026-11-29T19:00:00+02:00', KT)) && !onSamaEsitys(E('Cory Henry', '2026-11-28T19:00:00+02:00', KT), E('Cory Henry: A Jam Good Time', '2026-11-29T19:00:00+02:00', KT)) && !onSamaEsitys(E('Cory Henry', '2026-11-29T19:00:00+02:00', KT), E('Henry Cory Live', '2026-11-29T19:00:00+02:00', KT)) },
+    { name: 'täsmälleen sama otsikko → false (avain hoitaa); eri päivä → false; vain yksi yhteinen sana → false', ok: !onSamaEsitys(E('Cory Henry', '2026-11-29T19:00:00+02:00', KT), E('Cory Henry', '2026-11-29T19:00:00+02:00', KT)) && !onSamaEsitys(E('Cory Henry', '2026-11-28T19:00:00+02:00', KT), E('Cory Henry: A Jam Good Time', '2026-11-29T19:00:00+02:00', KT)) && !onSamaEsitys(E('Cory Henry', '2026-11-29T19:00:00+02:00', KT), E('Henry Rollins Live', '2026-11-29T19:00:00+02:00', KT)) },
     { name: 'paikkasuhde: sama; +kaupunki sama; +muu sana eri toimipiste; eri nimi; tyhjä tuntematon', ok: paikkasuhde('Kulttuuritalo', 'Kulttuuritalo') === 'sama' && paikkasuhde('Kulttuuritalo', 'Kulttuuritalo Helsinki') === 'sama' && paikkasuhde('Ravintola Skiffer', 'Ravintola Skiffer Postipuisto') === 'eri-toimipiste' && paikkasuhde('Stoa', 'Itäkeskuksen kirjasto') === 'eri-nimi' && paikkasuhde('', 'Stoa') === 'tuntematon' },
     { name: 'paikkasuhde: kaupungin genetiivi edessä → sama; muu etusana (KULT, …; Arena-näyttämö …) → eri nimi', ok: paikkasuhde('Kulttuuritalo', 'Helsingin Kulttuuritalo') === 'sama' && paikkasuhde('Helsingin Kulttuuritalo', 'Kulttuuritalo') === 'sama' && paikkasuhde('Kulttuuritalo', 'KULT, Kulttuuritalo') === 'eri-nimi' && paikkasuhde('Helsingin kaupunginteatteri', 'Arena-näyttämö - Helsingin kaupunginteatteri') === 'eri-nimi' && paikkasuhde('Espoon kulttuurikeskus', 'Kulttuurikeskus') === 'sama' },
     { name: 'lippu.fi "Helsingin Kulttuuritalo" ilman koordinaatteja + kulttuuritalo.fi (oletusaika, SOLD OUT -liite) → sama; "KULT, Kulttuuritalo" ilman koordinaatteja → EI sama', ok: onSamaEsitys(E('Europe - The Final Countdown 40th Anniversary Tour', '2026-11-25T19:00:00+02:00', { name: 'Helsingin Kulttuuritalo' }), E('Europe – The Final Countdown 40th Anniversary Tour (SOLD OUT!)', '2026-11-25T19:00:00+02:00', KT2, { startTimeApprox: true })) && !onSamaEsitys(E('Kult: Joshua Idehen', '2026-12-03T19:00:00+02:00', { name: 'KULT, Kulttuuritalo' }), E('KULT: Joshua Idehen + HYRYSYSY', '2026-12-03T19:00:00+02:00', KT2, { startTimeApprox: true })) },

@@ -8,9 +8,9 @@ import { Event, Activity, Restaurant, DateFilter, PriceFilter, CATEGORIES, VIBES
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
 import { TERRACE_REGEX } from '@/lib/nightlife'
-import { valitseHero, onVisa, poimintaPisteet, poimintaJarjestys, onYoelamaa } from '@/lib/picks'
-import { isOutsideTargetAudience, isPrimaryPick } from '@/lib/audience'
-import { samaTapahtumaSarja, ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
+import { valitseHero, valitsePoiminnat, poimintaJarjestys, onYoelamaa } from '@/lib/picks'
+import { onTulossa } from '@/lib/tulevat'
+import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
 import MuseoOsio from '@/components/MuseoOsio'
 import { helsinkiDateOf, helsinkiToday, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
@@ -988,15 +988,9 @@ export default function HomeClient({
   useEffect(() => { setNowTs(Date.now()) }, [])
   const upcomingEvents = useMemo(() => {
     if (!nowTs) return events
-    return events.filter((e) => {
-      const startTs = new Date(e.startTime).getTime()
-      if (startTs > nowTs) return true
-      if (e.endTime) return new Date(e.endTime).getTime() >= nowTs
-      // Ajaton tapahtuma (00.00-sentinel, esim. lippu.fi:n päivätarkkuus) on
-      // "koko päivän" — 3 h sääntö olisi piilottanut sen jo aamuyöllä.
-      if (tuntematonAika(e.startTime)) return helsinkiDateOf(e.startTime) >= helsinkiToday()
-      return nowTs - startTs < 3 * 60 * 60 * 1000
-    })
+    // Sääntö on lib/tulevat: palvelimen siemen (lib/ensiruudun-siemen)
+    // karsii samalla funktiolla, jotta nostot eivät vaihdu hydraatiossa.
+    return events.filter((e) => onTulossa(e, nowTs))
   }, [events, nowTs])
 
 // Vibe-based client filter on top of API results
@@ -1162,52 +1156,10 @@ export default function HomeClient({
   // vanhat vaakakarusellit). Kuratointi lokaalisti kiinnostavaksi: kuvalliset,
   // keikat, festarit ja isot jutut kärkeen; pubivisa-spam (196 samaa) pohjalle
   // ja rajattu max 2:een; heron 5 nostoa pois ettei sama toistu. Cap ~18.
-  const bestPicks = useMemo(() => {
-    const heroIds = new Set(heroGigs.map((e) => e.id))
-    // Pisteet lib/picksissä (poimintaPisteet): sama ideologia kategoria- ja
-    // kaupunginosalistoissa (omistaja 24.9.2026), joten se ei saa asua tässä.
-    const score = poimintaPisteet
-    const ranked = baseEvents
-      // Kohderyhmärajaus (18–40, lib/audience): lapsi-/nuoriso-/seniori-/
-      // käsityökerhotapahtumat EIVÄT kuulu poimintoihin — sakotus ei riitä,
-      // koska ohut päivä täyttää ruudukon sakotetuillakin (mitattu 24.8.:
-      // maanantain poiminnat olivat leikkipuistojumppaa ja neulekerhoja).
-      // Kategoriat, haku ja koCat-listat näyttävät ne edelleen.
-      .filter((e) => !heroIds.has(e.id) && !isOutsideTargetAudience(e))
-      // KAKSI KORIA (omistaja 25.8.): ykköskori = kulttuurikategoriat +
-      // festivaalit (lib/audience isPrimaryPick) aina ensin; kakkoskori
-      // (kierrokset, kirjastoillat ym.) täyttää vasta kun ykkönen ei riitä.
-      .map((e) => ({ e, s: score(e), tier: isPrimaryPick(e) ? 1 : 2 }))
-      .sort((a, b) => a.tier - b.tier || b.s - a.s)
-    // Kaksi kattoa (omistaja 25.8.: "30 korttia voisi olla hyvä ... älä
-    // väkisin tuo 30"): ykköskori (kulttuuri + festarit) saa kasvattaa
-    // ruudukon 30:een asti, mutta kakkoskori ja ylijäämävisat täyttävät
-    // enintään 18:aan — ruudukkoa ei koskaan pumpata täyteen täytteellä.
-    const TIER1_CAP = 30
-    const FILL_CAP = 18
-    const out: Event[] = []
-    const overflowQuiz: Event[] = []
-    let quizzes = 0
-    for (const { e, tier } of ranked) {
-      if (out.length >= TIER1_CAP) break
-      if (tier === 2 && out.length >= FILL_CAP) break // kakkoskori ei täytä yli 18:n
-      // Perhekaksoset pois: sama tapahtuma eri lähteistä/lipputyypeistä ei
-      // toistu ruudukossa eikä duplikoi heron nostoa (id-vertailu ei riitä,
-      // koska rivit ovat eri id:illä — ks. lib/tapahtumaperhe).
-      // Sarjasääntö (ei päivärajausta): viikkonäkymässä saman esityksen
-      // to+pe-näytökset eivät vie kahta korttia.
-      if (out.some((p) => samaTapahtumaSarja(p, e)) || heroGigs.some((h) => samaTapahtumaSarja(h, e))) continue
-      if (onVisa(e)) {
-        if (quizzes >= 2) { overflowQuiz.push(e); continue } // yli 2 visaa → loppuun
-        quizzes++
-      }
-      out.push(e)
-    }
-    // Täytä ruudukko ylijäämävisoilla jos kärki jäisi ohueksi (visapainotteinen
-    // päivä) — visat pysyvät pohjalla, mutta ruudukko ei jää 2 kortin levyiseksi.
-    for (const e of overflowQuiz) { if (out.length >= FILL_CAP) break; out.push(e) }
-    return out
-  }, [baseEvents, heroGigs])
+  // Valinta on lib/picksissä (valitsePoiminnat): palvelimen siemen
+  // (lib/ensiruudun-siemen) laskee samat poiminnat koko datasta, jotta ruudukko
+  // ei vaihdu kun selain saa loput lähteet.
+  const bestPicks = useMemo(() => valitsePoiminnat(baseEvents, heroGigs), [baseEvents, heroGigs])
 
   // "⏰ Seuraavaksi" — puhdas aikajärjestys (omistaja 6.9.2026): "kello on
   // 19.30, mihin ehdin vielä?". Kaksi lohkoa: seuraavaksi ALKAVAT alkamis-
@@ -2060,8 +2012,12 @@ export default function HomeClient({
               {!loading && baseEvents.length > 0 && !haku && (
                 <div className="hidden md:flex items-center gap-2 -mb-1">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#5fd9a6', boxShadow: '0 0 8px rgba(95,217,166,.8)', animation: 'pulse-glow 2s ease-in-out infinite' }} />
+                  {/* Osittaisella datalla luku olisi siemenen koko ("80 tapahtumaa
+                      tänään" → 215). Rivi pysyy paikallaan, jotta mikään ei hypi. */}
                   <span className="text-[13px] font-bold" style={{ color: 'rgba(255,255,255,.55)' }}>
-                    {baseEvents.length} {dateFilter === 'today' || dateFilter === 'tonight' ? t('discover.events_today') : t('discover.events_count')}
+                    {osittainen
+                      ? t('discover.fetching_short')
+                      : `${baseEvents.length} ${dateFilter === 'today' || dateFilter === 'tonight' ? t('discover.events_today') : t('discover.events_count')}`}
                   </span>
                 </div>
               )}

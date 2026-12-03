@@ -5,6 +5,8 @@
 import HomeClient from '@/components/HomeClient'
 import type { GuideSlug, GuidePayload } from '@/components/GuideInlineView'
 import { fetchInitialEvents } from '@/lib/fetchInitialEvents'
+import { haeEnsiruudunSiemen } from '@/lib/ensiruudun-siemen'
+import { tapahtumaHakuParams } from '@/lib/events-fetch'
 import { getDateRange } from '@/lib/utils'
 import { helsinkiToday } from '@/lib/helsinki-time'
 import { haeNostot, type NostoTiedosto } from '@/lib/nostot'
@@ -73,8 +75,30 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       : ['today', 'tomorrow', 'weekend', 'week']
 
   const tyhja = { events: [], total: 0 }
-  const hae = (f: DateFilter, start: string, end: string) =>
-    tarvitaan.includes(f) ? fetchInitialEvents(start, end) : Promise.resolve(tyhja)
+  const base = omaOrigin()
+  // Esirenderöinnin kello: sama luku karsii siemenen menneet tapahtumat täällä
+  // ja selaimen ensimmäisessä renderissä (HomeClient nowTs).
+  // eslint-disable-next-line react-hooks/purity -- palvelimen kello luetaan tarkoituksella renderissä: sama luku kulkee propsina selaimeen
+  const luotu = Date.now()
+
+  // SIEMEN KOKO DATASTA niille ikkunoille, joissa näkyy "Illan nostot"
+  // (lib/ensiruudun-siemen): etusivu ja päiväsivut. Aihepiiri-, kaupunginosa-,
+  // opas- ja hakusivuilla nostoja ei piirretä, joten niille riittää kevyt
+  // LinkedEvents-siemen. Viikkoikkuna jää aina kevyeksi: sen kooste on 1,8 Mt
+  // (mitattu 24.9.2026), eikä mikään sivu avaudu nostoineen viikkoon.
+  const nostotNakyvat = !(initialGuide || initialVibes?.length || initialHood || initialMode || initialEvent || initialSearch)
+  const hae = async (f: DateFilter, start: string, end: string) => {
+    if (!tarvitaan.includes(f)) return tyhja
+    if (nostotNakyvat && f !== 'week') {
+      const params = tapahtumaHakuParams({ dateFilter: f, page: 1, municipality: 'helsinki', bbox: '', activeCategories: [] })
+      // Tämän päivän siemeneen myös illan voittajat (Illalla-siru käyttää
+      // samaa siementä rajattuna iltaan).
+      const ilta = f === 'today' ? getDateRange('tonight').startAfter : undefined
+      const taysi = await haeEnsiruudunSiemen(base, params, luotu, ilta ? { iltaAlkaen: new Date(ilta).getTime() } : {})
+      if (taysi) return taysi
+    }
+    return fetchInitialEvents(start, end)
+  }
 
   // "✦ TULOSSA" (lib/nostot) haetaan AINA, myös laskeutumissivuilla ja jaetun
   // linkin avauksessa: käyttäjä päätyy etusivunäkymään sulkemalla paneelin tai
@@ -83,8 +107,6 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
   // jaetun linkin kautta tulleen ilman nostoa heti paneelin suljettuaan —
   // juuri sen käyttäjän, jolle nosto on mainostajalle arvokkain. Haku on
   // välimuistissa 5 min ja kulkee rinnakkain päiväikkunoiden kanssa.
-  const base = omaOrigin()
-
   const [todayData, tomorrowData, weekendData, weekData, nostot] = await Promise.all([
     hae('today',    todayRange.start,    todayRange.end),
     hae('tomorrow', tomorrowRange.start, tomorrowRange.end),
@@ -111,8 +133,7 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       heroAsHeading={heroAsHeading ?? !(initialGuide || initialVibes?.length || initialHood || initialPriceFilter || initialMode || initialDateFilter || initialEvent || initialSearch)}
       preloadedData={{
         // Esirenderöinnin kello: ensimmäisen renderin "nyt" (HomeClient nowTs).
-        // eslint-disable-next-line react-hooks/purity -- palvelimen kello luetaan tarkoituksella renderissä: sama luku kulkee propsina selaimeen
-        luotu:    Date.now(),
+        luotu,
         today:    { start: todayRange.start,    end: todayRange.end,    events: todayData.events,    total: todayData.total    },
         tomorrow: { start: tomorrowRange.start, end: tomorrowRange.end, events: tomorrowData.events, total: tomorrowData.total },
         weekend:  { start: weekendRange.start,  end: weekendRange.end,  events: weekendData.events,  total: weekendData.total  },

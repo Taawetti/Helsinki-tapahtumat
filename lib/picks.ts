@@ -26,7 +26,7 @@ import { Event } from './types'
 import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti } from './audience'
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
 import { nightlifeScore, COMMUNITY_DAYTIME_REGEX } from './nightlife'
-import { karsiTapahtumaSarjat } from './tapahtumaperhe'
+import { karsiTapahtumaSarjat, samaTapahtumaSarja } from './tapahtumaperhe'
 import { helsinkiHourOf, helsinkiMinutesOfDay } from './helsinki-time'
 
 /** Tietovisat. 438 riviä korpuksessa ja niistä kuvallisia vain 10 — vanhaa
@@ -445,4 +445,54 @@ export function valitseHero(events: Event[], n = 5, vaadiKuva = true): Event[] {
   // Käsin nostetut ensin, sitten sama järjestys kuin valinnassa. Tämä on myös
   // iltapushin oletusnosto (ranked[0]) ja somevideon korttijärjestys.
   return out.sort((a, b) => Number(!!b.illanNosto) - Number(!!a.illanNosto) || heroJarjestys(a, b))
+}
+
+/** "Parhaat poiminnat" -ruudukko: kuvalliset keikat, festarit ja isot jutut
+ *  kärkeen; pubivisat pohjalle ja enintään kaksi; heron nostot pois, ettei sama
+ *  toistu. Asui aiemmin HomeClientissä; siirretty tänne 3.12.2026, jotta
+ *  palvelimen siemen (lib/ensiruudun-siemen) valitsee samat kortit koko datasta
+ *  eikä ruudukko vaihdu, kun selain saa loput lähteet. */
+export function valitsePoiminnat(baseEvents: readonly Event[], heroGigs: readonly Event[]): Event[] {
+  const heroIds = new Set(heroGigs.map((e) => e.id))
+  const score = poimintaPisteet
+  const ranked = baseEvents
+    // Kohderyhmärajaus (18–40, lib/audience): lapsi-/nuoriso-/seniori-/
+    // käsityökerhotapahtumat EIVÄT kuulu poimintoihin — sakotus ei riitä,
+    // koska ohut päivä täyttää ruudukon sakotetuillakin (mitattu 24.8.:
+    // maanantain poiminnat olivat leikkipuistojumppaa ja neulekerhoja).
+    // Kategoriat, haku ja koCat-listat näyttävät ne edelleen.
+    .filter((e) => !heroIds.has(e.id) && !isOutsideTargetAudience(e))
+    // KAKSI KORIA (omistaja 25.8.): ykköskori = kulttuurikategoriat +
+    // festivaalit (lib/audience isPrimaryPick) aina ensin; kakkoskori
+    // (kierrokset, kirjastoillat ym.) täyttää vasta kun ykkönen ei riitä.
+    .map((e) => ({ e, s: score(e), tier: isPrimaryPick(e) ? 1 : 2 }))
+    .sort((a, b) => a.tier - b.tier || b.s - a.s)
+  // Kaksi kattoa (omistaja 25.8.: "30 korttia voisi olla hyvä ... älä
+  // väkisin tuo 30"): ykköskori (kulttuuri + festarit) saa kasvattaa
+  // ruudukon 30:een asti, mutta kakkoskori ja ylijäämävisat täyttävät
+  // enintään 18:aan — ruudukkoa ei koskaan pumpata täyteen täytteellä.
+  const TIER1_CAP = 30
+  const FILL_CAP = 18
+  const out: Event[] = []
+  const overflowQuiz: Event[] = []
+  let quizzes = 0
+  for (const { e, tier } of ranked) {
+    if (out.length >= TIER1_CAP) break
+    if (tier === 2 && out.length >= FILL_CAP) break // kakkoskori ei täytä yli 18:n
+    // Perhekaksoset pois: sama tapahtuma eri lähteistä/lipputyypeistä ei
+    // toistu ruudukossa eikä duplikoi heron nostoa (id-vertailu ei riitä,
+    // koska rivit ovat eri id:illä — ks. lib/tapahtumaperhe).
+    // Sarjasääntö (ei päivärajausta): viikkonäkymässä saman esityksen
+    // to+pe-näytökset eivät vie kahta korttia.
+    if (out.some((p) => samaTapahtumaSarja(p, e)) || heroGigs.some((h) => samaTapahtumaSarja(h, e))) continue
+    if (onVisa(e)) {
+      if (quizzes >= 2) { overflowQuiz.push(e); continue } // yli 2 visaa → loppuun
+      quizzes++
+    }
+    out.push(e)
+  }
+  // Täytä ruudukko ylijäämävisoilla jos kärki jäisi ohueksi (visapainotteinen
+  // päivä) — visat pysyvät pohjalla, mutta ruudukko ei jää 2 kortin levyiseksi.
+  for (const e of overflowQuiz) { if (out.length >= FILL_CAP) break; out.push(e) }
+  return out
 }

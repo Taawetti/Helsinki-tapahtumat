@@ -58,6 +58,9 @@ export const PAIKANNIMET: Paikannimi[] = [
   { nimi: 'Oluthuone HAKA', variantit: [] },
   { nimi: 'Liszt-instituutti - Unkarin kulttuurikeskus', variantit: [] },
   { nimi: 'John Scott’s Arkadia', variantit: [] },
+  // Resident Advisor kirjoittaa "Club Kaiku", paikan oma lähde "Kaiku": sama
+  // ilta näkyi Yöelämä-listassa kahtena korttina (3.12.2026).
+  { nimi: 'Kaiku', variantit: ['club kaiku', 'klubi kaiku'] },
 ]
 
 /** Vertailumuoto: entiteetit purettu, pienet kirjaimet, kaikki muu kuin

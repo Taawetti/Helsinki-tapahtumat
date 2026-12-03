@@ -89,6 +89,19 @@ const riisuTarkkeet = (s: string): string => s.normalize('NFD').replace(/[\u0300
 /** Erotin, jonka perään ohjelmanumero kirjoitetaan: "Festivaali: Artisti", "Festivaali – Artisti". */
 const OHJELMANUMERON_EROTIN = /:\s|\s[–—-]\s|\s\|\s/
 const onSanaAlku = (lyhyt: string, pitka: string): boolean => pitka.startsWith(`${lyhyt} `)
+/** Lyhyemmän otsikon KAIKKI sanat löytyvät pidemmästä, järjestyksestä
+ *  riippumatta. Kattaa sana-alkusäännön ohi menevät kaksoiskappaleet, joissa
+ *  toinen lähde lisää sarjan nimen eteen tai esiintyjiä väliin (3.12.2026,
+ *  Yöelämä-lista): "pearl: Quelza (FR)" / "Quelza (FR)", "Kaiku presents: Mia
+ *  Koden (UK)" / "Mia Koden (UK)", "INTERLINK: Marcal, Paula Koski, CEB" /
+ *  "INTERLINK: PAULA KOSKI". Vaatii vähintään kaksi sanaa: yhden sanan otsikko
+ *  ("Satutunti" vs "Venäjänkielinen satutunti") on eri tapahtuma. */
+function sanatSisaltyvat(lyhyt: string, pitka: string): boolean {
+  const l = sanat(lyhyt)
+  if (l.length < 2) return false
+  const p = new Set(sanat(pitka))
+  return l.every((s) => p.has(s))
+}
 
 function normalisoiPaikka(nimi: string | null | undefined): string {
   return (nimi ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
@@ -168,7 +181,10 @@ export function onSamaEsitys(a: EsitysVertailtava, b: EsitysVertailtava): boolea
   const tb = normalisoiOtsikkoAvain(riisuTarkkeet(b.title))
   if (!ta || !tb || ta === tb) return false // täsmälleen sama hoidetaan dedup-avaimella
   const [lyhyt, pitka] = ta.length <= tb.length ? [ta, tb] : [tb, ta]
-  if (!onSanaAlku(lyhyt, pitka)) return false
+  // Sanajoukko-osuma on löysempi kuin sana-alku, joten sille tiukemmat ehdot
+  // alempana: täsmälleen sama paikka ja sama alkuminuutti.
+  const vainSanajoukko = !onSanaAlku(lyhyt, pitka)
+  if (vainSanajoukko && !sanatSisaltyvat(lyhyt, pitka)) return false
   if (sanat(lyhyt).length < 2 && lyhyt.length < 8) return false
   const lyhyenTapahtuma = ta.length <= tb.length ? a : b
   const pitkanTapahtuma = lyhyenTapahtuma === a ? b : a
@@ -197,6 +213,7 @@ export function onSamaEsitys(a: EsitysVertailtava, b: EsitysVertailtava): boolea
     if (kloOtsikosta && kloOtsikosta === helsinkiKlo(toinen.startTime)) eroMin = 0
   }
 
+  if (vainSanajoukko) return suhde === 'sama' && eroMin === 0 && !a.startTimeApprox && !b.startTimeApprox
   if (suhde === 'sama') return eroMin <= SAMA_ESITYS_RAJAT.samaPaikkaMin
   const m = etaisyysM(a.location, b.location)
   return m !== null && m <= SAMA_ESITYS_RAJAT.lahellaM && eroMin <= SAMA_ESITYS_RAJAT.lahellaMin
