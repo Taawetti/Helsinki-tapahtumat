@@ -36,15 +36,24 @@ export function isCompetitorUrl(url: string | null | undefined): boolean {
  *  getEventData-reititystä: tm-*, festival-* ja LinkedEventsin "lähde:tunnus"
  *  -muotoiset id:t. Skrapattujen lähteiden id:t (stadissa-*, venue-*, lippu-*)
  *  EIVÄT ratkea — niille ei saa tuottaa crawlattavaa linkkiä eikä jakolinkkiä. */
+/** LinkedEvents-tunniste: "helsinki:agqa74rrka" — kirjaimia, kaksoispiste,
+ *  tunnus. Yhdysviivallinen ETULIITE (museum-helsinki:…) on skraperin oma id.
+ *
+ *  Tunnusosassa yhdysviiva sallitaan vain niille julkaisijoille, jotka sitä
+ *  LinkedEventsissä käyttävät (mitattu 3.12.2026: hko:2-4304,
+ *  elo:<uuid>, jiiri:<uuid>, lippupiste:serie-…). Ilman tätä HKO:n konsertit
+ *  olivat sivukartalla mutta /e/-sivu vastasi 404 — Search Console raportoi
+ *  ne kohdassa "Ei löydy (404)". Yleistä yhdysviivasääntöä EI käytetä, koska
+ *  skrapereilla on omia kaksoispistetunnisteita (avaus:…, nayttely:…, osm:…). */
+export const LE_TUNNISTE = /^(?:[a-z_]+:[a-z0-9]+|(?:hko|elo|jiiri|lippupiste):[a-z0-9-]+)$/i
+
 export function hasOwnEventPage(e: { id: string }): boolean {
   const id = e.id
   if (id.startsWith('tm-') || id.startsWith('festival-')) return true
   // Käsin lisätty (lib/kasin-lisatyt): sivu rakennetaan suoraan tietotiedostosta.
   if (id.startsWith('oma-')) return true
   if (id.startsWith('rss-') || id.startsWith('recurring-')) return false
-  // LinkedEvents-id: "helsinki:agqa74rrka" — kirjaimia, kaksoispiste, tunnus.
-  // Yhdysviivallinen etuliite (museum-helsinki:…) on skraperin oma id.
-  return /^[a-z_]+:[a-z0-9]+$/i.test(id)
+  return LE_TUNNISTE.test(id)
 }
 
 /** Lähteen linkki kelvolliseksi verkko-osoitteeksi, tai null.

@@ -8,12 +8,12 @@ import { Event, Activity, Restaurant, DateFilter, PriceFilter, CATEGORIES, VIBES
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
 import { TERRACE_REGEX } from '@/lib/nightlife'
-import { valitseHero, onVisa, poimintaPisteet, poimintaJarjestys } from '@/lib/picks'
+import { valitseHero, onVisa, poimintaPisteet, poimintaJarjestys, onYoelamaa } from '@/lib/picks'
 import { isOutsideTargetAudience, isPrimaryPick } from '@/lib/audience'
 import { samaTapahtumaSarja, ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
 import MuseoOsio from '@/components/MuseoOsio'
-import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
+import { helsinkiDateOf, helsinkiToday, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
 import { hakutermit, osuuHakuun } from '@/lib/hakusynonyymit'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
@@ -1033,14 +1033,12 @@ export default function HomeClient({
         // KERRAN per tapahtuma, ei kertaa/aktiivinen-vibe.
         const vibes = getEventVibes(e)
         const kwMatch = activeVibeIds.some((id) => vibes.includes(id))
-        // Evening events (19:30+) count as nightlife — but not sports matches.
-        // Käytä yhtenäistä luokitinta (vibes), EI erillistä isUrheilu-regexiä,
-        // jotta salibandy/tennis/turnaus ei valu yöelämään.
-        // Helsinki-aika, EI ajon paikallinen kello (getHours): palvelin on
-        // UTC:ssä ja selain Helsingissä → sääntö osui eri riveihin ja
-        // SSR-siemen aiheutti hydraatiovirheen /yokerhot-sivulla (5.11.2026).
-        const eveningMatch = isNightlife && helsinkiMinutesOfDay(e.startTime) >= 19 * 60 + 30 && !vibes.includes('urheilu')
-        return kwMatch || eveningMatch
+        // Yöelämä EI ole "kaikki klo 19.30 jälkeen" (3.12.2026: klassisen
+        // pianon konsertti, kuoro ja äänimaljarentoutus näkyivät Googlesta
+        // tulleelle yöelämänä). Sääntö on lib/picks onYoelamaa: luokittelu,
+        // klubi-ilta tai alku klo 22 jälkeen. Helsinki-aikaa, joten SSR-siemen
+        // ja selain osuvat samoihin riveihin.
+        return kwMatch || (isNightlife && onYoelamaa(e))
       })
     }
 
@@ -1870,9 +1868,16 @@ export default function HomeClient({
                 <span className="font-black text-[13px]" style={{ color: '#a3abff' }}>
                   {activeFilterLabel}
                 </span>
-                <span className="text-[12px]" style={{ color: 'rgba(255,255,255,.3)' }}>
-                  · {discoverEvents.length} {t('discover.events_count')}
-                </span>
+                {/* Osittaisella datalla (siemen/pikatulos) lukumäärä on väärä:
+                    "Yöelämä · 4 tapahtumaa" vaihtui 3 s päästä 147:ksi
+                    (3.12.2026). Näytetään luku vasta kun kaikki lähteet ovat tulleet. */}
+                {osittainen || loading ? (
+                  <HakuKesken />
+                ) : (
+                  <span className="text-[12px]" style={{ color: 'rgba(255,255,255,.3)' }}>
+                    · {discoverEvents.length} {t('discover.events_count')}
+                  </span>
+                )}
               </div>
               <button
                 onClick={clearFilters}
@@ -2297,10 +2302,18 @@ export default function HomeClient({
           {/* Suodatetun näkymän lataustila: vaihe 1 on ohi (skeleton poissa)
               mutta täysi haku kesken eikä osumia vielä ole — ilman tätä
               paikkahaku ("Paikan kaikki tapahtumat") näytti 2–3 s tyhjää. */}
-          {(haku || hoodFilter || activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && discoverEvents.length === 0 && (loading || fetchingFull || hakuKesken) && (
+          {(haku || hoodFilter || activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && discoverEvents.length === 0 && (loading || fetchingFull || hakuKesken || osittainen) && (
             <div className="flex items-center justify-center gap-2 py-10">
               <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)' }}>{t('discover.loading_events')}</span>
+            </div>
+          )}
+          {/* Korttien paikat näkyviin latauksen ajaksi: aihepiirisivulle (esim.
+              /tapahtumat/yoelama) Googlesta tullut näki muuten 2–3 s lähes
+              tyhjän ruudun. Sama ruudukko kuin tuloksilla, joten sisältö ei hypi. */}
+          {!haku && (hoodFilter || activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && discoverEvents.length === 0 && (loading || osittainen) && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start">
+              <KorttiSkeletonit n={8} />
             </div>
           )}
 
@@ -2362,7 +2375,7 @@ export default function HomeClient({
           {/* Tyhjä tila: kun jokin suodatin (haku/kaupunginosa/aihepiiri/hinta) on
               päällä, ratkaisee SUODATETTU tulos — muuten "Ei tuloksia haulle X"
               ei näkyisi koskaan, koska pakassa on aina tapahtumia. */}
-          {!loading && !fetchingFull && !hakuKesken && !error && !koCat && !guideView &&
+          {!loading && !fetchingFull && !hakuKesken && !osittainen && !error && !koCat && !guideView &&
             ((haku || hoodFilter || activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all')
               ? discoverEvents.length === 0
               : baseEvents.length === 0) && (

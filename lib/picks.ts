@@ -27,7 +27,7 @@ import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti } from 
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
 import { nightlifeScore, COMMUNITY_DAYTIME_REGEX } from './nightlife'
 import { karsiTapahtumaSarjat } from './tapahtumaperhe'
-import { helsinkiHourOf } from './helsinki-time'
+import { helsinkiHourOf, helsinkiMinutesOfDay } from './helsinki-time'
 
 /** Tietovisat. 438 riviä korpuksessa ja niistä kuvallisia vain 10 — vanhaa
  *  heroa suojasi siis PELKKÄ kuvattomuus. Jos lähde alkaa antaa visoille
@@ -178,6 +178,40 @@ export const onKlubi = (e: Event): boolean => !onSuuriPaikka(e) &&
   (KLUBI_OTSIKKO.test(e.title) ||
     (e.categories.some((c) => /^(klubi|dj)$/i.test(c.trim())) && !e.categories.some((c) => KEIKKALUOKKA.test(c.trim()))) ||
     KLUBIPAIKAT.some((p) => (e.location?.name ?? '').toLowerCase().includes(p)))
+
+/** Kuuluuko tapahtuma Yöelämä-kategoriaan (sovelluksen Yöelämä-suodatin ja
+ *  /tapahtumat/yoelama).
+ *
+ *  Aiemmin suodatin päästi läpi JOKAISEN klo 19.30 tai myöhemmin alkavan
+ *  tapahtuman, joka ei ollut urheilua. Mitattu 3.12.2026: viikon listasta 74
+ *  tapahtumaa tuli pelkällä kellonajalla — klassisen pianon päätöskonsertti,
+ *  kuoro, äänimaljarentoutus, HKO:n konsertti Musiikkitalossa, tietovisat ja
+ *  teatteri. Omistaja: "aivan vääriä tapahtumia, ihminen lähtee heti pois".
+ *
+ *  Nyt kolme merkkiä, joista yksi riittää:
+ *   1. luokittelu sanoo yöelämä (yökerhot, DJ-illat, lähteen oma luokka)
+ *   2. klubi-ilta otsikon tai paikan perusteella (onKlubi: disko, party, Maxine),
+ *      kun se alkaa klo 18 tai myöhemmin — luistinradan "Jäädisco" klo 17 ja
+ *      "Oyster Party" klo 13 eivät ole yöelämää
+ *   3. alkaa klo 22.00 tai myöhemmin (tai aamuyöllä) — myöhäisillan keikka
+ *      baarissa on yöelämää, klo 19.30 konsertti ei.
+ *  Kohdat 2–3 eivät päde, jos luokittelu kertoo muun lajin (urheilu, teatteri,
+ *  lapset, työpaja, museo, taide): myöhään alkava teatteriesitys ei ole klubi. */
+const EI_YOELAMAA = ['urheilu', 'teatteri', 'lapset', 'tyopaja', 'museo', 'taide']
+const YOELAMA_MYOHAAN_MIN = 22 * 60
+const YOELAMA_KLUBI_ALKAEN_MIN = 18 * 60
+export function onYoelamaa(e: Event): boolean {
+  const vibes = getEventVibes(e)
+  if (vibes.includes('yoelama')) return true
+  if (vibes.some((v) => EI_YOELAMAA.includes(v))) return false
+  let min: number
+  try { min = helsinkiMinutesOfDay(e.startTime) } catch { return false }
+  // Tasan 00.00 = kellonaika tuntematon (koko päivän tapahtuma), ei keskiyö.
+  const aamuyo = min > 0 && min < 5 * 60
+  if (onKlubi(e) && (min >= YOELAMA_KLUBI_ALKAEN_MIN || aamuyo)) return true
+  if (e.startTimeApprox) return false
+  return min >= YOELAMA_MYOHAAN_MIN || aamuyo
+}
 
 /** Keikka, jota vaihtelusäännöt eivät koskaan pudota.
  *  Ääniwalli on luokittelussa (lib/event-classify VENUE_RULES) yöelämää, joten

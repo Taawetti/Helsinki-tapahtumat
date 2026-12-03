@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Event } from '@/lib/types'
+import { kideKategoriat } from '@/lib/kide-luokat'
 import { helsinkiDateOf } from '@/lib/helsinki-time'
 
 // Kide.app — opiskelijatapahtumat, klubi-illat ja ruohonjuuritason menot.
@@ -48,18 +49,6 @@ const PRODUCT_TYPE_EVENT = 1
 // place on vapaata tekstiä ja tyhjä arvo tulee kirjaimellisena merkkijonona.
 const EMPTY_PLACE = '{empty}'
 
-const STUDENT_KEYWORDS = ['yliopisto', 'opiskelij', 'ainejärjestö', 'kilta', 'teekkar', 'hyyryläinen', 'hyy ', 'tky', 'aky', 'oty', 'osy', 'fuksi', 'appro', 'sitsit', 'sitsi']
-
-function isStudentRelated(text: string): boolean {
-  const lower = text.toLowerCase()
-  return STUDENT_KEYWORDS.some((kw) => lower.includes(kw))
-}
-
-function buildCategories(title: string, venue: string): string[] {
-  const cats: string[] = ['Yöelämä', 'Klubi']
-  if (isStudentRelated(title) || isStudentRelated(venue)) cats.push('Opiskelijat')
-  return cats
-}
 
 interface KideProduct {
   id?: string
@@ -111,7 +100,9 @@ function normalize(p: KideProduct): Event | null {
     price: isFree ? null : formatPrice(p.minPrice),
     ticketUrl: url,
     infoUrl: url,
-    categories: buildCategories(title, venue),
+    // Yöelämä-luokka vain oikeille bileille (lib/kide-luokat) — ei enää
+    // jokaiselle Kiden tapahtumalle.
+    categories: kideKategoriat(title, venue, startTime),
     source: 'kide',
   }
 }

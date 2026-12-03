@@ -21,13 +21,12 @@
 
 import { supabaseAdmin } from '@/lib/supabase'
 import { lueJaettuTilannekuva } from '@/lib/jaettu-tapahtuma'
+import { LE_TUNNISTE } from '@/lib/event-links'
 
 const LE_BASE = 'https://api.hel.fi/linkedevents/v1'
 
-/** LinkedEvents-tunniste "helsinki:agqwhasyyu" — sama muoto kuin
- *  lib/event-links hasOwnEventPage hyväksyy omaksi sivuksi. */
-const LE_TUNNISTE = /^[a-z_]+:[a-z0-9]+$/i
-
+/** LinkedEvents-tunniste "helsinki:agqwhasyyu" — sama sääntö kuin
+ *  lib/event-links hasOwnEventPage (yksi määritelmä, LE_TUNNISTE). */
 export function onLinkedEventsTunniste(id: string): boolean {
   return LE_TUNNISTE.test(id)
 }

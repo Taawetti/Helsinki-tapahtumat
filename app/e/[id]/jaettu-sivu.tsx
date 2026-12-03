@@ -60,51 +60,72 @@ interface LEEvent {
   keywords?: { '@id'?: string; name: { fi?: string; en?: string } }[]
 }
 
+/** LinkedEvents ei vastannut (aikakatkaisu, 5xx, verkkovirhe). TILAPÄINEN:
+ *  tapahtuma voi olla olemassa, joten sivu ei saa vastata 404.
+ *
+ *  Todettu 3.12.2026: sivukartan tarkistus haki 761 sivua kahdeksan
+ *  rinnakkain, ja 11 tavallista tapahtumasivua vastasi 404 — hetkeä myöhemmin
+ *  samat sivut avautuivat. Googlebot hakee sivuja samalla tavalla ryppäinä,
+ *  ja 404 on sille pysyvä "ei löydy": sivu putoaa hakemistosta (Search
+ *  Console: Ei löydy (404) 163 → 203 viikossa). */
+class LahdeEiVastaa extends Error {}
+
 async function fetchLinkedEvent(id: string): Promise<EventPageData | null> {
   const decodedId = decodeURIComponent(id)
-  try {
-    const res = await fetch(`${LE_BASE}/event/${encodeURIComponent(decodedId)}/`, {
-      next: { revalidate: 3600 },
-      signal: AbortSignal.timeout(6000),
-    })
-    if (!res.ok) return null
-    const e: LEEvent = await res.json()
-    const offer = e.offers?.[0]
-    const isFree = offer?.is_free ?? false
-    const loc = e.location
-    const coords = loc?.position?.coordinates
-    const shortDescription = e.short_description?.fi || e.short_description?.en || ''
-    const rawDesc = e.description?.fi || e.description?.en || ''
-    const desc = rawDesc.replace(/<[^>]+>/g, '')
-    return {
-      title: e.name?.fi || e.name?.en || e.name?.sv || 'Tapahtuma',
-      shortDescription,
-      description: desc,
-      // Lähteen oma englanninkielinen teksti englanninkieliselle jakosivulle,
-      // kun se on olemassa ja eri kuin suomi (käsikorjaus voi korvata sen).
-      ...(e.description?.en && e.description.en !== rawDesc ? { descriptionEn: e.description.en.replace(/<[^>]+>/g, '') } : {}),
-      startTime: e.start_time,
-      endTime: e.end_time || null,
-      // http → https: sekasisältö estyisi selaimessa (kulke-lähde).
-      image: (e.images?.[0]?.url ?? null)?.replace(/^http:\/\//, 'https://') ?? null,
-      isFree,
-      price: isFree ? null : (offer?.price?.fi || null),
-      ticketUrl: (() => {
-        const u = siistiLinkki(offer?.info_url?.fi || offer?.info_url?.en || null)
-        return onMaksunkeruuUrl(u) ? null : u
-      })(),
-      infoUrl: siistiLinkki(e.info_url?.fi || e.info_url?.en || null),
-      categories: (e.keywords || []).map((k) => k.name?.fi || k.name?.en || '').filter(Boolean).slice(0, 5),
-      ysoIds: extractYsoIds(e.keywords),
-      venue: loc?.name?.fi || loc?.name?.en || '',
-      address: loc?.street_address?.fi || loc?.street_address?.en || '',
-      city: loc?.address_locality?.fi || 'Helsinki',
-      lat: coords?.[1],
-      lon: coords?.[0],
-      isPast: new Date(e.start_time) < new Date(),
+  let viimeisin: unknown = null
+  // Kaksi yritystä: hetkellinen pätkäisy ei saa näkyä kävijälle eikä Googlelle.
+  for (let yritys = 1; yritys <= 2; yritys++) {
+    try {
+      const res = await fetch(`${LE_BASE}/event/${encodeURIComponent(decodedId)}/`, {
+        next: { revalidate: 3600 },
+        signal: AbortSignal.timeout(6000),
+      })
+      // Vain kalenterin oma "ei ole" on pysyvä. Muu virhe on tilapäinen.
+      if (res.status === 404 || res.status === 410) return null
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return leSivuksi(await res.json() as LEEvent)
+    } catch (e) {
+      viimeisin = e
     }
-  } catch {
-    return null
+  }
+  console.error('[e] LinkedEvents ei vastannut:', decodedId, String(viimeisin))
+  throw new LahdeEiVastaa(String(viimeisin))
+}
+
+function leSivuksi(e: LEEvent): EventPageData {
+  const offer = e.offers?.[0]
+  const isFree = offer?.is_free ?? false
+  const loc = e.location
+  const coords = loc?.position?.coordinates
+  const shortDescription = e.short_description?.fi || e.short_description?.en || ''
+  const rawDesc = e.description?.fi || e.description?.en || ''
+  const desc = rawDesc.replace(/<[^>]+>/g, '')
+  return {
+    title: e.name?.fi || e.name?.en || e.name?.sv || 'Tapahtuma',
+    shortDescription,
+    description: desc,
+    // Lähteen oma englanninkielinen teksti englanninkieliselle jakosivulle,
+    // kun se on olemassa ja eri kuin suomi (käsikorjaus voi korvata sen).
+    ...(e.description?.en && e.description.en !== rawDesc ? { descriptionEn: e.description.en.replace(/<[^>]+>/g, '') } : {}),
+    startTime: e.start_time,
+    endTime: e.end_time || null,
+    // http → https: sekasisältö estyisi selaimessa (kulke-lähde).
+    image: (e.images?.[0]?.url ?? null)?.replace(/^http:\/\//, 'https://') ?? null,
+    isFree,
+    price: isFree ? null : (offer?.price?.fi || null),
+    ticketUrl: (() => {
+      const u = siistiLinkki(offer?.info_url?.fi || offer?.info_url?.en || null)
+      return onMaksunkeruuUrl(u) ? null : u
+    })(),
+    infoUrl: siistiLinkki(e.info_url?.fi || e.info_url?.en || null),
+    categories: (e.keywords || []).map((k) => k.name?.fi || k.name?.en || '').filter(Boolean).slice(0, 5),
+    ysoIds: extractYsoIds(e.keywords),
+    venue: loc?.name?.fi || loc?.name?.en || '',
+    address: loc?.street_address?.fi || loc?.street_address?.en || '',
+    city: loc?.address_locality?.fi || 'Helsinki',
+    lat: coords?.[1],
+    lon: coords?.[0],
+    isPast: new Date(e.start_time) < new Date(),
   }
 }
 
@@ -254,8 +275,18 @@ interface Poistunut { poistunut: true; korvaaja: string | null; nimi: string | n
 const ratkaise = cache(async (rawId: string, d: string): Promise<Ratkaistu | Poistunut | null> => {
   const id = decodeURIComponent(rawId)
   if (!kelpoJakoId(id)) return null
+  // Lähde ei vastannut (LahdeEiVastaa): sivu on yhä tapahtuman OMA sivu.
+  // Tilannekuva tai kooste saa paikata sisällön, mutta sivua ei merkitä
+  // noindexiksi eikä 404:ksi tilapäisen katkon takia.
+  let lahdeKatkolla = false
   if (hasOwnEventPage({ id })) {
-    const data = await getEventData(rawId)
+    let data: EventPageData | null = null
+    try {
+      data = await getEventData(rawId)
+    } catch (e) {
+      if (!(e instanceof LahdeEiVastaa)) throw e
+      lahdeKatkolla = true
+    }
     if (data) {
       // Käsin tehdyt korjaukset (data/tapahtumakorjaukset.json) myös omalle
       // lähdesivulle. Aiemmin ne osuivat vain koosteen kautta ratkaistuihin
@@ -284,13 +315,16 @@ const ratkaise = cache(async (rawId: string, d: string): Promise<Ratkaistu | Poi
     // 28.11.2026: mitatanaan.fi/stepa avasi Stepan kortin ilman kuvausta ja
     // ovien ajalla 20.00, vaikka etusivun kortti oli korjattu.
     const ev = sovellaTapahtumakorjaukset([tilannekuva], KORJAUKSET)[0] ?? tilannekuva
-    return { data: eventToPageData(ev), ev, oma: false }
+    return { data: eventToPageData(ev), ev, oma: lahdeKatkolla }
   }
   if (kelpoPaiva(d)) {
     const h = await headers()
     const ev = await haeKoosteesta(julkinenOsoite(h.get('x-forwarded-host') ?? h.get('host')), d, id)
     if (ev) return { data: eventToPageData(ev), ev, oma: false }
   }
+  // Lähde ei vastannut eikä varatietoa ole: virhe (5xx), EI 404. Google
+  // yrittää 5xx-sivua myöhemmin uudelleen; 404 pudottaisi sen hakemistosta.
+  if (lahdeKatkolla) throw new LahdeEiVastaa(id)
   return null
 })
 

@@ -139,6 +139,8 @@ import { lisaaKiinnostava, poistaKiinnostava, siivoaKiinnostavat, lueKiinnostava
 import { toEvent, lahdeIdsta, eventToPageData, kelpoJakoId, kelpoPaiva, etsiTapahtuma, normalisoiAjat, sivunKuvaus } from '../lib/event-page'
 import { HELSINKI_NIGHTCLUBS } from '../lib/helsinki-nightclubs'
 import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
+import { onYoelamaa } from '../lib/picks'
+import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
 import { haeKahdessaVaiheessa, tapahtumaHakuParams, ESILADATTAVAT, lammitettavatParams, sivumaara, SIVUN_PAIVAT } from '../lib/events-fetch'
 import { kevennaKartalle, taydennaKevyt } from '../lib/tapahtumat-kevyt'
@@ -5439,6 +5441,58 @@ odotettavat.push((async () => {
   for (const c of pvCases) {
     if (c.ok) pass++
     else failures.push(`✗ pubivisojen kuvaukset: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── LinkedEvents-tunnisteet joissa on yhdysviiva (lib/event-links LE_TUNNISTE) ──
+// Search Console 3.12.2026: HKO:n konsertit olivat sivukartalla, mutta /e/-sivu
+// vastasi 404, koska tunnusosan yhdysviiva ("hko:2-4304") ei kelvannut omaksi
+// sivuksi. Sallitaan vain LinkedEventsin julkaisijoille, ei skraperien omille
+// kaksoispistetunnisteille.
+{
+  const oma = (id: string) => hasOwnEventPage({ id })
+  const tCases: { name: string; ok: boolean }[] = [
+    { name: 'tavallinen LinkedEvents-tunniste on oma sivu', ok: oma('helsinki:agq4aybgiu') && oma('kulke:68897') && oma('lippupiste:21462590') },
+    { name: 'HKO, elo, jiiri ja lippupisteen sarja yhdysviivalla ovat omia sivuja', ok: oma('hko:2-4304') && oma('elo:734d32e7-f4a6-4e4e-81e2-76c4703f8188') && oma('jiiri:1b0a0c72-67c8-f111-aaaf-7c1e52366b32') && oma('lippupiste:serie-4221822') },
+    { name: 'skraperin kaksoispistetunniste yhdysviivalla ei ole', ok: !oma('avaus:uusi-ravintola') && !oma('nayttely:https://x.fi/a-b') && !oma('osm:node-123') && !oma('helsinki:abc-def') },
+    { name: 'yhdysviivallinen etuliite ei ole (museum-helsinki:…)', ok: !oma('museum-helsinki:abc123') },
+  ]
+  for (const c of tCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ LE-tunniste: ${c.name}`)
+  }
+}
+
+// ── Yöelämä-kategoria (lib/picks onYoelamaa, lib/kide-luokat) ────────────────
+// Omistaja 3.12.2026: Googlesta haulla "yöelämä helsinki tänään" tullut näki
+// klassisen pianon konsertin, kuoron ja äänimaljarentoutuksen. Syyt: suodatin
+// päästi läpi kaiken klo 19.30 jälkeen, ja Kide-lähde leimasi jokaisen
+// tapahtumansa luokkiin Yöelämä + Klubi.
+{
+  const y = (title: string, startTime: string, o: Partial<Event> = {}) =>
+    // vibes: undefined → luokittelu lasketaan tapahtumasta (mkEventin oletus on ['keikka'])
+    onYoelamaa(mkEvent({ id: 'y-' + title, title, startTime, shortDescription: '', categories: [], vibes: undefined, ...o }))
+  const yCases: { name: string; ok: boolean }[] = [
+    { name: 'klassisen pianon konsertti klo 19.30 EI ole yöelämää', ok: !y('Klassisen pianon ja liedseminaarin syyslukukauden päätöskonsertti', '2026-12-10T19:30:00+02:00', { categories: ['Musiikki', 'konsertit'] }) },
+    { name: 'kuoro Korjaamolla klo 20 ei', ok: !y('Helsingi-kuoro: Leave the Light On', '2026-12-10T20:00:00+02:00', { categories: ['Keikka'], location: { name: 'Kulttuuritehdas Korjaamo', streetAddress: '', city: 'Helsinki' } }) },
+    { name: 'äänimaljarentoutus klo 19.30 ei', ok: !y('Äänimaljarentoutus - Christmas Yin & Sound', '2026-12-10T19:30:00+02:00') },
+    { name: 'HKO:n Kohtaamisia-klubi Musiikkitalossa klo 21 ei (iso sali, konsertti)', ok: !y('HKO: Kohtaamisia-klubi: UMO Helsinki Ensemble: Latin jazz', '2026-12-04T21:00:00+02:00', { categories: ['konsertit'], location: { name: 'Musiikkitalo', streetAddress: '', city: 'Helsinki' } }) },
+    { name: 'tietovisa klo 20 ei', ok: !y('Tietovisa – Toveri', '2026-12-03T20:00:00+02:00', { categories: ['Tietovisa', 'Pubivisa', 'Baari'] }) },
+    { name: 'myöhäinen teatteriesitys ei', ok: !y('Yönäytös: Hamlet', '2026-12-04T22:30:00+02:00', { categories: ['teatteri'] }) },
+    { name: 'klo 22 alkava bändi baarissa on', ok: y('Popeda', '2026-12-04T22:00:00+02:00', { location: { name: 'Tulisuudelma Sokos Hotel', streetAddress: '', city: 'Helsinki' } }) },
+    { name: 'aamuyön klubi on, tasan 00.00 (aika tuntematon) ei', ok: y('Jatkot', '2026-12-05T01:00:00+02:00') && !y('Koko päivän tapahtuma', '2026-12-05T00:00:00+02:00') },
+    { name: 'oletusaika (startTimeApprox) ei tee myöhäistä', ok: !y('Bändi-ilta', '2026-12-04T23:00:00+02:00', { startTimeApprox: true }) },
+    { name: 'disko klo 20 on, luistinradan jäädisco klo 17 ja Oyster Party klo 13 eivät', ok: y('Discolauantait Storyvillessä', '2026-12-05T20:00:00+02:00', { categories: ['Keikka'] }) && !y('Oulunkylän Kiekko-Kerhon Jäädisco', '2026-12-05T17:00:00+02:00') && !y('Oyster Party – Oyster Gentleman', '2026-12-05T13:00:00+02:00') },
+    { name: 'luokiteltu yöelämä on kellonajasta riippumatta', ok: y('Kaiku presents: Mia Koden (UK)', '2026-12-05T19:00:00+02:00', { location: { name: 'Kaiku', streetAddress: '', city: 'Helsinki' } }) && y('Kontula Appro 2026', '2026-12-10T16:00:00+02:00', { categories: ['Yöelämä', 'Klubi'] }) },
+    { name: 'Kide: retki, työpaja, sitsit ja pikkujoulut eivät saa Yöelämä-luokkaa', ok: ['Helsinki Christmas Market Visit', 'Pottery Workshop! 🖌️', 'Lapland Arctic Adventure - Students', 'CANCELLED: A group trip with the tutors', 'Gaylögi Sitsit', 'MYRO Ry syyskokous & pikkujoulut', 'Erasmus on Ice', 'Bingo Night @ Eurohostel'].every((t) => !kideKategoriat(t, '', '2026-12-03T18:00:00+02:00').includes('Yöelämä')) },
+    { name: 'Kide: bilesana otsikossa riittää alkamisajasta riippumatta', ok: ['ABBA PARTY x Pop Night', 'Kontula Appro 2026', 'KAMELIDISCO ESITTÄÄ: PITBULL SPECIAL CLUB NIGHT', 'ASK XMAS PARTY', 'Hardcore/Emo Club by DJ Larsen1c'].every((t) => kideOnBileet(t, '2026-12-03T17:00:00+02:00')) },
+    { name: 'Kide: klo 21 jälkeen alkava on bileet ilman bilesanaakin, klo 20 ei', ok: kideOnBileet('ALL OF PITBULL / 5.12. MALJA HELSINKI', '2026-12-05T22:00:00+02:00') && kideOnBileet("Bobby's Unofficial Reception", '2026-12-04T20:00:00Z') && !kideOnBileet('TLK Självständighetsmiddag', '2026-12-05T20:00:00+02:00') },
+    { name: 'Kide: opiskelijatapahtuma saa Opiskelijat-luokan ilman yöelämää', ok: JSON.stringify(kideKategoriat('Gaylögi Sitsit', '', '2026-12-03T18:30:00+02:00')) === JSON.stringify(['Opiskelijat']) },
+    { name: 'Kide: discord ja travel eivät ole bilesanoja', ok: !kideOnBileet('Join our Discord community meetup', '2026-12-03T18:00:00+02:00') && !kideOnBileet('Travel evening', '2026-12-03T18:00:00+02:00') },
+  ]
+  for (const c of yCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ yöelämä: ${c.name}`)
   }
 }
 
