@@ -17,6 +17,7 @@
 import type { Event } from './types'
 import { valitseHero, valitsePoiminnat } from './picks'
 import { onTulossa } from './tulevat'
+import { suodataNakyma, jarjestaNakyma, type NakymanSuodatus } from './nakyman-suodatus'
 
 /** Montako päivän ensimmäistä tapahtumaa siemeneen tulee nostojen lisäksi. */
 export const SIEMENEN_KOKO = 50
@@ -69,16 +70,116 @@ export function ensiruudunSiemen(taysi: readonly Event[], nyt: number, o: { ilta
 /** Hakee koosteen omasta rajapinnasta ja rakentaa siemenen. null = kooste ei
  *  vastannut ajoissa tai oli tyhjä → kutsuja käyttää LinkedEvents-siementä. */
 export async function haeEnsiruudunSiemen(origin: string, params: URLSearchParams, nyt: number, o: { iltaAlkaen?: number } = {}): Promise<{ events: Event[]; total: number } | null> {
-  try {
-    const res = await fetch(`${origin}/api/events?${params}`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(12_000) })
-    if (!res.ok) return null
-    const data = (await res.json()) as { events?: Event[]; total?: number }
-    const kaikki = data.events ?? []
-    if (kaikki.length === 0) return null
-    const events = ensiruudunSiemen(kaikki, nyt, o)
-    if (events.length === 0) return null
-    return { events, total: data.total ?? kaikki.length }
-  } catch {
-    return null
+  const kooste = await haeKooste(origin, params)
+  if (!kooste) return null
+  const events = ensiruudunSiemen(kooste.events, nyt, o)
+  return events.length > 0 ? { events, total: kooste.total } : null
+}
+
+// ── Suodatettu laskeutumissivu (aihepiiri, kaupunginosa, hinta) ─────────────
+//
+// Aihepiirisivu avautuu viikkoikkunaan suodatin päällä. Selain lataa koko
+// viikon (noin 1 200 tapahtumaa, 1,6 Mt) ja näyttää niistä yhden aihepiirin:
+// hitaalla puhelimella oikea lista tuli 6 s kohdalla (mitattu 3.12.2026).
+// Sitä ennen sivu näytti joko LinkedEvents-siemenen osumat viikon VÄÄRÄSTÄ
+// päästä (siemen on laskevassa aikajärjestyksessä) tai pelkät korttien paikat.
+// Palvelin valitsee nyt listan ensimmäiset kortit koko viikon datasta samalla
+// säännöllä ja järjestyksellä kuin selain (lib/nakyman-suodatus): kortit ovat
+// heti oikeat ja pysyvät, loput täydentyvät perään.
+
+/** Montako korttia suodatetun sivun siemeneen: selaimen ensimmäinen
+ *  renderöintierä (HomeClient NAYTTO_ERA = 40) riittää ensimmäisiin
+ *  ruudullisiin, ja 24 pitää HTML:n kevyenä. */
+export const SUODATETUN_SIEMENEN_KOKO = 24
+
+/** Suodatetun näkymän ensimmäiset kortit täydestä listasta, näyttöjärjestyksessä. */
+export function suodatettuSiemen(taysi: readonly Event[], nyt: number, suodatus: NakymanSuodatus, n = SUODATETUN_SIEMENEN_KOKO): Event[] {
+  const tulevat = taysi.filter((e) => onTulossa(e, nyt))
+  return jarjestaNakyma(suodataNakyma(tulevat, suodatus), false).slice(0, n).map(kevenna)
+}
+
+// YKSI HAKU PER OSOITE. Käännös ja ISR renderöivät kymmeniä laskeutumissivuja
+// rinnakkain, ja jokainen pyysi saman 1,6 Mt koosteen itse: paikallisessa
+// tuotantokäännöksessä (3.12.2026) osa hauista aikakatkesi ja sivut
+// julkaistiin tyhjällä siemenellä. Nextin fetch-välimuisti ei yhdistä
+// SAMANAIKAISIA pyyntöjä (eikä tallenna yli 2 Mt vastauksia — hakuikkunan
+// ensimmäinen sivu on 1,9 Mt), joten käynnissä oleva ja juuri valmistunut haku
+// jaetaan tässä. Epäonnistunutta tulosta ei säilytetä.
+const KOOSTE_MUISTI_MS = 60_000
+const koosteet = new Map<string, { t: number; p: Promise<{ events: Event[]; total: number } | null> }>()
+
+async function haeKoosteKerran(url: string): Promise<{ events: Event[]; total: number } | null> {
+  // Kaksi yritystä: kylmä reunavälimuisti vastasi mitatusti 6,8 s:ssa.
+  for (let yritys = 1; yritys <= 2; yritys++) {
+    try {
+      const res = await fetch(url, { next: { revalidate: 300 }, signal: AbortSignal.timeout(25_000) })
+      if (!res.ok) continue
+      const data = (await res.json()) as { events?: Event[]; total?: number }
+      const events = data.events ?? []
+      if (events.length > 0) return { events, total: data.total ?? events.length }
+    } catch { /* seuraava yritys */ }
   }
+  return null
+}
+
+function haeKooste(origin: string, params: URLSearchParams): Promise<{ events: Event[]; total: number } | null> {
+  const url = `${origin}/api/events?${params}`
+  const nyt = Date.now()
+  for (const [k, v] of koosteet) if (nyt - v.t > KOOSTE_MUISTI_MS) koosteet.delete(k)
+  const osuma = koosteet.get(url)
+  if (osuma) return osuma.p
+  const p = haeKoosteKerran(url)
+  koosteet.set(url, { t: nyt, p })
+  void p.then((r) => { if (!r && koosteet.get(url)?.p === p) koosteet.delete(url) })
+  return p
+}
+
+/** null = kooste ei vastannut → kutsuja jättää siemenen tyhjäksi (korttien
+ *  paikat), EI palaa LinkedEvents-siemeneen: sen osumat olivat väärät kortit. */
+export async function haeSuodatettuSiemen(origin: string, params: URLSearchParams, nyt: number, suodatus: NakymanSuodatus): Promise<{ events: Event[]; total: number } | null> {
+  const kooste = await haeKooste(origin, params)
+  if (!kooste) return null
+  return { events: suodatettuSiemen(kooste.events, nyt, suodatus), total: kooste.total }
+}
+
+// ── Hakuun avautuva sivu (paikan ohjelma, Joulu Helsingissä) ────────────────
+//
+// Nämä sivut avaavat sovelluksen hakusana valmiina. Siemen tuli paikan omasta
+// lähteestä tai LinkedEventsistä, ja valmis hakutulos erosi siitä: sama keikka
+// eri otsikolla ja kellonajalla (Tavastia: paikan "Blues Pills & Graveyard
+// Tour 2026 klo 19" → kalenterin "Blues Pills, Graveyard klo 20"), tai lista
+// kasvoi 55:stä 270:een (joulu). Siemen rakennetaan nyt samoista koostesivuista
+// joita selaimen haku lukee, samalla hakusäännöllä: ensimmäiset 30 päivää ovat
+// heti lopullisessa muodossaan ja loput täydentyvät listan perään.
+
+/** Montako 10 päivän koostesivua hakusiemeneen (3 = 30 päivää). Koko 90
+ *  päivän haku olisi noin 12 Mt jäsennettävää jokaisella sivun uusinnalla. */
+export const HAKUSIEMENEN_SIVUJA = 3
+/** Hakusiemenen katto: sama 60 riviä kuin sivujen omilla siemenillä oli.
+ *  Ilman kattoa joulusivun HTML kasvoi 319 → 757 kt (kaikki 30 päivän osumat). */
+export const HAKUSIEMENEN_KOKO = 60
+
+/** Hakutulosten alku täysistä koostesivuista: aikajärjestys, ei toistoa. */
+export function hakuSiemen(sivut: readonly (readonly Event[])[], nyt: number, hakusana: string): Event[] {
+  const mukana = new Set<string>()
+  const kaikki: Event[] = []
+  for (const sivu of sivut) for (const e of sivu) {
+    if (mukana.has(e.id)) continue
+    mukana.add(e.id)
+    kaikki.push(e)
+  }
+  const tulevat = kaikki.filter((e) => onTulossa(e, nyt))
+  return jarjestaNakyma(suodataNakyma(tulevat, { haku: hakusana }), true).slice(0, HAKUSIEMENEN_KOKO).map(kevenna)
+}
+
+/** @param sivunParams  rakentaa sivun n hakuparametrit (lib/events-fetch
+ *  tapahtumaHakuParams hakuikkunalle) — sama osoite kuin selaimen haulla.
+ *  null, jos yksikin sivu jäi saamatta: vajaa siemen näyttäisi aukon. */
+export async function haeHakuSiemen(origin: string, sivunParams: (sivu: number) => URLSearchParams, nyt: number, hakusana: string, sivuja = HAKUSIEMENEN_SIVUJA): Promise<Event[] | null> {
+  const koosteet = await Promise.all(Array.from({ length: sivuja }, (_, i) => haeKooste(origin, sivunParams(i + 1))))
+  // Tyhjä myöhempi sivu on mahdollinen (hiljainen jakso) — vain ensimmäisen
+  // sivun puuttuminen tarkoittaa, ettei kooste vastannut.
+  if (!koosteet[0]) return null
+  const events = hakuSiemen(koosteet.map((k) => k?.events ?? []), nyt, hakusana)
+  return events.length > 0 ? events : null
 }

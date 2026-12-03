@@ -141,7 +141,8 @@ import { HELSINKI_NIGHTCLUBS } from '../lib/helsinki-nightclubs'
 import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
 import { onYoelamaa } from '../lib/picks'
 import { valitsePoiminnat } from '../lib/picks'
-import { ensiruudunSiemen, SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
+import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
+import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
@@ -5526,6 +5527,54 @@ odotettavat.push((async () => {
   for (const c of sCases) {
     if (c.ok) pass++
     else failures.push(`✗ ensiruudun siemen: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Laskeutumissivun siemen: suodatettu näkymä ja haku (lib/ensiruudun-siemen) ──
+// Omistaja 3.12.2026: "aina nopea ja oikeat tapahtumat". Palvelimen valitsemat
+// ensimmäiset kortit ovat selaimen valmiin listan alku — muuten kortit
+// vaihtuisivat kun loput lähteet latautuvat.
+{
+  const NYT = Date.parse('2026-12-03T10:00:00+02:00')
+  const paikat = ['Tavastia', 'Bar Loose', 'Korjaamo', 'Musiikkitalo', 'Savoy', 'On the Rocks', 'Kaiku', 'Storyville', 'Oodi', 'Kirjasto']
+  const viikko: Event[] = Array.from({ length: 300 }, (_, i) => mkEvent({
+    id: `v${i}`,
+    title: i % 6 === 0 ? `Stand up -ilta ${i}` : i % 4 === 0 ? `Teatteriesitys ${i}` : `Yhtye ${i} keikka`,
+    startTime: `2026-12-${String(3 + (i % 8)).padStart(2, '0')}T${String(12 + (i % 11)).padStart(2, '0')}:00:00+02:00`,
+    description: `Kuvaus tapahtumalle numero ${i}. `.repeat(8),
+    categories: ['Musiikki'],
+    location: { name: paikat[i % paikat.length], streetAddress: '', city: 'Helsinki', lat: 60.17 + (i % 10) / 1000, lon: 24.94 + (i % 7) / 1000 },
+    isFree: i % 3 === 0,
+    image: i % 5 === 0 ? null : `https://example.com/${i}.jpg`,
+    vibes: i % 6 === 0 ? ['standup'] : i % 4 === 0 ? ['teatteri'] : ['keikka'],
+  }))
+  const tulevat = viikko.filter((e) => onTulossa(e, NYT))
+  const alku = (suodatus: Parameters<typeof suodataNakyma>[1]) => {
+    const taysi = jarjestaNakyma(suodataNakyma(tulevat, suodatus), false)
+    const siemen = suodatettuSiemen(viikko, NYT, suodatus)
+    // selain laskee listan siemenestä samalla putkella
+    const selain = jarjestaNakyma(suodataNakyma(siemen.filter((e) => onTulossa(e, NYT)), suodatus), false)
+    return { taysi, siemen, selain }
+  }
+  const keikka = alku({ vibes: ['keikka'] })
+  const ilmaiset = alku({ price: 'free' })
+  const standup = alku({ vibes: ['standup'] })
+  const idt = (l: Event[]) => l.map((e) => e.id).join(',')
+  const sivu1 = viikko.slice(0, 120), sivu2 = viikko.slice(100, 220) // 20 riviä molemmilla sivuilla
+  const haku = hakuSiemen([sivu1, sivu2], NYT, 'tavastia')
+  const hCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'aihepiiri: siemen on valmiin listan alku samassa järjestyksessä', ok: keikka.siemen.length === SUODATETUN_SIEMENEN_KOKO && idt(keikka.selain) === idt(keikka.taysi.slice(0, SUODATETUN_SIEMENEN_KOKO)), got: `${idt(keikka.selain).slice(0, 60)} vs ${idt(keikka.taysi.slice(0, 24)).slice(0, 60)}` },
+    { name: 'hinta (ilmaiset): siemen on valmiin listan alku', ok: ilmaiset.siemen.length > 0 && ilmaiset.siemen.every((e) => e.isFree) && idt(ilmaiset.selain) === idt(ilmaiset.taysi.slice(0, SUODATETUN_SIEMENEN_KOKO)) },
+    { name: 'toinen aihepiiri ei vuoda siemeneen', ok: standup.siemen.length > 0 && standup.siemen.every((e) => e.vibes?.includes('standup')) },
+    { name: 'siemenrivit kevennetty: kuvauksen alku ja kevyt-lippu', ok: keikka.siemen.every((e) => e.description.length === 120 && e.kevyt === true) },
+    { name: 'osumaton suodatin antaa tyhjän siemenen (korttien paikat)', ok: suodatettuSiemen(viikko, NYT, { vibes: ['underground'] }).length === 0 },
+    { name: 'onSuodatin: aihepiiri, kaupunginosa tai hinta on suodatin, tyhjä ja pelkkä "all" eivät', ok: onSuodatin({ vibes: ['keikka'] }) && onSuodatin({ hood: 'kallio' }) && onSuodatin({ price: 'free' }) && !onSuodatin({}) && !onSuodatin({ price: 'all', vibes: [] }) },
+    { name: 'hakusiemen: vain hakuun osuvat, aikajärjestys, ei toistoa sivujen yli', ok: haku.length > 0 && haku.every((e) => e.location?.name === 'Tavastia') && new Set(haku.map((e) => e.id)).size === haku.length && haku.every((e, i) => i === 0 || new Date(haku[i - 1].startTime).getTime() <= new Date(e.startTime).getTime()) },
+    { name: 'hakusiemen = selaimen hakutuloksen alku samoista sivuista (enintään 60 riviä)', ok: haku.length <= 60 && idt(haku) === idt(jarjestaNakyma(suodataNakyma([...new Map([...sivu1, ...sivu2].map((e) => [e.id, e])).values()].filter((e) => onTulossa(e, NYT)), { haku: 'tavastia' }), true).slice(0, 60)) },
+  ]
+  for (const c of hCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ laskeutumissivun siemen: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
   }
 }
 

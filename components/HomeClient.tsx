@@ -4,17 +4,17 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { Fragment, useState, useCallback, useMemo, useEffect, useRef, useSyncExternalStore, useDeferredValue } from 'react'
 import { Loader2, Heart, Bell, Plus, ChevronLeft, Download, Ellipsis } from 'lucide-react'
-import { Event, Activity, Restaurant, DateFilter, PriceFilter, CATEGORIES, VIBES, NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE } from '@/lib/types'
+import { Event, Activity, Restaurant, DateFilter, PriceFilter, VIBES, NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE } from '@/lib/types'
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
 import { TERRACE_REGEX } from '@/lib/nightlife'
-import { valitseHero, valitsePoiminnat, poimintaJarjestys, onYoelamaa } from '@/lib/picks'
+import { valitseHero, valitsePoiminnat, poimintaJarjestys } from '@/lib/picks'
 import { onTulossa } from '@/lib/tulevat'
+import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
 import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
 import MuseoOsio from '@/components/MuseoOsio'
 import { helsinkiDateOf, helsinkiToday, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
-import { hakutermit, osuuHakuun } from '@/lib/hakusynonyymit'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
 import { track } from '@/lib/track'
@@ -201,16 +201,6 @@ function matchesText(e: Event, pattern: RegExp): boolean {
   return pattern.test([e.title, e.shortDescription, ...e.categories].join(' ').toLowerCase())
 }
 
-// Finnish concept words → category/title terms that identify matching events.
-// Needed because Linked Events full-text search is too permissive.
-const KEYWORD_CONCEPTS: Record<string, string[]> = {
-  keikka:      ['musiikki', 'keikka', 'konsertti', 'concert', 'live', 'rock', 'jazz', 'folk', 'pop', 'metal', 'festivaali', 'festival'],
-  keikkoja:    ['musiikki', 'keikka', 'konsertti', 'concert', 'live', 'festivaali', 'festival'],
-  livekeikka:  ['musiikki', 'keikka', 'konsertti', 'concert', 'live'],
-  konsertti:   ['musiikki', 'keikka', 'konsertti', 'concert', 'klassinen', 'orkesteri', 'sinfonia'],
-  konsertit:   ['musiikki', 'keikka', 'konsertti', 'concert', 'klassinen', 'orkesteri'],
-  festivaali:  ['festivaali', 'festival', 'musiikki', 'keikka'],
-}
 const isSurprise = (e: Event) => matchesText(e, /sauna|melont|jooga|silent|pop.?up|taikur|sirkus|impro|flash|yömelont|saunavene/)
 const isTerrace = (e: Event) => {
   const month = new Date().getMonth() + 1
@@ -710,10 +700,16 @@ export default function HomeClient({
   // käyttäjä muuttaa hakua, paikan lista ei saa jäädä sotkemaan tuloksia.
   // Palvelimella ja selaimen ensimmäisessä renderissä tila on sama (haku
   // kesken, ei rivejä), joten HTML sisältää paikan kortit ilman hydraatioeroa.
+  //
+  // HAUN AIKANA NÄYTETÄÄN PELKKÄ SIEMEN (3.12.2026). Aiemmin keskeneräisen
+  // haun rivit yhdistettiin siemeneen sitä mukaa kuin sivuja saapui: sama
+  // keikka näkyi hetken kahtena korttina eri lähteistä (Tavastia: paikan oma
+  // "Blues Pills & Graveyard Tour 2026" ja kalenterin "Blues Pills,
+  // Graveyard"), lista kävi 29 → 35 → 29 ja kortit hyppivät. Nyt paikan oma
+  // lista pysyy paikallaan ja vaihtuu kerran, kun koko haku on valmis.
   const siemennetyt = useMemo(() => {
     if (!initialSearchSeed?.length || !hakuKesken || haku.trim() !== alkuHaku) return rawEvents
-    const ids = new Set(rawEvents.map((e) => e.id))
-    return [...rawEvents, ...initialSearchSeed.filter((e) => !ids.has(e.id))]
+    return initialSearchSeed
   }, [rawEvents, initialSearchSeed, hakuKesken, haku, alkuHaku])
   const events = useTranslatedEvents(siemennetyt, lang, hakuIkkuna ? (kaannettavat ?? '') : null)
 
@@ -994,87 +990,18 @@ export default function HomeClient({
   }, [events, nowTs])
 
 // Vibe-based client filter on top of API results
-  const filteredEvents = useMemo(() => {
-    let result = upcomingEvents
-
-    // Keyword concept filter — applied client-side because Linked Events full-text search
-    // returns too many false positives (word "keikka" appears in unrelated descriptions).
-    if (haku) {
-      const kw = haku.toLowerCase().trim()
-      const conceptTerms = KEYWORD_CONCEPTS[kw]
-      if (conceptTerms) {
-        // Concept search: match against categories + title
-        result = result.filter((e) => {
-          const haystack = [e.title, e.shortDescription ?? '', ...e.categories].join(' ').toLowerCase()
-          return conceptTerms.some((term) => haystack.includes(term))
-        })
-      } else {
-        // Specific search: otsikko, lyhyt kuvaus, paikka ja kategoriat —
-        // hakusana TAI sen synonyymit (lib/hakusynonyymit, 6.11.2026:
-        // "joulunavaus" löytää myös "Aleksin joulukadun avajaiset").
-        const termit = hakutermit(kw)
-        result = result.filter((e) => osuuHakuun(e, termit))
-      }
-    }
-
-    // Vibe filter — 'kaikki' shows all events unfiltered (list mode without keyword filter)
-    const activeVibeIds = activeVibes.filter((v) => v !== 'ilmainen' && v !== 'kaikki')
-    if (activeVibeIds.length > 0) {
-      const isNightlife = activeVibeIds.includes('yoelama')
-      result = result.filter((e) => {
-        // Keskitetty luokitus (venue + lähdekategoriat + avainsanat + vetot) —
-        // API laskee valmiiksi, seed-datalle lasketaan lennossa. Lasketaan
-        // KERRAN per tapahtuma, ei kertaa/aktiivinen-vibe.
-        const vibes = getEventVibes(e)
-        const kwMatch = activeVibeIds.some((id) => vibes.includes(id))
-        // Yöelämä EI ole "kaikki klo 19.30 jälkeen" (3.12.2026: klassisen
-        // pianon konsertti, kuoro ja äänimaljarentoutus näkyivät Googlesta
-        // tulleelle yöelämänä). Sääntö on lib/picks onYoelamaa: luokittelu,
-        // klubi-ilta tai alku klo 22 jälkeen. Helsinki-aikaa, joten SSR-siemen
-        // ja selain osuvat samoihin riveihin.
-        return kwMatch || (isNightlife && onYoelamaa(e))
-      })
-    }
-
-    // Category filter
-    if (activeCategories.length > 0) {
-      const kws = activeCategories.flatMap((id) => CATEGORIES.find((c) => c.id === id)?.keywords ?? [])
-      result = result.filter((e) =>
-        e.categories.some((cat) => kws.some((kw) => cat.toLowerCase().includes(kw.toLowerCase())))
-      )
-    }
-
-    if (priceFilter === 'free') result = result.filter((e) => e.isFree)
-    if (priceFilter === 'paid') result = result.filter((e) => !e.isFree)
-
-    // Kaupunginosa: tapahtuman koordinaatit kaupunginosan rajauksessa — sama
-    // bbox jota SEO-sivut käyttävät. Koordinaatiton tapahtuma ei voi osua.
-    if (hoodFilter) {
-      const hood = NEIGHBORHOODS.find((n) => n.id === hoodFilter)
-      if (hood) {
-        const [minLon, minLat, maxLon, maxLat] = hood.bbox.split(',').map(Number)
-        result = result.filter((e) => {
-          const la = e.location?.lat, lo = e.location?.lon
-          return typeof la === 'number' && typeof lo === 'number' &&
-            la >= minLat && la <= maxLat && lo >= minLon && lo <= maxLon
-        })
-      }
-    }
-
-    return result
-    // keyword puuttui riippuvuuksista (piilevä bugi: pelkkä hakusanan muutos
-    // ei laskenut suodatusta uudelleen ellei jokin muu tila muuttunut samalla)
-  }, [upcomingEvents, activeCategories, activeVibes, priceFilter, haku, hoodFilter])
+  // Sääntö on lib/nakyman-suodatus: palvelimen siemen (lib/ensiruudun-siemen)
+  // suodattaa samalla funktiolla, jotta laskeutumissivun ensimmäiset kortit
+  // ovat valmiin listan alku.
+  const filteredEvents = useMemo(
+    () => suodataNakyma(upcomingEvents, { haku, vibes: activeVibes, categories: activeCategories, price: priceFilter, hood: hoodFilter }),
+    [upcomingEvents, activeCategories, activeVibes, priceFilter, haku, hoodFilter],
+  )
 
   // Suodatetut listat (kaupunginosa, aihepiiri, hinta) samaan poiminta-
   // järjestykseen kuin etusivu (omistaja 24.9.2026, Kallion lista). HAKU
   // pysyy aikajärjestyksessä: hakija etsii tiettyä tapahtumaa, ei kuratointia.
-  const discoverEvents = useMemo(
-    () => hakuIkkuna
-      ? [...filteredEvents].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-      : [...filteredEvents].sort(poimintaJarjestys),
-    [filteredEvents, hakuIkkuna]
-  )
+  const discoverEvents = useMemo(() => jarjestaNakyma(filteredEvents, hakuIkkuna), [filteredEvents, hakuIkkuna])
   // Ruudulla olevien hakutulosten id:t käännöskoukulle (ks. kaannettavat yllä).
   const nakyvatAvain = useMemo(
     () => (hakuIkkuna ? discoverEvents.slice(0, nayttoRaja).map((e) => e.id).join(',') : null),
@@ -1151,6 +1078,7 @@ export default function HomeClient({
   // sai keikkapisteet studion nimestä). Sisäänpääsy on nyt rakenteinen ja
   // nightlifeScore on enää lajitteluavain — ks. lib/picks.
   const heroGigs = useMemo(() => valitseHero(baseEvents, 5), [baseEvents])
+
 
   // "Parhaat poiminnat" -kärki etusivun ison ruudukon oletukseksi (korvaa
   // vanhat vaakakarusellit). Kuratointi lokaalisti kiinnostavaksi: kuvalliset,
@@ -2284,9 +2212,15 @@ export default function HomeClient({
                   <h2 className="font-black text-white text-[18px]" style={{ letterSpacing: '-0.02em' }}>
                     &quot;{haku}&quot;
                   </h2>
-                  <span className="text-[13px] font-bold text-white/40">
-                    {discoverEvents.length} {discoverEvents.length === 1 ? t('discover.upcoming_event') : t('discover.upcoming_events')}
-                  </span>
+                  {/* Luku vasta kun kaikki sivut on haettu: "55 tulevaa tapahtumaa"
+                      vaihtui 270:ksi kesken lukemisen (/joulu-helsingissa, 3.12.2026). */}
+                  {hakuKesken || osittainen || fetchingFull ? (
+                    <HakuKesken />
+                  ) : (
+                    <span className="text-[13px] font-bold text-white/40">
+                      {discoverEvents.length} {discoverEvents.length === 1 ? t('discover.upcoming_event') : t('discover.upcoming_events')}
+                    </span>
+                  )}
                   {/* Selkeä reitti etusivulle (omistaja 5.11.2026): hakutilaan
                       laskeutunut ei löytänyt pois. Teksti nimeää kohteen, ei
                       mekanismia ("Etusivulle", ei "Poistu hausta"), koska Googlesta

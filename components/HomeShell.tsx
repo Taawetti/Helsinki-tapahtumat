@@ -5,7 +5,8 @@
 import HomeClient from '@/components/HomeClient'
 import type { GuideSlug, GuidePayload } from '@/components/GuideInlineView'
 import { fetchInitialEvents } from '@/lib/fetchInitialEvents'
-import { haeEnsiruudunSiemen } from '@/lib/ensiruudun-siemen'
+import { haeEnsiruudunSiemen, haeSuodatettuSiemen, haeHakuSiemen } from '@/lib/ensiruudun-siemen'
+import { onSuodatin } from '@/lib/nakyman-suodatus'
 import { tapahtumaHakuParams } from '@/lib/events-fetch'
 import { getDateRange } from '@/lib/utils'
 import { helsinkiToday } from '@/lib/helsinki-time'
@@ -81,24 +82,48 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
   // eslint-disable-next-line react-hooks/purity -- palvelimen kello luetaan tarkoituksella renderissä: sama luku kulkee propsina selaimeen
   const luotu = Date.now()
 
-  // SIEMEN KOKO DATASTA niille ikkunoille, joissa näkyy "Illan nostot"
-  // (lib/ensiruudun-siemen): etusivu ja päiväsivut. Aihepiiri-, kaupunginosa-,
-  // opas- ja hakusivuilla nostoja ei piirretä, joten niille riittää kevyt
-  // LinkedEvents-siemen. Viikkoikkuna jää aina kevyeksi: sen kooste on 1,8 Mt
-  // (mitattu 24.9.2026), eikä mikään sivu avaudu nostoineen viikkoon.
-  const nostotNakyvat = !(initialGuide || initialVibes?.length || initialHood || initialMode || initialEvent || initialSearch)
+  // SIEMEN KOKO DATASTA sivun alkuikkunalle (lib/ensiruudun-siemen), jotta
+  // ensimmäinen näkymä on heti oikea eikä vaihdu, kun selain saa loput lähteet
+  // (omistaja 3.12.2026: "aina nopea ja oikeat tapahtumat"). Kolme tapausta:
+  //  1. Suodatettu sivu (aihepiiri, kaupunginosa, hinta): listan ensimmäiset
+  //     kortit koko ikkunan datasta selaimen omalla säännöllä ja järjestyksellä.
+  //  2. Etusivu ja päiväsivut: "Illan nostojen" ja poimintojen voittajat.
+  //  3. Hakuun avautuva sivu (ohjelma, joulu): ks. hakuSiemen alla.
+  // Vain ALKUIKKUNALLE: muiden sirujen data esiladataan selaimessa heti
+  // ensimmäisen haun jälkeen (lib/events-fetch esilataaNaapurit), eikä niiden
+  // napautus vaihda kortteja (mitattu 3.12.2026). Kolme täyttä siementä
+  // kasvatti etusivun HTML:n 338 → 489 kt.
+  const alkuikkuna: DateFilter = initialDateFilter ?? 'today'
+  const suodatus = { vibes: initialVibes, hood: initialHood, price: initialPriceFilter }
+  const muuNakyma = !!(initialGuide || initialMode || initialEvent || initialSearch)
+  const suodatettuSivu = onSuodatin(suodatus) && !muuNakyma
+  const nostotNakyvat = !onSuodatin(suodatus) && !muuNakyma
   const hae = async (f: DateFilter, start: string, end: string) => {
     if (!tarvitaan.includes(f)) return tyhja
-    if (nostotNakyvat && f !== 'week') {
+    if (f === alkuikkuna) {
       const params = tapahtumaHakuParams({ dateFilter: f, page: 1, municipality: 'helsinki', bbox: '', activeCategories: [] })
-      // Tämän päivän siemeneen myös illan voittajat (Illalla-siru käyttää
-      // samaa siementä rajattuna iltaan).
-      const ilta = f === 'today' ? getDateRange('tonight').startAfter : undefined
-      const taysi = await haeEnsiruudunSiemen(base, params, luotu, ilta ? { iltaAlkaen: new Date(ilta).getTime() } : {})
-      if (taysi) return taysi
+      // Suodatetulla sivulla EI palata LinkedEvents-siemeneen: sen osumat
+      // olivat viikon väärästä päästä. Tyhjä siemen = korttien paikat kunnes
+      // selaimen haku on valmis.
+      if (suodatettuSivu) return (await haeSuodatettuSiemen(base, params, luotu, suodatus)) ?? tyhja
+      // Viikkoikkunaan ei avaudu yksikään nostosivu (kooste 1,6 Mt).
+      if (nostotNakyvat && f !== 'week') {
+        // Tämän päivän siemeneen myös illan voittajat (Illalla-siru käyttää
+        // samaa siementä rajattuna iltaan).
+        const ilta = f === 'today' ? getDateRange('tonight').startAfter : undefined
+        const taysi = await haeEnsiruudunSiemen(base, params, luotu, ilta ? { iltaAlkaen: new Date(ilta).getTime() } : {})
+        if (taysi) return taysi
+      }
     }
     return fetchInitialEvents(start, end)
   }
+
+  // HAKUSIEMEN samoista koostesivuista joita selaimen haku lukee (30 päivää):
+  // ohjelmasivun ja joulusivun ensimmäiset ruudulliset ovat heti lopullisessa
+  // muodossaan. Jos kooste ei vastaa, käytetään sivun omaa siementä.
+  const hakuSiemen = initialSearch
+    ? haeHakuSiemen(base, (sivu) => tapahtumaHakuParams({ dateFilter: 'search', page: sivu, municipality: 'helsinki', bbox: '', activeCategories: [] }), luotu, initialSearch)
+    : Promise.resolve(null)
 
   // "✦ TULOSSA" (lib/nostot) haetaan AINA, myös laskeutumissivuilla ja jaetun
   // linkin avauksessa: käyttäjä päätyy etusivunäkymään sulkemalla paneelin tai
@@ -107,12 +132,13 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
   // jaetun linkin kautta tulleen ilman nostoa heti paneelin suljettuaan —
   // juuri sen käyttäjän, jolle nosto on mainostajalle arvokkain. Haku on
   // välimuistissa 5 min ja kulkee rinnakkain päiväikkunoiden kanssa.
-  const [todayData, tomorrowData, weekendData, weekData, nostot] = await Promise.all([
+  const [todayData, tomorrowData, weekendData, weekData, nostot, haunSiemen] = await Promise.all([
     hae('today',    todayRange.start,    todayRange.end),
     hae('tomorrow', tomorrowRange.start, tomorrowRange.end),
     hae('weekend',  weekendRange.start,  weekendRange.end),
     hae('week',     weekRange.start,     weekRange.end),
     haeNostot(base, (nostoData as NostoTiedosto).nostot, helsinkiToday()),
+    hakuSiemen,
   ])
 
   return (
@@ -126,7 +152,7 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       initialDateFilter={initialDateFilter}
       initialEvent={initialEvent}
       initialSearch={initialSearch}
-      initialSearchSeed={initialSearchSeed}
+      initialSearchSeed={haunSiemen ?? initialSearchSeed}
       initialRestaurantFilter={initialRestaurantFilter}
       poistunutTapahtuma={poistunutTapahtuma}
       initialNostot={nostot}
