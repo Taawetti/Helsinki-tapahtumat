@@ -33,6 +33,7 @@ const TICKET_SHOP_DOMAINS = [
   'eventu.al',
   'getyourguide.com',
   'tickettailor.com', // osto Tickettailorin sivulla (Britallica, käsin lisätty 27.11.2026)
+  'tmtickets.fi',     // Ticketmasterin seurakaupat, mm. gnistan.tmtickets.fi (7.12.2026)
   // Paikat jotka myyvät omalla domainillaan (omistaja nimesi Allaksen)
   'allaspool.fi',
   'oopperabaletti.fi',

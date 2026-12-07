@@ -38,7 +38,9 @@ export async function haeKoosteesta(origin: string, paiva: string, id: string): 
 /** Jakohetken tilannekuva. Puuttuva taulu tai rivi → null hiljaa: sivu
  *  jatkaa koosteeseen. */
 export async function lueJaettuTilannekuva(id: string): Promise<Event | null> {
-  if (!supabaseAdmin) return null
+  // "kopio:"-rivit ovat katkon varakopioita (lib/viimeisin-kopio), eivät
+  // jakolinkkejä: /e/kopio:<id> ei saa avata niitä toisena osoitteena.
+  if (!supabaseAdmin || id.startsWith('kopio:')) return null
   try {
     const { data, error } = await supabaseAdmin.from('jaetut_tapahtumat').select('tapahtuma').eq('id', id).maybeSingle()
     if (error || !data?.tapahtuma) return null

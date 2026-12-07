@@ -143,6 +143,9 @@ import { onYoelamaa } from '../lib/picks'
 import { valitsePoiminnat } from '../lib/picks'
 import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
+import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
+import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
+import { HELSINGIN_SEURAT, VAIHEET, ottelulistanOsoite, jasennaOttelut, kausiKaynnissa, vaiheVaaditaan } from '../lib/veikkausliiga'
 import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
@@ -5527,6 +5530,93 @@ odotettavat.push((async () => {
   for (const c of sCases) {
     if (c.ok) pass++
     else failures.push(`✗ ensiruudun siemen: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Jääkiekon Liiga liiga.fi:n rajapinnasta (lib/liiga) ───────────────────────
+// 7.12.2026: vanha lähde (TheSportsDB, avain poistettu käytöstä) palautti
+// hiljaa tyhjää, ja Jokerien kotiottelut puuttuivat sovelluksesta kokonaan.
+{
+  const rivi = (koti: string, vieras: string, start: string, halli: string, o: Record<string, unknown> = {}) => ({
+    id: 2701518, start, serie: 'RUNKOSARJA', buyTicketsUrl: 'https://www.ticketmaster.fi/event/hifk-sport-lippuja/1458688215',
+    homeTeam: { teamName: koti }, awayTeam: { teamName: vieras },
+    iceRink: { name: halli, streetAddress: 'Nordenskjöldinkatu 11-13', city: 'HELSINKI', latitude: 60.1891, longitude: 24.9219 }, ...o,
+  })
+  const hifk = liigaTapahtumaksi(rivi('HIFK', 'Sport', '2026-12-08T16:30:00Z', 'Helsingin jäähalli I'))
+  const jokerit = liigaTapahtumaksi(rivi('Jokerit', 'Kärpät', '2026-12-09T16:30:00Z', 'Helsinki Areena', { id: 2701520 }))
+  const kalenteri = { title: 'HIFK - Sport, jääkiekkoa', startTime: '2026-12-08T16:30:00Z', location: { name: 'Helsingin jäähalli' } }
+  const kausi = [rivi('HIFK', 'Sport', '2026-12-08T16:30:00Z', 'Helsingin jäähalli I'), rivi('Tappara', 'HIFK', '2026-12-09T16:30:00Z', 'Nokia Arena', { id: 1 }), rivi('Jokerit', 'Kärpät', '2026-12-09T16:30:00Z', 'Helsinki Areena', { id: 2 }), rivi('K-Espoo', 'Ilves', '2026-12-09T16:30:00Z', 'Espoo Metro Areena', { id: 3 }), rivi('HIFK', 'Lukko', '2026-12-18T16:30:00Z', 'Helsingin jäähalli I', { id: 4 })]
+  const lCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'HIFK:n kotiottelu: oma halli, ei Veikkaus Arena', ok: !!hifk && hifk.location?.name === 'Helsingin jäähalli' && hifk.id === 'liiga-2701518' && hifk.startTime === '2026-12-08T16:30:00Z', got: JSON.stringify(hifk?.location) },
+    { name: 'Jokerit: Liigan "Helsinki Areena" on sovelluksen Veikkaus Arena', ok: !!jokerit && jokerit.location?.name === 'Veikkaus Arena' && jokerit.title === 'Jokerit - Kärpät' },
+    { name: 'luokittuu urheiluksi ja lippulinkki on lippukauppa', ok: !!hifk && classifyEvent(hifk).includes('urheilu') && canBuyTickets(hifk) },
+    { name: 'kaupungin kalenterin rivi samasta ottelusta yhdistyy (ei kahta korttia)', ok: !!hifk && onSamaEsitys(kalenteri, hifk) },
+    { name: 'vain Helsingin joukkueen KOTIottelut: vierasottelu ja K-Espoo pois', ok: liiganKotiottelut(kausi, Date.parse('2026-12-01T00:00:00Z'), Date.parse('2026-12-31T00:00:00Z')).map((e) => e.title).join(' | ') === 'HIFK - Sport | Jokerit - Kärpät | HIFK - Lukko' },
+    { name: 'aikaväli rajaa', ok: liiganKotiottelut(kausi, Date.parse('2026-12-09T00:00:00Z'), Date.parse('2026-12-10T00:00:00Z')).length === 1 },
+    { name: 'puutteellinen rivi → null, ei kaadu', ok: liigaTapahtumaksi({}) === null && liigaTapahtumaksi({ id: 1, start: 'ei-aika', homeTeam: { teamName: 'HIFK' }, awayTeam: { teamName: 'TPS' } }) === null },
+    { name: 'kausi nimetään päättymisvuodella, heinäkuusta alkaen seuraava', ok: liigakausi(new Date('2026-12-07T12:00:00Z')) === 2027 && liigakausi(new Date('2027-03-01T12:00:00Z')) === 2027 && liigakausi(new Date('2027-07-01T12:00:00Z')) === 2028 },
+    { name: 'hallin nimi: "I" pois, tyhjä → Helsinki', ok: hallinNimi('Helsingin jäähalli I') === 'Helsingin jäähalli' && hallinNimi(null) === 'Helsinki' },
+  ]
+  for (const c of lCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ liiga: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Tapahtumasivun viimeisin tunnettu kopio (lib/viimeisin-kopio) ─────────────
+// 7.12.2026: kaupungin rajapinnan katko antoi tapahtumasivuilta virheen 500.
+// Kopio tallennetaan OMALLA avaimella, jotta se ei muutu jakolinkiksi.
+{
+  const muisti = new Map<string, number>()
+  const T0 = Date.parse('2026-12-07T10:00:00Z')
+  const eka = kopioTarpeen('helsinki:abc', T0, muisti)
+  const heti = kopioTarpeen('helsinki:abc', T0 + 60_000, muisti)
+  const toinen = kopioTarpeen('helsinki:xyz', T0 + 60_000, muisti)
+  const myohemmin = kopioTarpeen('helsinki:abc', T0 + KOPION_VALI_MS, muisti)
+  const kCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'avain on eri kuin tapahtuman tunniste', ok: kopionAvain('helsinki:abc') === 'kopio:helsinki:abc' && onKopionAvain('kopio:helsinki:abc') && !onKopionAvain('helsinki:abc') },
+    // "kopio:helsinki:abc" ei ole kalenterin tunniste eikä oma sivu: osoite
+    // /e/kopio:<id> ei saa avata kopiota toisena, indeksoitavana sivuna.
+    { name: 'kopion avain ei ole oma tapahtumasivu', ok: !hasOwnEventPage({ id: kopionAvain('helsinki:abc') }) && !hasOwnEventPage({ id: kopionAvain('hko:jouluk-2026') }) },
+    { name: 'sama tapahtuma tallennetaan kerran, ei joka renderöinnillä', ok: eka && !heti },
+    { name: 'toinen tapahtuma tallennetaan erikseen', ok: toinen },
+    { name: 'väliajan jälkeen tallennetaan uudelleen', ok: myohemmin },
+  ]
+  for (const c of kCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ viimeisin-kopio: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Veikkausliigan kotikentät ja ottelulista (lib/veikkausliiga) ──────────────
+// 7.12.2026: HJK oli merkitty Olympiastadionille ja IF Gnistan Bolt Arenalle,
+// ja syksyn mestaruussarja jäi kokonaan hakematta.
+{
+  // Rakenne kuten veikkausliiga.com:n ottelulistassa: päivä vain päivän
+  // ensimmäisellä rivillä.
+  const lista = `<table><tr><th></th><th>Pvm</th><th>Aika</th><th>Ottelu</th></tr>
+    <tr><td>1</td><td>La 4.4.2026</td><td>13:00</td><td><a href="/x/1/">FC Inter - VPS</a></td><td>0 — 0</td><td>3401</td></tr>
+    <tr><td>2</td><td></td><td>15:00</td><td><a href="/x/2/">HJK - SJK</a></td><td>3 — 0</td><td>5041</td></tr>
+    <tr><td>6</td><td></td><td>19:00</td><td><a href="/x/6/">IF Gnistan - AC Oulu</a></td><td>1 — 5</td><td>1853</td></tr>
+    <tr><td>13</td><td>La 18.4.2026</td><td>14:00</td><td><a href="/x/13/">IF Gnistan - HJK</a></td><td>0 — 3</td><td>3070</td></tr></table>`
+  const ottelut = jasennaOttelut(lista)
+  const hjk = HELSINGIN_SEURAT['HJK'], gnistan = HELSINGIN_SEURAT['IF Gnistan']
+  const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 55.5)
+  const fCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'HJK pelaa Bolt Arenalla, ei Olympiastadionilla', ok: hjk.venueName === 'Bolt Arena' && hjk.address === 'Urheilukatu 5' },
+    { name: 'IF Gnistan pelaa Oulunkylässä, ei Bolt Arenalla', ok: gnistan.venueName === 'Markku.fi Areena' && gnistan.address === 'Käskynhaltijantie 11' && km(gnistan, hjk) > 5, got: String(km(gnistan, hjk)) },
+    { name: 'lippulinkit https ja eri seuroilla omat', ok: [hjk, gnistan].every((k) => k.ticketUrl.startsWith('https://')) && hjk.ticketUrl !== gnistan.ticketUrl },
+    { name: 'Gnistanin linkki on seuran lippukauppa → "Osta liput"', ok: gnistan.ticketUrl === 'https://gnistan.tmtickets.fi/' && isTicketShopUrl(gnistan.ticketUrl) },
+    { name: 'ottelulista: neljä ottelua, päivä periytyy saman päivän riveille', ok: ottelut.length === 4 && ottelut[1].date === '2026-04-04' && ottelut[1].time === '15:00' && ottelut[1].homeTeam === 'HJK' && ottelut[1].awayTeam === 'SJK' && ottelut[3].date === '2026-04-18', got: JSON.stringify(ottelut) },
+    { name: 'sama ottelu kahdesti → kerran', ok: jasennaOttelut(lista + lista).length === 4 },
+    { name: 'tyhjä tai taulukoton sivu → ei otteluita, ei kaadu', ok: jasennaOttelut('').length === 0 && jasennaOttelut('<p>Ei otteluita</p>').length === 0 },
+    { name: 'haetaan runkosarja, mestaruussarja ja karsintasarja', ok: VAIHEET.join(',') === '1,2,3' && ottelulistanOsoite(2026, 2) === 'https://www.veikkausliiga.com/tilastot/2026/veikkausliiga/ottelut/?group=2' },
+    { name: 'runkosarja vaaditaan aina, syksyn vaiheet syyskuusta alkaen', ok: vaiheVaaditaan(1, 4) && !vaiheVaaditaan(2, 6) && vaiheVaaditaan(2, 9) && vaiheVaaditaan(3, 11) },
+    { name: 'kausi huhti–marraskuu: virhe kerrotaan, talvella tyhjä on oikein', ok: kausiKaynnissa(4) && kausiKaynnissa(11) && !kausiKaynnissa(12) && !kausiKaynnissa(3) },
+  ]
+  for (const c of fCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ veikkausliiga: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
   }
 }
 

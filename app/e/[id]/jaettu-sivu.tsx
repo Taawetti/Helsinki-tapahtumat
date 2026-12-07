@@ -11,6 +11,7 @@
 import type { Metadata } from 'next'
 import { onMaksunkeruuUrl, hasOwnEventPage, shareUrlFor, siistiLinkki } from '@/lib/event-links'
 import { cache } from 'react'
+import { after } from 'next/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import HomeShell from '@/components/HomeShell'
@@ -28,6 +29,7 @@ import nostoData from '@/data/nostot.json'
 import { helsinkiToday } from '@/lib/helsinki-time'
 import { onLinkedEventsTunniste, haeLinkedEventsPoistotila, viimeisinTunnettuNimi } from '@/lib/poistunut-tapahtuma'
 import { kasinTapahtuma, onKasinTunniste } from '@/lib/kasin-lisatyt'
+import { lueViimeisinKopio, tallennaViimeisinKopio } from '@/lib/viimeisin-kopio'
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 const LE_BASE = 'https://api.hel.fi/linkedevents/v1'
@@ -286,8 +288,22 @@ const ratkaise = cache(async (rawId: string, d: string): Promise<Ratkaistu | Poi
     } catch (e) {
       if (!(e instanceof LahdeEiVastaa)) throw e
       lahdeKatkolla = true
+      // Kalenteri ei vastaa: näytetään viimeisin tunnettu kopio
+      // (lib/viimeisin-kopio). Sivu pysyy omana, indeksoitavana sivunaan.
+      const kopio = await lueViimeisinKopio(id)
+      if (kopio) {
+        console.warn('[e] LinkedEvents ei vastannut, näytetään viimeisin kopio:', id)
+        const ev = sovellaTapahtumakorjaukset([kopio], KORJAUKSET)[0] ?? kopio
+        // isPast samalla säännöllä kuin lähteestä haetulla sivulla (alku ohi).
+        return { data: { ...eventToPageData(ev), isPast: new Date(ev.startTime) < new Date() }, ev, oma: true }
+      }
     }
     if (data) {
+      // Talteen katkon varalle, vastauksen jälkeen: ei hidasta sivua.
+      if (onLinkedEventsTunniste(id)) {
+        const talteen = toEvent(id, data)
+        after(() => tallennaViimeisinKopio(talteen))
+      }
       // Käsin tehdyt korjaukset (data/tapahtumakorjaukset.json) myös omalle
       // lähdesivulle. Aiemmin ne osuivat vain koosteen kautta ratkaistuihin
       // jakolinkkeihin, joten LinkedEvents-tapahtuman korjattu teksti — esim.
