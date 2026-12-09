@@ -9,7 +9,7 @@ import type { Event, PriceFilter } from './types'
 import { CATEGORIES, NEIGHBORHOODS } from './types'
 import { getEventVibes } from './event-classify'
 import { hakutermit, osuuHakuun } from './hakusynonyymit'
-import { onYoelamaa, poimintaJarjestys } from './picks'
+import { onYoelamaa, poimintaJarjestys, jarjestaKeikkalista } from './picks'
 
 // Finnish concept words → category/title terms that identify matching events.
 // Needed because Linked Events full-text search is too permissive.
@@ -111,8 +111,13 @@ export function suodataNakyma(tulevat: readonly Event[], s: NakymanSuodatus): Ev
 /** Suodatetut listat (kaupunginosa, aihepiiri, hinta) samaan poiminta-
  *  järjestykseen kuin etusivu (omistaja 24.9.2026, Kallion lista). HAKU
  *  pysyy aikajärjestyksessä: hakija etsii tiettyä tapahtumaa, ei kuratointia. */
-export function jarjestaNakyma(suodatetut: readonly Event[], hakutila: boolean): Event[] {
-  return hakutila
-    ? [...suodatetut].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-    : [...suodatetut].sort(poimintaJarjestys)
+export function jarjestaNakyma(suodatetut: readonly Event[], hakutila: boolean, vibes: readonly string[] = []): Event[] {
+  if (hakutila) return [...suodatetut].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+  return onKeikkalista(vibes) ? jarjestaKeikkalista(suodatetut) : [...suodatetut].sort(poimintaJarjestys)
+}
+
+/** Onko näkymä Keikka-lista: aihepiiriksi on valittu vain Keikka. Silloin
+ *  lista järjestetään paikan koon mukaan (lib/picks jarjestaKeikkalista). */
+export function onKeikkalista(vibes: readonly string[] | undefined): boolean {
+  return vibes?.length === 1 && vibes[0] === 'keikka'
 }

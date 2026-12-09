@@ -193,6 +193,10 @@ function matchesKeyword(keyword: string, tokens: string[], joined: string): bool
   return joined.includes(k)
 }
 
+/** Otsikon klubisana kokonaisena sanana: "K40-CLUB", "Disco", "DJ". Ei osu
+ *  sanoihin discord, clubhouse tai klubitalo. */
+export const KLUBI_ILTA_OTSIKOSSA = /(?<![a-zåäö])(?:club|klubi|disco|disko|djs?)(?![a-zåäö])/i
+
 export function classifyEvent(e: ClassifiableEvent): string[] {
   // Veto ja positiivinen matchaus katsovat SAMAA tekstiä: otsikko + kuvaus +
   // kategoriat. Venue-nimeä EI lisätä tähän (erisnimi → osamerkkijonoveto
@@ -240,9 +244,16 @@ export function classifyEvent(e: ClassifiableEvent): string[] {
   }
 
   // L3: avainsanasäännöt — sananalkuosuma JA ei veto
+  const festivaaliRakenteesta = out.has('festivaali')
   for (const vibe of VIBES) {
     if (vibe.keywords.some((k) => matchesKeyword(k, tokens, joined)) && !vetoed(vibe)) out.add(vibe.id)
   }
+  // Klubi-illan nimi ei tee siitä festivaalia. "K40-CLUB X-MAS FEST@ Maxine"
+  // sai festivaalin pelkästä sanasta FEST ja nousi 9.12.2026 viikonlopun
+  // Keikka-listan kärkeen Käärijän Tavastian-keikan ohi (omistaja: "miksi?").
+  // Poistetaan vain, kun festivaali tuli PELKÄSTÄ avainsanasta (ei yso-koodista
+  // eikä lähteen luokasta) ja otsikko itse kertoo klubi-illan.
+  if (!festivaaliRakenteesta && out.has('festivaali') && KLUBI_ILTA_OTSIKOSSA.test(e.title ?? '')) out.delete('festivaali')
 
   return [...out]
 }

@@ -146,6 +146,8 @@ import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodat
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
 import { HELSINGIN_SEURAT, VAIHEET, ottelulistanOsoite, jasennaOttelut, kausiKaynnissa, vaiheVaaditaan } from '../lib/veikkausliiga'
+import { keikkaJarjestys, jarjestaKeikkalista } from '../lib/picks'
+import { onKeikkalista } from '../lib/nakyman-suodatus'
 import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
@@ -5620,6 +5622,85 @@ odotettavat.push((async () => {
   }
 }
 
+// ── Keikka-listan järjestys (lib/picks keikkaJarjestys) ───────────────────────
+// Omistaja 9.12.2026: viikonlopun Keikka-listan kärjessä olivat "K40-CLUB X-MAS
+// FEST@ Maxine", "Disco K-50" ja "Loosen Jytädisko"; Käärijä Tavastialla oli
+// sijalla 34. Rivit ovat tuotantodatan muodossa (luokat ja tunnisteet).
+{
+  const la = (klo: string) => `2026-12-12T${klo}:00+02:00`
+  const paikka = (name: string) => ({ name, streetAddress: '', city: 'Helsinki' })
+  const kaarija = mkEvent({ id: 'kaarija', title: 'Käärijä', startTime: la('20:00'), location: paikka('Tavastia'), categories: ['rap', 'musiikki', 'Keikka'], vibes: ['keikka'], isFree: false })
+  const k40 = mkEvent({ id: 'k40', title: 'K40-CLUB X-MAS FEST@ Maxine La. 12.12 21.00-2.00', startTime: la('21:00'), location: paikka('Maxine'), categories: ['Musiikki', 'Keikka', 'Live-musiikki'], vibes: ['yoelama', 'keikka', 'festivaali'], isFree: false })
+  const disco = mkEvent({ id: 'disco', title: 'Disco K-50®: Pikkujoulubileet', startTime: la('19:00'), location: paikka('Astoria-sali'), categories: ['diskot', 'tanssi', 'musiikki'], vibes: ['teatteri', 'keikka', 'yoelama'], isFree: false })
+  const jyta = mkEvent({ id: 'jyta', title: 'Loosen Jytädisko: DJ Anttipiootti', startTime: la('23:30'), location: paikka('Bar Loose'), categories: ['Musiikki', 'Keikka', 'DJ', 'Klubi', 'Yöelämä'], vibes: ['keikka', 'yoelama', 'underground'], isFree: false })
+  const areena = mkEvent({ id: 'areena', title: 'Turisti Presents: Magic City Arena Tour', startTime: la('18:30'), location: paikka('Veikkaus Arena'), vibes: ['keikka'], isFree: false })
+  const klubikeikka = mkEvent({ id: 'otr', title: 'Stepa & Heimo', startTime: la('21:00'), location: paikka('On the Rocks'), vibes: ['keikka'], isFree: false })
+  const baarikeikka = mkEvent({ id: 'loose', title: 'Vainoa 10v. w/ Surut', startTime: la('20:00'), location: paikka('Bar Loose'), vibes: ['keikka', 'yoelama', 'baari'], isFree: false })
+  const muu = mkEvent({ id: 'muu', title: 'Trubaduuri-ilta', startTime: la('20:00'), location: paikka('Ravintola Kolme Kruunua'), vibes: ['keikka'], isFree: false })
+  const jarj = [k40, disco, jyta, muu, baarikeikka, klubikeikka, kaarija, areena].sort(keikkaJarjestys).map((e) => e.id)
+  const kaarijaLa = mkEvent({ id: 'kaarijaLa', title: 'Käärijä', startTime: '2026-12-13T20:00:00+02:00', location: paikka('Tavastia'), vibes: ['keikka'], isFree: false })
+  const kaarijaIka = mkEvent({ id: 'kaarijaIka', title: 'Käärijä - Ikärajaton', startTime: '2026-12-13T15:00:00+02:00', location: paikka('Tavastia'), vibes: ['keikka'], isFree: false })
+  const kuvaton = mkEvent({ id: 'kuvaton', title: 'Arppa – Akustisesti saleissa', startTime: la('19:00'), location: paikka('Kulttuuritalo'), vibes: ['keikka'], image: null, isFree: false })
+  const peruttu = mkEvent({ id: 'peruttu', title: 'PERUTTU: Duke Robillard & Band (USA)', startTime: la('19:00'), location: paikka('Savoy-teatteri'), vibes: ['keikka'], isFree: false })
+  const kaikkiKeikat = [k40, kaarijaIka, peruttu, disco, kuvaton, jyta, muu, kaarijaLa, baarikeikka, klubikeikka, kaarija, areena]
+  const lista = jarjestaKeikkalista(kaikkiKeikat).map((e) => e.id)
+  const luokka = (title: string, categories: string[] = [], shortDescription = '') => classifyEvent({ title, categories, shortDescription, location: { name: 'Maxine' } } as unknown as Event)
+  const kjCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'paikan koko: areena → Tavastia → On the Rocks → Bar Loose → muu', ok: jarj.slice(0, 5).join(',') === 'areena,kaarija,otr,loose,muu', got: jarj.join(',') },
+    { name: 'klubi-illat (disko, DJ, Maxine) ovat listassa mutta keikkojen jälkeen', ok: jarj.slice(5).sort().join(',') === 'disco,jyta,k40' && jarj.indexOf('kaarija') < jarj.indexOf('k40'), got: jarj.join(',') },
+    { name: 'klubi-ilta ei saa keikan eikä nimen festivaalin pisteitä', ok: poimintaPisteet(k40) < poimintaPisteet(kaarija) && poimintaPisteet(disco) <= poimintaPisteet(kaarija) + 2, got: `${poimintaPisteet(k40)}/${poimintaPisteet(disco)}/${poimintaPisteet(kaarija)}` },
+    { name: 'oikea keikka saa yhä keikkapisteet ja kuratoitu festivaali festivaalipisteet', ok: poimintaPisteet(kaarija) === poimintaPisteet({ ...kaarija, vibes: [] }) + 4 && poimintaPisteet(mkEvent({ id: 'f', title: 'Sideways', startTime: la('16:00'), source: 'festivals', vibes: ['festivaali'] })) >= 11 },
+    // Luokittelu: FEST klubi-illan nimessä ei tee festivaalia, oikea festivaali pysyy
+    { name: '"K40-CLUB X-MAS FEST" ei ole festivaali', ok: !luokka('K40-CLUB X-MAS FEST@ Maxine La. 12.12 21.00-2.00', ['Musiikki', 'Keikka']).includes('festivaali'), got: luokka('K40-CLUB X-MAS FEST@ Maxine La. 12.12 21.00-2.00', ['Musiikki', 'Keikka']).join(',') },
+    { name: '"Flow Festival" ja "Lost In Music -festivaali" ovat yhä festivaaleja', ok: luokka('Flow Festival 2027').includes('festivaali') && luokka('Lost In Music -festivaali').includes('festivaali') },
+    { name: 'lähteen festivaaliluokka voittaa: "DJ Fest" luokalla festivaalit pysyy festivaalina', ok: luokka('Helsinki DJ Fest', ['festivaalit']).includes('festivaali') },
+    { name: '"Discord-miitti Fest" ei osu klubisanaan (disco ≠ discord)', ok: luokka('Discord-miitti Fest').includes('festivaali') },
+    { name: 'Keikka-lista tunnistetaan vain yhdestä Keikka-aihepiiristä', ok: onKeikkalista(['keikka']) && !onKeikkalista([]) && !onKeikkalista(['keikka', 'yoelama']) && !onKeikkalista(['standup']) && !onKeikkalista(undefined) },
+    { name: 'jarjestaNakyma: Keikka-aihepiirillä paikan koko, muuten poimintajärjestys', ok: jarjestaNakyma([k40, kaarija], false, ['keikka'])[0].id === 'kaarija' && jarjestaNakyma([k40, kaarija], false).map((e) => e.id).join(',') === [k40, kaarija].sort(poimintaJarjestys).map((e) => e.id).join(',') },
+    { name: 'haku pysyy aikajärjestyksessä myös Keikka-aihepiirillä', ok: jarjestaNakyma([k40, disco], true, ['keikka'])[0].id === 'disco' },
+    // Valmis lista: yksi kortti artistia kohden kärkeen, kuvattomat kuvallisten jälkeen
+    { name: 'saman artistin muut päivät siirtyvät eri keikkojen jälkeen, mutta ennen klubi-iltoja', ok: lista.slice(0, 8).join(',') === 'areena,kaarija,otr,loose,muu,kuvaton,kaarijaLa,kaarijaIka' && lista.slice(8, 11).sort().join(',') === 'disco,jyta,k40', got: lista.join(',') },
+    { name: 'mitään ei poisteta listasta', ok: lista.length === 12 && new Set(lista).size === 12 },
+    { name: 'kuvaton iso paikka (Kulttuuritalo) tulee kuvallisten pienten jälkeen', ok: lista.indexOf('kuvaton') > lista.indexOf('muu') && lista.indexOf('kuvaton') < lista.indexOf('kaarijaLa') },
+    { name: 'peruttu keikka on listan viimeinen', ok: lista[lista.length - 1] === 'peruttu' },
+    { name: 'sama nimi eri paikassa on eri keikka (ei toisto)', ok: jarjestaKeikkalista([kaarija, { ...kaarijaLa, id: 'muualla', location: paikka('On the Rocks') }]).map((e) => e.id).join(',') === 'kaarija,muualla' },
+    { name: 'jarjestaNakyma käyttää samaa listaa Keikka-aihepiirillä', ok: jarjestaNakyma(kaikkiKeikat, false, ['keikka']).map((e) => e.id).join(',') === lista.join(',') },
+    { name: 'listan alku pysyy samana, kun mukana on vain alkupää (palvelimen siemen)', ok: jarjestaKeikkalista(jarjestaKeikkalista(kaikkiKeikat).slice(0, 5)).map((e) => e.id).join(',') === lista.slice(0, 5).join(',') },
+  ]
+  for (const c of kjCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ keikkajärjestys: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Areenakeikka illan ensimmäisenä nostona (lib/picks valitseHero) ───────────
+// Omistaja 9.12.2026: "12.12 pitäisi hero kortin ykkösenä olla Turisti-keikka".
+// Lippukaupan rivin luokat [Hip-Hop/Rap, Music] eivät kerro ohjelmatyyppiä,
+// joten rivi oli kaistalla B eikä päässyt nostoihin; ensimmäisenä oli käsin
+// nostettu Musiikkitalon konsertti.
+{
+  const la = (klo: string) => `2026-12-12T${klo}:00+02:00`
+  const paikka = (name: string) => ({ name, streetAddress: '', city: 'Helsinki' })
+  const pienet = ['Bar Loose', 'Semifinal', 'Lepakkomies', 'Storyville', 'Juttutupa', 'Kuudes Linja'].map((p, i) =>
+    mkEvent({ id: `a${i}`, title: `Yhtye ${i} keikalla`, startTime: la('20:00'), location: paikka(p), categories: ['Keikka'], vibes: ['keikka'], isFree: false }))
+  const turisti = mkEvent({ id: 'turisti', title: 'Turisti Presents: Magic City Arena Tour', startTime: la('18:30'), location: paikka('Veikkaus Arena'), categories: ['Hip-Hop/Rap', 'Music'], vibes: ['keikka'], isFree: false })
+  const kasin = { ...mkEvent({ id: 'kasin', title: 'VVO: Yona – Sininen joulu', startTime: la('18:00'), location: paikka('Musiikkitalo'), categories: [], vibes: ['keikka'], isFree: false }), illanNosto: true } as Event
+  const tavastia = mkEvent({ id: 'tavastia', title: 'Käärijä', startTime: la('20:00'), location: paikka('Tavastia'), categories: ['Keikka'], vibes: ['keikka'], isFree: false })
+  const hero = valitseHero([...pienet, tavastia, kasin, turisti], 5).map((e) => e.id)
+  const ilmanAreenaa = valitseHero([...pienet, tavastia, kasin], 5).map((e) => e.id)
+  const aCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'lähtötilanne: areenarivi on kaistalla B (lähde ei kerro ohjelmatyyppiä)', ok: !kaistaA(turisti) && kaistaB(turisti) && ohjelmatyyppi(turisti).length === 0 },
+    { name: 'areenakeikka pääsee nostoihin, vaikka kaista A täyttäisi kaikki viisi paikkaa', ok: hero.includes('turisti'), got: hero.join(',') },
+    { name: 'areenakeikka on ensimmäinen kortti, käsin nostettu toinen, Tavastia kolmas', ok: hero.slice(0, 3).join(',') === 'turisti,kasin,tavastia', got: hero.join(',') },
+    { name: 'ilman areenakeikkaa käsin nostettu on yhä ensimmäinen', ok: ilmanAreenaa[0] === 'kasin' && ilmanAreenaa[1] === 'tavastia', got: ilmanAreenaa.join(',') },
+    { name: 'areenan muu kuin keikka (jääkiekko) ei ohita käsin nostettua', ok: valitseHero([...pienet, kasin, mkEvent({ id: 'kiekko', title: 'Jokerit - Kärpät', startTime: la('18:30'), location: paikka('Veikkaus Arena'), categories: ['Urheilu', 'Jääkiekko'], vibes: ['urheilu'], isFree: false })], 5)[0].id === 'kasin' },
+  ]
+  for (const c of aCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ areenakeikka nostona: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
 // ── Laskeutumissivun siemen: suodatettu näkymä ja haku (lib/ensiruudun-siemen) ──
 // Omistaja 3.12.2026: "aina nopea ja oikeat tapahtumat". Palvelimen valitsemat
 // ensimmäiset kortit ovat selaimen valmiin listan alku — muuten kortit
@@ -5640,10 +5721,10 @@ odotettavat.push((async () => {
   }))
   const tulevat = viikko.filter((e) => onTulossa(e, NYT))
   const alku = (suodatus: Parameters<typeof suodataNakyma>[1]) => {
-    const taysi = jarjestaNakyma(suodataNakyma(tulevat, suodatus), false)
+    const taysi = jarjestaNakyma(suodataNakyma(tulevat, suodatus), false, suodatus.vibes)
     const siemen = suodatettuSiemen(viikko, NYT, suodatus)
     // selain laskee listan siemenestä samalla putkella
-    const selain = jarjestaNakyma(suodataNakyma(siemen.filter((e) => onTulossa(e, NYT)), suodatus), false)
+    const selain = jarjestaNakyma(suodataNakyma(siemen.filter((e) => onTulossa(e, NYT)), suodatus), false, suodatus.vibes)
     return { taysi, siemen, selain }
   }
   const keikka = alku({ vibes: ['keikka'] })

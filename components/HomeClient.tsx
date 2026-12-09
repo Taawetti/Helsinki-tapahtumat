@@ -8,7 +8,7 @@ import { Event, Activity, Restaurant, DateFilter, PriceFilter, VIBES, NEIGHBORHO
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
 import { TERRACE_REGEX } from '@/lib/nightlife'
-import { valitseHero, valitsePoiminnat, poimintaJarjestys } from '@/lib/picks'
+import { valitseHero, valitsePoiminnat, poimintaJarjestys, jarjestaKeikkalista } from '@/lib/picks'
 import { onTulossa } from '@/lib/tulevat'
 import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
 import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
@@ -1001,7 +1001,7 @@ export default function HomeClient({
   // Suodatetut listat (kaupunginosa, aihepiiri, hinta) samaan poiminta-
   // järjestykseen kuin etusivu (omistaja 24.9.2026, Kallion lista). HAKU
   // pysyy aikajärjestyksessä: hakija etsii tiettyä tapahtumaa, ei kuratointia.
-  const discoverEvents = useMemo(() => jarjestaNakyma(filteredEvents, hakuIkkuna), [filteredEvents, hakuIkkuna])
+  const discoverEvents = useMemo(() => jarjestaNakyma(filteredEvents, hakuIkkuna, activeVibes), [filteredEvents, hakuIkkuna, activeVibes])
   // Ruudulla olevien hakutulosten id:t käännöskoukulle (ks. kaannettavat yllä).
   const nakyvatAvain = useMemo(
     () => (hakuIkkuna ? discoverEvents.slice(0, nayttoRaja).map((e) => e.id).join(',') : null),
@@ -1140,7 +1140,10 @@ export default function HomeClient({
     if (koCat === 'kaikki') return koriJarjestys(baseEvents)           // "Kaikki" — koko lista
     if (koCat === 'ilmainen') return koriJarjestys(baseEvents.filter((e) => e.isFree))
     if (!VIBES.some((v) => v.id === koCat)) return []
-    return koriJarjestys(baseEvents.filter((e) => getEventVibes(e).includes(koCat)))
+    const kategorian = baseEvents.filter((e) => getEventVibes(e).includes(koCat))
+    // Keikka-lista paikan koon mukaan, saman artistin toistot ja klubi-illat
+    // keikkojen jälkeen (lib/picks jarjestaKeikkalista, omistaja 9.12.2026).
+    return koCat === 'keikka' ? jarjestaKeikkalista(kategorian) : koriJarjestys(kategorian)
   }, [koCat, baseEvents, seuraavaksiJako])
 
   // ── Kartan osiokonteksti ────────────────────────────────────────────────

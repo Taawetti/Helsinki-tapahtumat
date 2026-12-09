@@ -244,8 +244,14 @@ export function poimintaPisteet(e: Event): number {
   const vibes = getEventVibes(e)
   let s = 0
   if (e.image) s += 6                                                     // kuvalliset kärkeen
-  if (e.source === 'festivals' || vibes.includes('festivaali')) s += 5    // festarit
-  if (vibes.includes('keikka')) s += 4                                    // keikat
+  // Klubi-ilta ei saa keikan eikä nimestä tulleen festivaalin pisteitä
+  // (9.12.2026): disko, jolla oli tunnisteet keikka + yöelämä + festivaali,
+  // keräsi 20 pistettä ja ohitti jokaisen oikean keikan, jolla oli vain yksi
+  // tunniste (Käärijä Tavastialla 13 pistettä). Klubi-illan omat pisteet
+  // tulevat yöelämästä.
+  const klubi = onKlubi(e)
+  if (e.source === 'festivals' || (vibes.includes('festivaali') && !klubi)) s += 5  // festarit
+  if (vibes.includes('keikka') && !klubi) s += 4                          // keikat
   if (onSuuriPaikka(e)) s += 3                                            // isot keikkapaikat
   if (vibes.includes('yoelama') || vibes.includes('underground')) s += 3  // klubit / underground
   if (vibes.includes('teatteri') || vibes.includes('taide') || vibes.includes('standup')) s += 2
@@ -276,6 +282,67 @@ export function poimintaJarjestys(a: Event, b: Event): number {
   return kori(a) - kori(b) ||
     poimintaPisteet(b) - poimintaPisteet(a) ||
     new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+}
+
+/** KEIKKA-LISTAN järjestys (omistaja 9.12.2026: viikonlopun Keikka-listassa
+ *  "K40-Club", "Disco K-50" ja "Loosen Jytädisko" olivat ennen Käärijän
+ *  Tavastian-keikkaa, joka oli sijalla 34).
+ *
+ *  Pisteet eivät erota keikkoja toisistaan, koska sovellus ei tiedä artistin
+ *  suosiota: 109 keikasta 25:llä oli tasan 13 pistettä. Keikka-listassa
+ *  käytetään siksi samaa paikkaporrasta kuin etusivun nostoissa:
+ *   1. kohderyhmän kori kuten muissakin listoissa; perutut viimeiseksi
+ *   2. oikeat keikat ennen klubi-iltoja (disko ja DJ-ilta ovat listassa
+ *      mukana, mutta eivät ohita keikkaa)
+ *   3. kuvalliset ennen kuvattomia
+ *   4. paikan koko: areenat → isot salit (Tavastia) → isot klubit →
+ *      pienemmät keikkapaikat → muut
+ *   5. poimintapisteet, tasapisteillä aikajärjestys.
+ *  Saman artistin toistot hoitaa jarjestaKeikkalista (alla).
+ *  Muut listat (kaupunginosa, hinta, muut aihepiirit) pysyvät
+ *  poimintaJarjestyksessä: paikkaporras koskee vain keikkoja. */
+export function keikkaJarjestys(a: Event, b: Event): number {
+  return kori(a) - kori(b) ||
+    // Peruttu keikka ei kuulu kärkeen: "PERUTTU: Duke Robillard" Savoyssa
+    // olisi ollut porrassäännöllä viikonlopun listan 6. rivi.
+    Number(onPeruttu(a)) - Number(onPeruttu(b)) ||
+    Number(onKlubi(a)) - Number(onKlubi(b)) ||
+    // Kuvalliset ennen kuvattomia (omistaja 9.12.2026: Kulttuuritalon kaksi
+    // kuvatonta riviä olivat toisella rivillä tyhjinä kortteina; "korvataan
+    // nuo keikat joilla ei ole kuvaa" kolmannen rivin kuvallisilla).
+    Number(!a.image) - Number(!b.image) ||
+    paikkaporras(a) - paikkaporras(b) ||
+    poimintaPisteet(b) - poimintaPisteet(a) ||
+    new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+}
+
+/** Valmis Keikka-lista: keikkaJarjestys + saman artistin toistot alemmas.
+ *
+ *  Omistaja 9.12.2026: Käärijällä oli viikonloppuna kolme keikkaa Tavastialla
+ *  (pe, la, la ikärajaton), ja ne veivät kolme kahdeksasta ensimmäisestä
+ *  kortista. "Listassa näkyy yksi Käärijän keikka": sarjan ensimmäinen pitää
+ *  paikkansa, muut päivät siirtyvät kaikkien eri keikkojen jälkeen. Mitään ei
+ *  poisteta: lista näyttää yhä jokaisen keikan.
+ *
+ *  Lopullinen järjestys: eri keikat → saman sarjan muut päivät → klubi-illat
+ *  → perutut. Sama sarja = sama paikka ja pääosin sama otsikko
+ *  (lib/tapahtumaperhe samaTapahtumaSarja, sama sääntö kuin poiminnoissa).
+ *  Vertailu tehdään vain saman paikan kesken, jotta kolmen kuukauden lista
+ *  (yli tuhat keikkaa) ei hidastu. */
+export function jarjestaKeikkalista(events: readonly Event[]): Event[] {
+  const jarjestetty = [...events].sort(keikkaJarjestys)
+  const eri: Event[] = [], toistot: Event[] = [], klubit: Event[] = [], perutut: Event[] = []
+  const paikanKeikat = new Map<string, Event[]>()
+  for (const e of jarjestetty) {
+    if (onPeruttu(e)) { perutut.push(e); continue }
+    if (onKlubi(e)) { klubit.push(e); continue }
+    const paikka = (e.location?.name ?? '').toLowerCase().trim()
+    const aiemmat = paikanKeikat.get(paikka)
+    if (paikka && aiemmat?.some((p) => samaTapahtumaSarja(p, e))) { toistot.push(e); continue }
+    eri.push(e)
+    if (paikka) { if (aiemmat) aiemmat.push(e); else paikanKeikat.set(paikka, [e]) }
+  }
+  return [...eri, ...toistot, ...klubit, ...perutut]
 }
 
 // ── Paikkaporras (omistaja 18.11.2026) ───────────────────────────────────────
@@ -327,6 +394,10 @@ export function paikkaporras(e: Event): 1 | 2 | 2.5 | 3 | 4 {
   if (e.source === 'festivals' && keikka) return 2
   return 4
 }
+
+/** Keikka kaupungin isossa paikassa (paikkaporras 1: areenat, stadionit,
+ *  Kulttuuritalo). Klubi-ilta ei ole keikka, joten se ei osu. */
+export const onAreenakeikka = (e: Event): boolean => onKeikka(e) && paikkaporras(e) === 1
 
 export function heroJarjestys(a: Event, b: Event): number {
   return paikkaporras(a) - paikkaporras(b) ||
@@ -389,7 +460,15 @@ export function valitseHero(events: Event[], n = 5, vaadiKuva = true): Event[] {
   // illan klubeja ei tarvitse olla näissä. tuo maxine on turha"): ensin kaikki
   // muut kaistoittain, klubit vasta jos kortti jäisi muuten vajaaksi.
   const eiKlubi = (l: Event[]) => l.filter((e) => !onKlubi(e))
-  lisaa(eiKlubi(A), true)
+  // ISON PAIKAN KEIKKA KAISTALTA B kilpailee A:n kanssa (omistaja 9.12.2026:
+  // "12.12 pitäisi hero kortin ykkösenä olla Turisti-keikka"). Lippukaupan
+  // rivi "Turisti Presents: Magic City Arena Tour" @ Veikkaus Arena tuli
+  // luokilla [Hip-Hop/Rap, Music], joita ohjelmatyyppi ei tunne, joten se oli
+  // kaistalla B. Kaista A täytti viisi paikkaa ensin (mm. teatteriesitys
+  // portaalla 4), eikä areenakeikka päässyt nostoihin lainkaan. Kaistajako
+  // on olemassa kirjastojen harrasteohjelman takia; areenalla ei ole sellaista.
+  const isonPaikanKeikat = B.filter(onAreenakeikka)
+  lisaa(eiKlubi([...A, ...isonPaikanKeikat]), true)
   if (out.length < n) lisaa(eiKlubi(B), true)
   if (out.length < n) lisaa(eiKlubi(C), true)
   if (out.length < n) lisaa([...A, ...B, ...C], true)
@@ -444,7 +523,12 @@ export function valitseHero(events: Event[], n = 5, vaadiKuva = true): Event[] {
   // kirjastokonsertti) oli ensimmäinen kortti ja Savoyn konsertti kolmas.
   // Käsin nostetut ensin, sitten sama järjestys kuin valinnassa. Tämä on myös
   // iltapushin oletusnosto (ranked[0]) ja somevideon korttijärjestys.
-  return out.sort((a, b) => Number(!!b.illanNosto) - Number(!!a.illanNosto) || heroJarjestys(a, b))
+  // Areenakeikka on illan ensimmäinen kortti myös käsin nostetun edellä
+  // (omistaja 9.12.2026): käsin nosto takaa paikan viiden joukossa, mutta
+  // Veikkaus Arenan keikka on illan isoin tapahtuma. Lauantaina 12.12.2026
+  // ensimmäisenä oli käsin nostettu Musiikkitalon konsertti.
+  const karki = (e: Event) => onAreenakeikka(e) ? 0 : e.illanNosto ? 1 : 2
+  return out.sort((a, b) => karki(a) - karki(b) || heroJarjestys(a, b))
 }
 
 /** "Parhaat poiminnat" -ruudukko: kuvalliset keikat, festarit ja isot jutut

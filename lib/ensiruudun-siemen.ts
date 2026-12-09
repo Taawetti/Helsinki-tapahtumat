@@ -95,7 +95,7 @@ export const SUODATETUN_SIEMENEN_KOKO = 24
 /** Suodatetun näkymän ensimmäiset kortit täydestä listasta, näyttöjärjestyksessä. */
 export function suodatettuSiemen(taysi: readonly Event[], nyt: number, suodatus: NakymanSuodatus, n = SUODATETUN_SIEMENEN_KOKO): Event[] {
   const tulevat = taysi.filter((e) => onTulossa(e, nyt))
-  return jarjestaNakyma(suodataNakyma(tulevat, suodatus), false).slice(0, n).map(kevenna)
+  return jarjestaNakyma(suodataNakyma(tulevat, suodatus), false, suodatus.vibes).slice(0, n).map(kevenna)
 }
 
 // YKSI HAKU PER OSOITE. Käännös ja ISR renderöivät kymmeniä laskeutumissivuja

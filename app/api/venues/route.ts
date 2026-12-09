@@ -15,6 +15,9 @@ interface VenueEvent {
   address: string
   venueName: string
   price: string | null
+  /** Lähde sanoo itse, että tapahtuma on ilmainen ("vapaa pääsy", hinta 0).
+   *  Puuttuva hinta EI ole ilmainen: ks. toEvent. */
+  ilmainen?: boolean
 }
 
 // ── Tavastia & Semifinal (same site, different URL) ──────────────────────────
@@ -48,6 +51,7 @@ async function scrapeTavastiaLike(pageUrl: string, venueName: string, address: s
 
     const priceMatch = block.match(/(\d+)\s*€/)
     const price = priceMatch ? `${priceMatch[1]} €` : null
+    const ilmainen = !priceMatch && VAPAA_PAASY.test(block.replace(/<[^>]+>/g, ' '))
 
     results.push({
       url,
@@ -60,6 +64,7 @@ async function scrapeTavastiaLike(pageUrl: string, venueName: string, address: s
       address,
       venueName,
       price,
+      ilmainen,
     })
   }
   return results
@@ -120,6 +125,7 @@ async function scrapeKuudesLinja(): Promise<VenueEvent[]> {
       address: 'Hämeentie 13',
       venueName: 'Kuudes Linja',
       price: priceMatch ? `${priceMatch[1]} €` : null,
+      ilmainen: !priceMatch && VAPAA_PAASY.test(infoMatch?.[1] ?? ''),
     }
   }).filter((e): e is VenueEvent => e !== null)
 }
@@ -161,6 +167,7 @@ async function scrapeBarLoose(): Promise<VenueEvent[]> {
       address: 'Fredrikinkatu 34',
       venueName: 'Bar Loose',
       price: e.cost && e.cost !== '0' ? e.cost : null,
+      ilmainen: e.cost === '0' || VAPAA_PAASY.test(e.cost ?? ''),
     }
   })
 }
@@ -216,6 +223,9 @@ async function scrapeAaniwalli(): Promise<VenueEvent[]> {
   return results
 }
 
+/** Lähteen oma ilmaismerkintä hintatekstissä. */
+const VAPAA_PAASY = /vapaa\s*pääsy|ilmainen|ilmaiseksi|free\s*(?:entry|entrance|admission)|(?<![a-zåäö])free(?![a-zåäö])/i
+
 // ── Shared toEvent ─────────────────────────────────────────────────────────────
 
 function toEvent(v: VenueEvent): Event {
@@ -238,7 +248,11 @@ function toEvent(v: VenueEvent): Event {
       city: v.city,
     },
     image: v.image,
-    isFree: !v.price || v.price.toLowerCase().includes('vapaa'),
+    // ILMAINEN vain, kun lähde sanoo sen. Aiemmin puuttuva hinta tulkittiin
+    // ilmaiseksi: Tavastian loppuunmyyty Käärijä (hintaa ei enää näy) ja kaikki
+    // Ääniwallin keikat (hintaa ei skrapata) näkyivät merkinnällä "Ilmainen" ja
+    // Ilmaiset-listassa (todettu 9.12.2026).
+    isFree: v.ilmainen === true || (!!v.price && VAPAA_PAASY.test(v.price)),
     price: v.price,
     ticketUrl: v.url,
     infoUrl: v.url,
