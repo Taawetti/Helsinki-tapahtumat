@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flex: 1, padding: '54px 0 54px 60px', position: 'relative' }}>
             {/* Tunnusrivi ISOLLA + SUUNNITELMA-pilleri */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-              <img src={`${req.nextUrl.origin}/icon-192.png`} width={92} height={92} style={{ borderRadius: '21px' }} alt="" />
+              <img src={`${req.nextUrl.origin}/icon-192.png?v=4`} width={92} height={92} style={{ borderRadius: '21px', border: '2px solid rgba(255,255,255,.18)' }} alt="" />
               <span style={{ color: 'white', fontSize: '46px', fontWeight: 800, letterSpacing: '-0.01em' }}>Mitä tänään?</span>
               <span style={{
                 background: 'rgba(107,118,255,.18)', border: '2px solid rgba(107,118,255,.55)',
@@ -180,9 +180,9 @@ export async function GET(req: NextRequest) {
                 itse on neliö ilman pyöristystä, kuten ohje vaatii — käyttis
                 pyöristää sen laitteella itse. */}
             <img
-              src={`${req.nextUrl.origin}/icon-192.png`}
+              src={`${req.nextUrl.origin}/icon-192.png?v=4`}
               width={68} height={68}
-              style={{ borderRadius: '15px' }}
+              style={{ borderRadius: '15px', border: '2px solid rgba(255,255,255,.18)' }}
               alt=""
             />
             <span style={{ color: 'rgba(255,255,255,0.92)', fontSize: '30px', fontWeight: 800, letterSpacing: '-0.01em' }}>Mitä tänään</span>

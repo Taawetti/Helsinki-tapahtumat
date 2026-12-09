@@ -54,14 +54,21 @@ export const metadata: Metadata = {
   // selaimelle täysin uuden, jolloin jokainen välimuistikerros hakee sen
   // uudelleen. Tiedostot itse ovat koskemattomia — vain osoite muuttuu.
   // Jos kuvake vaihtuu vielä joskus, nosta tätä numeroa.
+  // v=4 (9.12.2026): VÄRI vaihtui. Valkoinen kysymysmerkki indigolla näytti
+  // Googlen hakutuloksessa ohje-/"tuntematon"-symbolilta, ja merkki ulottui
+  // laatan reunojen yli, joten Googlen ja Androidin pyöreä rajaus leikkasi
+  // sitä (omistajan saama palaute). Nyt sama Inter 900 -merkki valkoisena
+  // sovelluksen tummalla pohjalla (#0a0a0c), turva-alueen sisällä. Tämä on
+  // omistajan päätöksellä poikkeus KUVAKE-OHJEEN "älä generoi uudelleen"
+  // -sääntöön; tiedostot on tuotettu fontista, ei piirretystä polusta.
   icons: {
     icon: [
-      { url: '/favicon-32.png?v=3', sizes: '32x32', type: 'image/png' },
-      { url: '/favicon-16.png?v=3', sizes: '16x16', type: 'image/png' },
-      { url: '/icon-192.png?v=3', sizes: '192x192', type: 'image/png' },
-      { url: '/icon-512.png?v=3', sizes: '512x512', type: 'image/png' },
+      { url: '/favicon-32.png?v=4', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-16.png?v=4', sizes: '16x16', type: 'image/png' },
+      { url: '/icon-192.png?v=4', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png?v=4', sizes: '512x512', type: 'image/png' },
     ],
-    apple: [{ url: '/apple-touch-icon.png?v=3', sizes: '180x180' }],
+    apple: [{ url: '/apple-touch-icon.png?v=4', sizes: '180x180' }],
   },
   appleWebApp: {
     capable: true,

@@ -85,7 +85,7 @@ export default async function JaettuSuunnitelmaSivu({ params }: Props) {
           }}>
           <div className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon-192.png" alt="" width={30} height={30} style={{ borderRadius: 8 }} />
+            <img src="/icon-192.png?v=4" alt="" width={30} height={30} style={{ borderRadius: 8, border: '1px solid rgba(255,255,255,.16)' }} />
             <span className="text-[13.5px] font-black text-white/90">Mitä tänään?</span>
             <span className="text-white/25 text-[12px]">·</span>
             <span className="text-[11px] font-black uppercase tracking-[.16em]" style={{ color: '#a3abff' }}>

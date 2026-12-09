@@ -75,7 +75,7 @@ export default function InstallBanner() {
             sovelluksen, joten sen on näytettävä se kuvake joka kotinäytölle
             oikeasti tulee. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon-192.png" alt="" width={40} height={40} className="w-10 h-10 rounded-xl shrink-0" />
+        <img src="/icon-192.png?v=4" alt="" width={40} height={40} className="w-10 h-10 rounded-xl shrink-0" style={{ border: '1px solid rgba(255,255,255,.16)' }} />
         <div className="flex-1 min-w-0">
           <p className="text-white font-semibold text-sm">{t('install.title')}</p>
 

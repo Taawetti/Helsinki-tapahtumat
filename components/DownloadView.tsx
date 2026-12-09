@@ -56,9 +56,9 @@ export default function DownloadView() {
         {/* Kuvake sellaisenaan — sama tiedosto joka kotinäytölle tulee, jotta
             kävijä tunnistaa sen asennuksen jälkeen. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon-192.png" alt="" width={72} height={72}
+        <img src="/icon-192.png?v=4" alt="" width={72} height={72}
           className="w-[72px] h-[72px] rounded-[18px] mb-5"
-          style={{ boxShadow: '0 16px 40px -12px rgba(91,101,230,.5)' }} />
+          style={{ boxShadow: '0 16px 40px -12px rgba(91,101,230,.5)', border: '1px solid rgba(255,255,255,.16)' }} />
 
         <h1 className="text-3xl font-black mb-3" style={{ letterSpacing: '-0.02em' }}>{t('dl.title')}</h1>
         <p className="text-white/50 text-[14.5px] leading-relaxed mb-7">{t('dl.sub')}</p>

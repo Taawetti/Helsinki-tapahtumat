@@ -101,7 +101,7 @@ export default function InstallSheet({ open, onClose }: Props) {
         <div className="flex items-center gap-3.5">
           {/* Oikea sovelluskuvake: se joka kotinäytölle oikeasti tulee. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon-192.png" alt="" width={56} height={56} className="w-14 h-14 rounded-2xl shrink-0" />
+          <img src="/icon-192.png?v=4" alt="" width={56} height={56} className="w-14 h-14 rounded-2xl shrink-0" style={{ border: '1px solid rgba(255,255,255,.16)' }} />
           <p className="text-[14px] leading-[1.5]" style={{ color: 'rgba(255,255,255,.6)' }}>{t('install.desc')}</p>
         </div>
 
