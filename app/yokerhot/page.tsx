@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
 import { HELSINKI_NIGHTCLUBS, type CuratedVenue } from '@/lib/helsinki-nightclubs'
@@ -10,9 +11,10 @@ export const revalidate = 86400 // curated list changes rarely
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 
-const DESC = 'Yökerhot Helsingissä: parhaat klubit, teknoklubit, karaokebaarit ja kattoterassit kuratoituna — osoitteet, arvosanat ja vinkit yhden illan suunnitteluun.'
+// Ei ajatusviivoja (omistaja 9.12.2026: viivoista näkee, että tekoäly on kirjoittanut).
+const DESC = 'Helsingin parhaat yökerhot ja klubit: teknoklubit Sörnäisissä, keskustan isot klubit, karaokebaarit ja kattoterassit. Osoitteet, arvosanat ja esittelyt.'
 
-const OG_TITLE = "Yökerhot Helsinki — parhaat klubit, tekno & karaoke"
+const OG_TITLE = "Yökerhot Helsinki: parhaat klubit, tekno ja karaoke"
 
 export const metadata: Metadata = {
   title: { absolute: 'Yökerhot Helsinki – parhaat klubit, tekno ja karaoke' },
@@ -148,8 +150,9 @@ export default async function YokerhotSivu() {
 
           {/* Page header */}
           <div className="mb-8">
-            <SivunOtsikko>Yökerhot Helsingissä</SivunOtsikko>
-            <p className="text-gray-400 mb-3">{HELSINKI_NIGHTCLUBS.length} kuratoitua klubia, baaria ja kattoterassia</p>
+            {/* "klubit" otsikossa: haut "helsinki klubit" ja "klubit helsinki"
+                (161 näyttöä / 3 kk, Search Console 11.12.2026). */}
+            <SivunOtsikko lisa={`${HELSINKI_NIGHTCLUBS.length} klubia, baaria ja kattoterassia`}>Yökerhot ja klubit Helsingissä</SivunOtsikko>
             {/* OPAS, EI PELKKÄ LISTA (SEO-suunnitelma 1, 5.11.2026): hakija
                 kysyy "mihin lähteä" — vastaus on kaupunginosat, tyylit ja
                 käytännön säännöt, ei osoiteluettelo. Aukioloajat ja ikärajat
@@ -171,11 +174,47 @@ export default async function YokerhotSivu() {
                 <strong>Hyvä tietää:</strong> useimmat klubit ovat auki kello neljään asti. Ikäraja vaihtelee –
                 18 vuotta riittää monessa baarissa ja teknoklubilla, keskustan klubeilla viikonloppuisin
                 usein 20–22. Sisäänpääsy on usein ilmainen tai alle 20 euroa; isommat artistivierailut
-                maksavat enemmän, ja narikka maksetaan erikseen. Klubit löydät sovellusnäkymästä yllä;
+                maksavat enemmän, ja narikka maksetaan erikseen. Klubit löydät sovellusnäkymästä yllä ja tyypeittäin alta;
                 illan klubi-illat ja keikat näet Tapahtumat-välilehden Yöelämä-suodattimella sekä kunkin
                 paikan ohjelmasivulta.
               </p>
             </div>
+          </div>
+
+          {/* KLUBIT TYYPEITTÄIN (11.12.2026). Sivun omasta sisällöstä puuttui
+              itse lista: rakenteinen data (itemListLd) luetteli 30 paikkaa, mutta
+              näkyvässä tekstissä oli niistä 8. Hakija etsii "parhaat yökerhot
+              helsinki" -listaa (sija 17, 0 klikkiä). Avattavina, koska sivun
+              pitää näyttää sovellukselta loppuun asti (components/Listaosio);
+              sama sisältö kuin sovellusnäkymän Yökerhot-korteissa. */}
+          <div className="mb-8">
+            {grouped.map((g) => (
+              <Listaosio key={g.key} otsikko={g.title} lisa={`${g.venues.length} paikkaa`}>
+                <p className="px-1 pb-2 text-[13px] text-white/40">{g.blurb}</p>
+                <ul className="space-y-4">
+                  {g.venues.map((v) => {
+                    const r = ratings[v.name.toLowerCase().trim()]
+                    return (
+                      <li key={v.id} className="px-1">
+                        <h3 className="text-[14px] font-bold text-white/80">{v.name}</h3>
+                        <p className="text-[12px] text-white/35">
+                          {v.address}
+                          {r ? ` · ⭐ ${r.rating.toFixed(1).replace('.', ',')}` : ''}
+                        </p>
+                        {v.kuvaus && <p className="mt-1 text-[13px] leading-relaxed text-white/50">{v.kuvaus}</p>}
+                        {(v.ohjelma || v.www) && (
+                          <p className="mt-1 text-[12px]">
+                            {v.ohjelma && <Link href={`/ohjelma/${v.ohjelma}`} className="text-blue-400 hover:text-blue-300">Ohjelma</Link>}
+                            {v.ohjelma && v.www && <span className="text-white/25"> · </span>}
+                            {v.www && <a href={v.www} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300">Kotisivu</a>}
+                          </p>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Listaosio>
+            ))}
           </div>
 
           {/* Related pages */}
