@@ -151,6 +151,9 @@ import { onKeikkalista } from '../lib/nakyman-suodatus'
 import { KATEGORIAN_OTSIKOT, kategorianOtsikot, festivaalinTitle, TITLEN_ENIMMAISPITUUS } from '../lib/seo-otsikot'
 import { VIBES as AIHEPIIRIT } from '../lib/types'
 import { onLipputuote, lippukaupanHinta } from '../lib/lippu-tuotteet'
+import { PAIKAN_TYYPPI, ohjelmasivunOtsikot, ohjelmanTilanne, ohjelmanKuvaus, onMusavisa, pubivisojenKuvaus } from '../lib/seo-otsikot'
+import { VENUE_PAGES as OHJELMAPAIKAT } from '../lib/venue-pages'
+import { helsinkiDateOf as hkiPaiva } from '../lib/helsinki-time'
 import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
@@ -5747,6 +5750,50 @@ odotettavat.push((async () => {
   for (const c of ltCases) {
     if (c.ok) pass++
     else failures.push(`✗ lipputuotteet: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Ohjelmasivujen ja pubivisasivun hakutulostekstit (lib/seo-otsikot) ────────
+// Search Console 11.12.2026: "storyville ohjelma tänään" 349 näyttökertaa ja 0
+// klikkausta; "pubivisa helsinki lauantai" 91 ja 0.
+{
+  const titlet = OHJELMAPAIKAT.map((v) => ({ slug: v.slug, ...ohjelmasivunOtsikot(v.slug, v.name) }))
+  const kello = (iso: string) => iso.slice(11, 16).replace(':', '.')
+  const paivays = (iso: string) => `pv ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`
+  const r = (title: string, startTime: string, startTimeApprox = false) => ({ title, startTime, startTimeApprox })
+  const ohjelma = [r('Micke Bjorklof & Blue Strip', '2026-12-11T23:00:00+02:00'), r('Jusba Humaljoki', '2026-12-11T18:00:00+02:00'), r('Discolauantai', '2026-12-12T20:00:00+02:00'), r('Mennyt keikka', '2026-12-10T20:00:00+02:00')]
+  const tanaan = ohjelmanTilanne(ohjelma, '2026-12-11', hkiPaiva)
+  const huomenna = ohjelmanTilanne(ohjelma, '2026-12-13', hkiPaiva)
+  const valissa = ohjelmanTilanne([r('Discolauantai', '2026-12-12T20:00:00+02:00'), r('Arvioitu', '2026-12-12T19:00:00+02:00', true)], '2026-12-11', hkiPaiva)
+  const kuvausTanaan = ohjelmanKuvaus('Storyville', 'keikat', tanaan, 'perus', kello, paivays)
+  const visat = [
+    { name: 'Musavisa', weekday: 2, hour: 19, minute: 30, kuvaus: 'Musiikkiaiheinen visa tiistai-iltaisin klo 19.30.' },
+    { name: 'Bar Fellows', weekday: 1, hour: 19, minute: 0, kuvaus: 'Kolme 22 kysymyksen settiä ajankohtaisesta historiaan, ripaus musiikkia.' },
+    { name: 'Stage Rock Bar', weekday: 5, hour: 18, minute: 0, kuvaus: 'Stage Rock Barin musiikkiaiheinen perjantaivisa.' },
+    { name: 'Tenkka', weekday: 2, hour: 18, minute: 0, kuvaus: null },
+  ]
+  const ohCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'jokaisella ohjelmasivulla on paikan tyyppi', ok: OHJELMAPAIKAT.every((v) => !!PAIKAN_TYYPPI[v.slug]), got: OHJELMAPAIKAT.filter((v) => !PAIKAN_TYYPPI[v.slug]).map((v) => v.slug).join(',') },
+    { name: 'tyyppitaulussa ei ole tuntemattomia paikkoja', ok: Object.keys(PAIKAN_TYYPPI).every((s) => OHJELMAPAIKAT.some((v) => v.slug === s)), got: Object.keys(PAIKAN_TYYPPI).filter((s) => !OHJELMAPAIKAT.some((v) => v.slug === s)).join(',') },
+    { name: 'ohjelmasivun title mahtuu 60 merkkiin joka paikalla', ok: titlet.every((t) => t.title.length <= TITLEN_ENIMMAISPITUUS), got: titlet.filter((t) => t.title.length > TITLEN_ENIMMAISPITUUS).map((t) => `${t.slug}:${t.title.length}`).join(',') },
+    { name: 'keikkapaikka: "keikat ja ohjelma – tänään"', ok: ohjelmasivunOtsikot('storyville', 'Storyville').title === 'Storyville keikat ja ohjelma – tänään ja tulevat' },
+    { name: 'teatteri: "ohjelmisto", ei "keikat"', ok: ohjelmasivunOtsikot('kansallisteatteri', 'Kansallisteatteri').title === 'Kansallisteatteri ohjelmisto – esitykset tänään ja tulevat' && !/keikat/.test(ohjelmasivunOtsikot('kaupunginteatteri', 'Helsingin Kaupunginteatteri').title) },
+    { name: 'kulttuuritalo: "tapahtumat"; pitkä nimi saa lyhyen titlen', ok: ohjelmasivunOtsikot('malmitalo', 'Malmitalo').title.startsWith('Malmitalo tapahtumat ja ohjelma') && ohjelmasivunOtsikot('oodi', 'Keskustakirjasto Oodi').title === 'Keskustakirjasto Oodi tapahtumat ja ohjelma' },
+    { name: 'tilanne: tämän päivän rivit aikajärjestyksessä, mennyt pois', ok: tanaan.tanaan.map((x) => x.title).join('|') === 'Jusba Humaljoki|Micke Bjorklof & Blue Strip' && tanaan.seuraava?.title === 'Discolauantai' && tanaan.yhteensa === 3 },
+    { name: 'tilanne: ei ohjelmaa tänään → seuraava; ei tulevia → tyhjä', ok: valissa.tanaan.length === 0 && valissa.seuraava !== null && huomenna.tanaan.length === 0 && huomenna.seuraava === null && huomenna.yhteensa === 0 },
+    { name: 'kuvaus: tämän päivän esiintyjät kellonaikoineen', ok: kuvausTanaan.startsWith('Storyville tänään: Jusba Humaljoki klo 18.00, Micke Bjorklof & Blue Strip klo 23.00.') && kuvausTanaan.length <= 160, got: kuvausTanaan },
+    { name: 'kuvaus: seuraava tapahtuma, kun tänään ei ole ohjelmaa; arvioitua kelloa ei näytetä', ok: /^Storyville: seuraavaksi pv 12\.12\. /.test(ohjelmanKuvaus('Storyville', 'keikat', valissa, 'perus', kello, paivays)) && !/klo/.test(ohjelmanKuvaus('X', 'keikat', ohjelmanTilanne([r('Arvioitu', '2026-12-11T19:00:00+02:00', true)], '2026-12-11', hkiPaiva), 'perus', kello, paivays)) },
+    { name: 'kuvaus: tuntematon kellonaika ei jätä tyhjää "klo"-sanaa', ok: !/klo\s*[,.]/.test(ohjelmanKuvaus('Stoa', 'tapahtumat', tanaan, 'perus', () => '', paivays)) && /Jusba Humaljoki, Micke/.test(ohjelmanKuvaus('Stoa', 'tapahtumat', tanaan, 'perus', () => '', paivays)) },
+    { name: 'kuvaus: ei tapahtumia → pysyvä teksti', ok: ohjelmanKuvaus('Storyville', 'keikat', huomenna, 'perus', kello, paivays) === 'perus' },
+    { name: 'kuvaus ei koskaan ylitä 160 merkkiä', ok: ohjelmanKuvaus('Kulttuuritehdas Korjaamo', 'keikat', ohjelmanTilanne([r('A'.repeat(90), '2026-12-11T18:00:00+02:00'), r('B'.repeat(90), '2026-12-11T19:00:00+02:00'), r('C'.repeat(90), '2026-12-11T20:00:00+02:00'), r('D', '2026-12-11T21:00:00+02:00')], '2026-12-11', hkiPaiva), 'perus', kello, paivays).length <= 160 },
+    // Pubivisat
+    { name: 'musavisa tunnistetaan nimestä tai kuvauksesta, "ripaus musiikkia" ei riitä', ok: onMusavisa(visat[0]) && onMusavisa(visat[2]) && !onMusavisa(visat[1]) && !onMusavisa(visat[3]) },
+    { name: 'pubivisojen kuvaus: määrä, vilkkain päivä ja musavisat; ei sanaa "tänään"', ok: pubivisojenKuvaus(visat, 'perus') === 'Helsingissä on 4 pubivisaa viikossa, eniten tiistaisin (2). Tietovisat ja musavisat päivä kerrallaan: baarit, kellonajat ja osoitteet.' && !/tänään/.test(pubivisojenKuvaus(visat, 'perus')), got: pubivisojenKuvaus(visat, 'perus') },
+    { name: 'pubivisojen kuvaus: tyhjä lista → pysyvä teksti', ok: pubivisojenKuvaus([], 'perus') === 'perus' },
+  ]
+  for (const c of ohCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ ohjelma- ja visasivut: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
   }
 }
 

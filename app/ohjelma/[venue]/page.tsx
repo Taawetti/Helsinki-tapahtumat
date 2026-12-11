@@ -1,13 +1,14 @@
 import type { Metadata } from 'next'
 import SivunOtsikko from '@/components/SivunOtsikko'
 import Listaosio from '@/components/Listaosio'
-import type { CSSProperties, ReactNode } from 'react'
+import { cache, type CSSProperties, type ReactNode } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
 import { supabase } from '@/lib/supabase'
 import { VENUE_PAGES, type VenuePage } from '@/lib/venue-pages'
-import { helsinkiDateRange, helsinkiOffset, helsinkiDateOf, formatEventDate } from '@/lib/helsinki-time'
+import { helsinkiDateRange, helsinkiOffset, helsinkiDateOf, formatEventDate, helsinkiToday } from '@/lib/helsinki-time'
+import { ohjelmasivunOtsikot, ohjelmanTilanne, ohjelmanKuvaus } from '@/lib/seo-otsikot'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { normalisoiLinkedEvent, type LinkedEventRaw } from '@/lib/fetchInitialEvents'
 import { fetchImagesCached, getEventImage } from '@/lib/venue-images'
@@ -192,6 +193,17 @@ function EventLink({ e, className, style, children }: { e: PageEvent; className:
 
 type Props = { params: Promise<{ venue: string }> }
 
+// React cache: generateMetadata ja sivu jakavat yhden haun per pyyntö.
+// Hakutuloskuvaus kertoo tämän päivän ohjelman, joten se tarvitsee saman
+// listan kuin sivu (lib/seo-otsikot ohjelmanKuvaus).
+const haeTapahtumat = cache((venue: VenuePage) => fetchVenueEvents(venue))
+
+/** "pe 11.12. klo 18.00" → "18.00". Tyhjä, kun kellonaikaa ei tiedetä:
+ *  pelkkä päivämäärä tai lähteen 00.00 (= aika ilmoittamatta, ei keskiyö). */
+const kello = (iso: string) => { const k = formatEventDate(iso).split(' klo ')[1] ?? ''; return k === '00.00' ? '' : k }
+/** Päivä ilman kellonaikaa: "pe 18.12.". */
+const paivays = (iso: string) => formatEventDate(iso).split(' klo ')[0]
+
 export async function generateStaticParams() {
   return VENUE_PAGES.map((v) => ({ venue: v.slug }))
 }
@@ -200,21 +212,28 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { venue: slug } = await params
   const venue = VENUE_PAGES.find((v) => v.slug === slug)
   if (!venue) return {}
-  // Käsin hiottu muoto, joka mahtuu 120–160 merkkiin jokaisella venuella —
-  // pitkänimisillä (Kulttuuritehdas Korjaamo) tiputetaan vain lyhyempään muotoon.
-  let desc = `${venue.name} ohjelma — tulevat keikat ja tapahtumat. ${venue.description}`
-  if (desc.length > 160) {
-    desc = `${venue.name} — tulevat keikat ja tapahtumat. ${venue.description}`
-  }
+  // Title ja kuvaus paikan tyypin mukaan (lib/seo-otsikot): keikkapaikalle
+  // "keikat ja ohjelma", teatterille "ohjelmisto", kulttuuritalolle
+  // "tapahtumat". Kuvaus vastaa hakuun "X ohjelma tänään" tämän päivän
+  // esiintyjillä; jos haku epäonnistuu tai ohjelmaa ei ole, käytetään
+  // pysyvää tekstiä.
+  const otsikot = ohjelmasivunOtsikot(slug, venue.name)
+  let perus = `${venue.name}: tulevat ${otsikot.monikko} ja ohjelma. ${venue.description}`
+  if (perus.length > 160) perus = `${venue.name}: tulevat ${otsikot.monikko}. ${venue.description}`.slice(0, 160)
+  let desc = perus
+  try {
+    const tilanne = ohjelmanTilanne(await haeTapahtumat(venue), helsinkiToday(), helsinkiDateOf)
+    desc = ohjelmanKuvaus(venue.name, otsikot.monikko, tilanne, perus, kello, paivays)
+  } catch { /* pysyvä kuvaus kelpaa */ }
   return {
-    title: `${venue.name} ohjelma & keikat`,
+    title: { absolute: otsikot.title },
     description: desc,
     alternates: { canonical: `${BASE}/ohjelma/${slug}` },
     openGraph: {
-      title: `${venue.name} — ohjelma`, description: desc, locale: 'fi_FI', type: 'website', url: `${BASE}/ohjelma/${slug}`,
+      title: `${venue.name}: ${otsikot.h1Lisa.toLowerCase()}`, description: desc, locale: 'fi_FI', type: 'website', url: `${BASE}/ohjelma/${slug}`,
       // Ilman kuvaa jaettu linkki näkyi WhatsAppissa/Facebookissa pelkkänä
       // tekstirivinä (sama korjaus kuin opassivuilla).
-      images: [{ url: `/api/og?brand=HELSINKI%20TAPAHTUMAT&title=${encodeURIComponent(`${venue.name} — ohjelma & keikat`)}`, width: 1200, height: 630 }],
+      images: [{ url: `/api/og?brand=HELSINKI%20TAPAHTUMAT&title=${encodeURIComponent(`${venue.name}: ${otsikot.h1Lisa.toLowerCase()}`)}`, width: 1200, height: 630 }],
     },
   }
 }
@@ -224,7 +243,9 @@ export default async function OhjelmaSivu({ params }: Props) {
   const venue = VENUE_PAGES.find((v) => v.slug === slug)
   if (!venue) notFound()
 
-  const tapahtumat = await fetchVenueEvents(venue)
+  const tapahtumat = await haeTapahtumat(venue)
+  const otsikot = ohjelmasivunOtsikot(slug, venue.name)
+  const tilanne = ohjelmanTilanne(tapahtumat, helsinkiToday(), helsinkiDateOf)
   const events = tapahtumat.map(toPageEvent)
   const hakusana = venue.haku ?? venue.name
 
@@ -292,7 +313,22 @@ export default async function OhjelmaSivu({ params }: Props) {
       <HomeShell initialSearch={hakusana} initialSearchSeed={tapahtumat} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <SivunOtsikko lisa="Ohjelma ja tulevat tapahtumat">{venue.name}</SivunOtsikko>
+        <SivunOtsikko lisa={otsikot.h1Lisa}>{venue.name}</SivunOtsikko>
+        {/* Vastaus hakuun "X ohjelma tänään" näkyvänä tekstinä: tämän päivän
+            ohjelma, tai seuraava tapahtuma kun tänään ei ole mitään. Arvioitua
+            kellonaikaa ei näytetä. */}
+        {tilanne.tanaan.length > 0 ? (
+          <p className="mb-3 text-sm leading-relaxed text-white/60">
+            <strong className="text-white/85">Tänään:</strong>{' '}
+            {tilanne.tanaan.map((e, i) => (
+              <span key={`${e.title}-${e.startTime}`}>{i > 0 && ' · '}{e.title}{!e.startTimeApprox && kello(e.startTime) && <> klo {kello(e.startTime)}</>}</span>
+            ))}
+          </p>
+        ) : tilanne.seuraava ? (
+          <p className="mb-3 text-sm leading-relaxed text-white/60">
+            <strong className="text-white/85">Seuraavaksi:</strong> {paivays(tilanne.seuraava.startTime)} {tilanne.seuraava.title}
+          </p>
+        ) : null}
         <p className="text-sm text-white/35 leading-relaxed">
           {venue.emoji ?? '🎸'} {venue.name} · {venue.address}
           {venue.www && (

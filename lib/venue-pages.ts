@@ -48,7 +48,13 @@ export const VENUE_PAGES: VenuePage[] = [
   {
     slug: 'semifinal',
     name: 'Semifinal',
-    scrapedId: 'semifinal',
+    // Lähdevaraston 'venues'-lähde (app/api/venues lukee tavastiaklubi.fi/
+    // semifinal). Aiemmin scrapedId: 'semifinal', mutta scraped_events-taulussa
+    // ei ole yhtään Semifinalin riviä: sivulla luki "Ei tulevia tapahtumia",
+    // vaikka se sai 727 näyttökertaa hauilla "semifinal keikat" (todettu
+    // 11.12.2026). Sovelluksen kooste on näyttänyt keikat koko ajan.
+    lahde: 'venues',
+    paikka: 'Semifinal',
     address: 'Urho Kekkosen katu 4-6',
     www: 'https://tavastiaklubi.fi',
     description: 'Tavastian pikkuveli samassa rakennuksessa — nousevien bändien ja indie-keikkojen koti.',

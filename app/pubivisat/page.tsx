@@ -8,6 +8,9 @@
 // lista eikä tyhjä kuori. Mitattu ennen muutosta: 91 baarin nimeä HTML:ssä.
 
 import type { Metadata } from 'next'
+import { cache } from 'react'
+import Listaosio from '@/components/Listaosio'
+import { onMusavisa, pubivisojenKuvaus, VIIKONPAIVA_NA } from '@/lib/seo-otsikot'
 import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
@@ -18,13 +21,23 @@ export const revalidate = 86400 // aikataulu muuttuu harvoin
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 
-const DESC = 'Pubivisat Helsingissä viikon jokaisena päivänä: tietovisojen aikataulut ja baarit maanantaista sunnuntaihin — löydä lähin visa ja kerää joukkue kasaan.'
+const DESC = 'Pubivisat Helsingissä viikon jokaisena päivänä: tietovisojen aikataulut ja baarit maanantaista sunnuntaihin. Löydä lähin visa ja kerää joukkue kasaan.'
 
 const OG_TITLE = "Pubivisat Helsinki — viikon tietovisat baareissa"
 
-export const metadata: Metadata = {
+// React cache: generateMetadata ja sivu jakavat yhden haun per pyyntö.
+const haeVisat = cache(async () => {
+  // Sama paketti jonka sovelluksen opas saa (/api/guides/pubivisat).
+  const data = await haeTaiBuildissaTyhja(() => buildGuidePayload('pubivisat', BASE), {})
+  return data.visas ?? []
+})
+
+// Kuvaus viikon oikeilla luvuilla (lib/seo-otsikot pubivisojenKuvaus).
+export async function generateMetadata(): Promise<Metadata> {
+  const kuvaus = pubivisojenKuvaus(await haeVisat(), DESC)
+  return {
   title: { absolute: 'Pubivisat Helsinki – viikon tietovisat ja musavisat' },
-  description: DESC,
+  description: kuvaus,
   alternates: {
     canonical: `${BASE}/pubivisat`,
     languages: { fi: `${BASE}/pubivisat`, en: `${BASE}/en/pub-quizzes`, 'x-default': `${BASE}/pubivisat` },
@@ -33,13 +46,14 @@ export const metadata: Metadata = {
     // Jakokuva. Ilman tätä sivu peri juurilayoutin openGraphin EI lainkaan
     // (sivun oma openGraph korvaa sen kokonaan), joten jaettu linkki näkyi
     // WhatsAppissa ja Facebookissa pelkkänä tekstirivinä ilman kuvaa.
-    images: [{ url: `/api/og?brand=HELSINKI%20TAPAHTUMAT&title=${encodeURIComponent(OG_TITLE)}`, width: 1200, height: 630 }], title: '🧠 Pubivisat Helsinki', description: DESC, locale: 'fi_FI', type: 'website', url: `${BASE}/pubivisat` },
+    images: [{ url: `/api/og?brand=HELSINKI%20TAPAHTUMAT&title=${encodeURIComponent(OG_TITLE)}`, width: 1200, height: 630 }], title: 'Pubivisat Helsinki', description: kuvaus, locale: 'fi_FI', type: 'website', url: `${BASE}/pubivisat` },
+}
 }
 
 export default async function PubivisatSivu() {
-  // Sama paketti jonka sovelluksen opas saa (/api/guides/pubivisat).
-  const data = await haeTaiBuildissaTyhja(() => buildGuidePayload('pubivisat', BASE), {})
-  const visas = data.visas ?? []
+  const visas = await haeVisat()
+  const musavisat = visas.filter(onMusavisa)
+  const klo = (v: { hour: number; minute: number }) => `${String(v.hour).padStart(2, '0')}.${String(v.minute).padStart(2, '0')}`
 
   // Ryhmittely ma..su (JS-viikonpäivä 1..6, 0) FAQ-rakennedataa varten.
   const weekdayOrder = [1, 2, 3, 4, 5, 6, 0]
@@ -113,8 +127,42 @@ export default async function PubivisatSivu() {
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
         <SivunOtsikko lisa={`${visas.length} tietovisaa viikossa`}>Pubivisat Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
+
+        {/* VIIKONPÄIVÄT OMINA OSIOINAAN (11.12.2026). Hakijat kysyvät päivää:
+            "pubivisa helsinki lauantai" 91 näyttökertaa, "...tänään" 67,
+            "...perjantai" 60 — ja sivulla ei ollut yhtään viikonpäiväotsikkoa.
+            Lista on sama kuin sovellusnäkymässä yllä, päivittäin ryhmiteltynä
+            ja avattavien rivien takana (components/Listaosio). */}
+        {byDay.map((g) => (
+          <Listaosio key={g.weekday} otsikko={`Pubivisat ${VIIKONPAIVA_NA[g.weekday]}`} lisa={`${g.visas.length} ${g.visas.length === 1 ? 'visa' : 'visaa'}`}>
+            <ul className="space-y-2">
+              {g.visas.map((v) => (
+                <li key={`${v.name}-${v.hour}-${v.minute}`} className="rounded-xl p-3" style={{ background: 'rgba(255,255,255,.04)' }}>
+                  <h3 className="text-[14px] font-semibold leading-snug text-white/90">{v.name}</h3>
+                  <p className="mt-1 text-[12px] text-white/40">klo {klo(v)}{v.address && <> · {v.address}</>}</p>
+                  {v.kuvaus && <p className="mt-1 text-[12px] leading-relaxed text-white/30">{v.kuvaus}</p>}
+                </li>
+              ))}
+            </ul>
+          </Listaosio>
+        ))}
+
+        {musavisat.length > 0 && (
+          <Listaosio otsikko="Musavisat Helsingissä" lisa={`${musavisat.length} ${musavisat.length === 1 ? 'visa' : 'visaa'}`}>
+            <ul className="space-y-2">
+              {musavisat.map((v) => (
+                <li key={`m-${v.name}-${v.weekday}`} className="rounded-xl p-3" style={{ background: 'rgba(255,255,255,.04)' }}>
+                  <h3 className="text-[14px] font-semibold leading-snug text-white/90">{v.name}</h3>
+                  <p className="mt-1 text-[12px] text-white/40">{WEEKDAY_FI[v.weekday]} klo {klo(v)}{v.address && <> · {v.address}</>}</p>
+                  {v.kuvaus && <p className="mt-1 text-[12px] leading-relaxed text-white/30">{v.kuvaus}</p>}
+                </li>
+              ))}
+            </ul>
+          </Listaosio>
+        )}
+
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
-          Aikataulut voivat muuttua ja kesätauot ovat yleisiä — tarkista
+          Aikataulut voivat muuttua ja kesätauot ovat yleisiä. Tarkista
           baarin omalta sivulta ennen lähtöä.
         </p>
       </section>
