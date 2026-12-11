@@ -23,6 +23,7 @@
 // Googlelle lähtevässä HTML:ssä on lista eikä tyhjä kuori.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -108,7 +109,7 @@ export default async function EnFreeMuseumsPage() {
           sisältöä. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo
           oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Free museums & galleries in Helsinki — {museums.length + galleries.length} places</h1>
+        <SivunOtsikko lisa={`${museums.length + galleries.length} places`}>Free museums & galleries in Helsinki</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Sources: OpenStreetMap (the fee tag, opening hours) and Google (photos and ratings). This list covers places that never charge admission — many paid museums also run occasional free days, so check the museum\'s own site for those. Opening hours can change.'}

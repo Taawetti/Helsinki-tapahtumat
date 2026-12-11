@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { festivaalinTitle } from '@/lib/seo-otsikot'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { supabase, DbFestival } from '@/lib/supabase'
@@ -66,13 +67,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!fest) return { title: 'Festivaalia ei löydy' }
 
   const dateRange = formatDateShort(fest.startDate, fest.endDate)
-  const title = `${fest.name} – ${dateRange} – ${fest.venueName || fest.city}`
+  const title = festivaalinTitle(fest.name, dateRange, fest.venueName || fest.city)
   const desc = fest.description || `${fest.name} – ${fest.venueName}, ${fest.city}`
   const pageUrl = `${BASE}/tapahtuma/${fest.id}`
   const ogImageUrl = `${BASE}/api/og?title=${encodeURIComponent(fest.name)}&date=${encodeURIComponent(dateRange)}&location=${encodeURIComponent(fest.venueName || fest.city)}${fest.isFree ? '&free=1' : ''}${fest.image ? `&img=${encodeURIComponent(fest.image)}` : ''}`
 
   return {
-    title,
+    title: { absolute: title },
     description: desc,
     alternates: { canonical: pageUrl },
     openGraph: {

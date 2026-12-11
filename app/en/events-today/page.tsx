@@ -195,6 +195,7 @@ export default async function EnEventsTodayPage() {
 
       <EnGuidePage
         asSection
+        listanOtsikko="Today's events as a list"
         emoji="📅"
         title="Helsinki events today"
         crumb="Events today"

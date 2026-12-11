@@ -148,6 +148,9 @@ import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib
 import { HELSINGIN_SEURAT, VAIHEET, ottelulistanOsoite, jasennaOttelut, kausiKaynnissa, vaiheVaaditaan } from '../lib/veikkausliiga'
 import { keikkaJarjestys, jarjestaKeikkalista } from '../lib/picks'
 import { onKeikkalista } from '../lib/nakyman-suodatus'
+import { KATEGORIAN_OTSIKOT, kategorianOtsikot, festivaalinTitle, TITLEN_ENIMMAISPITUUS } from '../lib/seo-otsikot'
+import { VIBES as AIHEPIIRIT } from '../lib/types'
+import { onLipputuote, lippukaupanHinta } from '../lib/lippu-tuotteet'
 import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
@@ -5698,6 +5701,52 @@ odotettavat.push((async () => {
   for (const c of aCases) {
     if (c.ok) pass++
     else failures.push(`✗ areenakeikka nostona: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Laskeutumissivujen titlet ja pääotsikot (lib/seo-otsikot) ─────────────────
+// 11.12.2026: 90 titleä 152:sta oli yli 60 merkkiä ja kategoriasivujen title
+// oli muotoa "Keikka Helsinki – tapahtumat".
+{
+  const aihepiirit = ['keikka', 'yoelama', 'baari', 'urheilu', 'standup', 'museo', 'lapset', 'tyopaja', 'teatteri', 'taide', 'festivaali', 'underground']
+  const pitkat = Object.entries(KATEGORIAN_OTSIKOT).filter(([, o]) => o.title.length > TITLEN_ENIMMAISPITUUS).map(([k, o]) => `${k}:${o.title.length}`)
+  const soCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'jokaisella aihepiirisivulla on oma title ja pääotsikko', ok: aihepiirit.every((id) => !!KATEGORIAN_OTSIKOT[id]), got: aihepiirit.filter((id) => !KATEGORIAN_OTSIKOT[id]).join(',') },
+    { name: 'aihepiirit ovat oikeita VIBES-tunnisteita', ok: Object.keys(KATEGORIAN_OTSIKOT).every((id) => AIHEPIIRIT.some((v) => v.id === id)), got: Object.keys(KATEGORIAN_OTSIKOT).filter((id) => !AIHEPIIRIT.some((v) => v.id === id)).join(',') },
+    { name: 'title mahtuu 60 merkkiin', ok: pitkat.length === 0, got: pitkat.join(',') },
+    { name: 'title alkaa hakumuodolla "X Helsinki –" eikä sisällä brändiä', ok: Object.values(KATEGORIAN_OTSIKOT).every((o) => / Helsinki – /.test(o.title) && !/Mitä tänään/.test(o.title)) },
+    { name: 'pääotsikossa ei ole emojia ja se on luontevaa suomea', ok: Object.values(KATEGORIAN_OTSIKOT).every((o) => /^[A-ZÅÄÖ][A-Za-zÅÄÖåäö \-]+Helsingissä$/.test(o.h1)), got: Object.values(KATEGORIAN_OTSIKOT).filter((o) => !/^[A-ZÅÄÖ][A-Za-zÅÄÖåäö \-]+Helsingissä$/.test(o.h1)).map((o) => o.h1).join(' | ') },
+    { name: 'keikka: monikko, ei "Keikka Helsinki – tapahtumat"', ok: kategorianOtsikot('keikka', 'Keikka').title.startsWith('Keikat Helsinki') && kategorianOtsikot('keikka', 'Keikka').h1 === 'Keikat Helsingissä' },
+    { name: 'tuntematon aihepiiri saa yleisen muodon', ok: kategorianOtsikot('uusi', 'Uusi').title === 'Uusi Helsinki – tapahtumat' && kategorianOtsikot('uusi', 'Uusi').h1 === 'Uusi Helsingissä' },
+    // Festivaalisivut: paikka vain lyhyenä nimenä ja vain jos mahtuu
+    { name: 'festivaali: lyhyt paikka mukaan', ok: festivaalinTitle('Flow Festival 2026', '14.8.–16.8.2026', 'Suvilahti') === 'Flow Festival 2026 – 14.8.–16.8.2026 – Suvilahti' },
+    { name: 'festivaali: lause paikkana jää pois', ok: festivaalinTitle('John Smith Rock Festival', '18.7.2026', 'soisi vain helvetin hyvä musiikki') === 'John Smith Rock Festival – 18.7.2026' && festivaalinTitle('EuroSafety', '8.9.–10.9.2026', 'the industry is heading') === 'EuroSafety – 8.9.–10.9.2026' },
+    { name: 'festivaali: versaalilla kirjoitettu lause ja pienellä alkava teksti eivät ole paikkoja', ok: festivaalinTitle('Helsinki Drink Festival', '10.10.2026', 'TAPAHTUMA JÄRJESTETÄÄN') === 'Helsinki Drink Festival – 10.10.2026' && festivaalinTitle('Espoon viinijuhlat', '24.7.2026', 'ilmoitetaan myöhemmin') === 'Espoon viinijuhlat – 24.7.2026' },
+    { name: 'festivaali: paikka jää pois, jos title ylittäisi 60 merkkiä', ok: festivaalinTitle('Helsinki Chamber Music Festival 2026', '2.7.–5.7.2026', 'Useita tapahtumapaikkoja') === 'Helsinki Chamber Music Festival 2026 – 2.7.–5.7.2026' },
+    { name: 'festivaali: tyhjä paikka tai päivät eivät jätä irtoviivaa', ok: festivaalinTitle('Lux Helsinki 2027', '30.12.–6.1.2027', '') === 'Lux Helsinki 2027 – 30.12.–6.1.2027' && festivaalinTitle('Tapahtuma', '', null) === 'Tapahtuma' },
+  ]
+  for (const c of soCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ seo-otsikot: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// ── Lippukaupan tuotteet eivät ole tapahtumia (lib/lippu-tuotteet) ────────────
+// 11.12.2026: Ilmaiset-sivun ensimmäinen kortti oli "KULTTUURITALON AITIOT",
+// merkittynä ilmaiseksi. Otsikot ovat tuotantosyötteestä.
+{
+  const tuotteet = ['KULTTUURITALON AITIOT', 'KULTTUURITALON AITIOT: Saxon - Gods of Thunder Tour', 'Savoy-teatterin lahjakortti', 'SKT LAHJAKORTTI MYYNTIPISTEISIIN', 'Merimaailma Sea Life / Lahjakortti', 'HOLLYWOOD UNDEAD (US): VIP', 'Tarja Turunen – Frisson Live 2027 – Mastercard Presale', 'Artisti: VIP-paketti']
+  const tapahtumat = ['Black Devils - 30th Anniversary Show K-18', 'Saxon - Gods of Thunder Tour', 'Tarja Turunen – Frisson Live 2027', 'Käärijä', 'Vipunen: runoilta', 'Aitiopaikka-klubi', 'VIP Night Club Opening', 'Kaitiot ja muut tarinat']
+  const ltCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'aitiot, lahjakortit, VIP-paketit ja ennakkomyynti tunnistetaan tuotteiksi', ok: tuotteet.every(onLipputuote), got: tuotteet.filter((t) => !onLipputuote(t)).join(' | ') },
+    { name: 'oikeat tapahtumat eivät osu (Vipunen, Aitiopaikka-klubi, VIP Night)', ok: tapahtumat.every((t) => !onLipputuote(t)), got: tapahtumat.filter(onLipputuote).join(' | ') },
+    { name: 'hinta 0 tai puuttuva hinta ei ole ilmainen', ok: lippukaupanHinta(0).isFree === false && lippukaupanHinta(0).price === null && lippukaupanHinta(undefined).price === null && lippukaupanHinta(null).isFree === false },
+    { name: 'hinta muotoillaan kuten ennen', ok: lippukaupanHinta(39.9).price === '39,90 €' && lippukaupanHinta(50).price === '50,00 €' },
+    { name: 'tyhjä otsikko ei kaadu', ok: onLipputuote('') === false && onLipputuote(null) === false },
+  ]
+  for (const c of ltCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ lipputuotteet: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
   }
 }
 

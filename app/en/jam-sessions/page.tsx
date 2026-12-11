@@ -20,6 +20,7 @@
 // Googlelle lähtevässä HTML:ssä on lista eikä tyhjä kuori.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -101,7 +102,7 @@ export default async function EnJamSessionsPage() {
           sisältöä. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo
           oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Jam sessions & open mic in Helsinki — {events.length} open stages</h1>
+        <SivunOtsikko lisa={`${events.length} open stages`}>Jam sessions & open mic in Helsinki</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Source: Helsinki LinkedEvents. Bar-run jam nights don\'t always reach the city calendars — tell the organiser they can list the night in this app too. Event titles come straight from the organisers, so some of them are in Finnish.'}

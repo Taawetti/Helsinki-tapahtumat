@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import { cache } from 'react'
 import { paivaEssiivi, vilkkaimmatPaikat, luettelo } from '@/lib/seo-intro'
 import { httpsKuva } from '@/lib/utils'
@@ -24,9 +26,11 @@ export async function generateMetadata(): Promise<Metadata> {
   const events = await fetchFree()
   const today = helsinkiToday()
   const tanaan = events.filter((e) => helsinkiDateOf(e.startTime) === today).length
-  const title = events.length > 0
-    ? `Ilmaiset tapahtumat Helsinki – ${events.length} maksutonta menoa tällä viikolla`
-    : 'Ilmaiset tapahtumat Helsinki – maksuton ohjelma'
+  // PYSYVÄ TITLE (11.12.2026). Aiemmin titlessä oli tapahtumien määrä, joka
+  // vaihtui tunnin välein ja venytti titlen 89 merkkiin. Luku ei myöskään
+  // ollut oikea: haku katkeaa sataan tapahtumaan päivässä. Määrä on yhä
+  // kuvauksessa, jossa se erottuu hakutuloksessa.
+  const title = 'Ilmaiset tapahtumat Helsinki – tänään ja tällä viikolla'
   const description = events.length > 0
     ? `Seuraavan 7 päivän aikana Helsingissä on ${events.length} ilmaista tapahtumaa, tänään ${tanaan}: konsertit, näyttelyt, kirjastojen ja kulttuuritalojen ohjelma ja perhemenot – koko maksuton lista yhdessä paikassa.`
     : DESC
@@ -35,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function metadataFor(title: string, description: string): Metadata {
   return {
-  title,
+  title: { absolute: title },
   description,
   // Kielipari: englanninkielinen vastine on /en/free-events. Vastavuoroisuus on
   // hreflangin ehto — Google jättää yksipuolisen parin huomiotta.
@@ -188,7 +192,7 @@ export default async function IlmaisetPage() {
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
 
           <div className="mb-8">
-            <h1 className="sr-only">🆓 Ilmaiset tapahtumat Helsinki</h1>
+            <SivunOtsikko>Ilmaiset tapahtumat Helsingissä</SivunOtsikko>
             <p className="text-gray-400 mb-4">Seuraavat 7 päivää</p>
 
             <div className="text-sm text-gray-400 leading-relaxed space-y-3">
@@ -239,6 +243,7 @@ export default async function IlmaisetPage() {
           {events.length === 0 ? (
             <p className="text-gray-500 text-center py-16">Ei ilmaisia tapahtumia löydetty.</p>
           ) : (
+            <Listaosio otsikko="Viikon ilmaiset tapahtumat listana" lisa={`${events.length} tapahtumaa`}>
             <ul className="space-y-2">
               {events.map(e => (
                 <li key={e.id}>
@@ -246,9 +251,9 @@ export default async function IlmaisetPage() {
                     className="flex items-start gap-3 bg-gray-900 hover:bg-gray-800 rounded-xl p-4 transition-colors group">
                     {e.image && <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />}
                     <div className="flex-1 min-w-0">
-                      <h2 className="font-semibold text-white group-hover:text-blue-300 transition-colors line-clamp-2 leading-snug">
+                      <h3 className="font-semibold text-white group-hover:text-blue-300 transition-colors line-clamp-2 leading-snug">
                         {e.title}
-                      </h2>
+                      </h3>
                       <p className="text-sm text-gray-400 mt-0.5">
                         {formatDate(e.startTime)}
                         {e.venue && <span className="text-gray-500"> · {e.venue}</span>}
@@ -259,6 +264,7 @@ export default async function IlmaisetPage() {
                 </li>
               ))}
             </ul>
+            </Listaosio>
           )}
 
           <div className="mt-10 pt-6 border-t border-gray-800">

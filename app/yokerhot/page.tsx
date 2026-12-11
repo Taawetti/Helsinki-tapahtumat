@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
 import { HELSINKI_NIGHTCLUBS, type CuratedVenue } from '@/lib/helsinki-nightclubs'
@@ -14,7 +15,7 @@ const DESC = 'Yökerhot Helsingissä: parhaat klubit, teknoklubit, karaokebaarit
 const OG_TITLE = "Yökerhot Helsinki — parhaat klubit, tekno & karaoke"
 
 export const metadata: Metadata = {
-  title: 'Yökerhot Helsinki — parhaat klubit, tekno & karaoke',
+  title: { absolute: 'Yökerhot Helsinki – parhaat klubit, tekno ja karaoke' },
   description: DESC,
   alternates: {
     canonical: `${BASE}/yokerhot`,
@@ -147,7 +148,7 @@ export default async function YokerhotSivu() {
 
           {/* Page header */}
           <div className="mb-8">
-            <h1 className="sr-only">🪩 Yökerhot Helsingissä</h1>
+            <SivunOtsikko>Yökerhot Helsingissä</SivunOtsikko>
             <p className="text-gray-400 mb-3">{HELSINKI_NIGHTCLUBS.length} kuratoitua klubia, baaria ja kattoterassia</p>
             {/* OPAS, EI PELKKÄ LISTA (SEO-suunnitelma 1, 5.11.2026): hakija
                 kysyy "mihin lähteä" — vastaus on kaupunginosat, tyylit ja

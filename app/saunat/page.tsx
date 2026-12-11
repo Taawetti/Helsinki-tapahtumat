@@ -24,6 +24,7 @@
 // tiedoston newPlaces-osiosta ja uutiset tunneittain uutisputkesta.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildSaunaRows, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -38,7 +39,7 @@ const DESC =
 const OG_TITLE = "Saunat Helsinki — yleiset saunat, aukiolot & uudet saunat"
 
 export const metadata: Metadata = {
-  title: 'Saunat Helsinki — yleiset saunat, aukiolot & uudet saunat',
+  title: { absolute: 'Saunat Helsinki – yleiset saunat, aukiolot ja uudet saunat' },
   description: DESC,
   // Kielipari: englanninkielinen vastine on /en/saunas. Vastavuoroisuus on
   // hreflangin ehto — Google jättää yksipuolisen parin huomiotta.
@@ -100,7 +101,7 @@ export default async function SaunatSivu() {
           H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo oma
           otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Saunat Helsingissä — {saunas.length} yleistä saunaa</h1>
+        <SivunOtsikko lisa={`${saunas.length} yleistä saunaa`}>Saunat Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           Lähteet: OpenStreetMap (saunat, aukiolot), Google (kuvat ja arvosanat)

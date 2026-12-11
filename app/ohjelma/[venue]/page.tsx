@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import type { CSSProperties, ReactNode } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
@@ -290,7 +292,7 @@ export default async function OhjelmaSivu({ params }: Props) {
       <HomeShell initialSearch={hakusana} initialSearchSeed={tapahtumat} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">{venue.name} — ohjelma ja tulevat tapahtumat</h1>
+        <SivunOtsikko lisa="Ohjelma ja tulevat tapahtumat">{venue.name}</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">
           {venue.emoji ?? '🎸'} {venue.name} · {venue.address}
           {venue.www && (
@@ -305,10 +307,7 @@ export default async function OhjelmaSivu({ params }: Props) {
         <p className="mt-3 text-[13px] text-white/28 leading-relaxed">{venue.description}</p>
 
         {events.length > 0 ? (
-          <>
-            <h2 className="text-[15px] font-black tracking-[.08em] uppercase text-white/70 mt-8 mb-3">
-              Tulevat <span className="text-white/30 font-bold">· {events.length} · 60 päivää</span>
-            </h2>
+          <Listaosio otsikko={`${venue.name}: ohjelma listana`} lisa={`${events.length} tapahtumaa, 60 päivää`}>
             <ul className="space-y-2">
               {events.map((e) => (
                 <li key={e.id}>
@@ -334,7 +333,7 @@ export default async function OhjelmaSivu({ params }: Props) {
                 </li>
               ))}
             </ul>
-          </>
+          </Listaosio>
         ) : (
           <p className="mt-8 text-sm text-white/35">
             Ei tulevia tapahtumia listattuna juuri nyt.
@@ -352,7 +351,7 @@ export default async function OhjelmaSivu({ params }: Props) {
         {/* Ristiinlinkit muihin ohjelmasivuihin — sisäinen linkitys on osa
             näiden sivujen hakukonearvoa. Listan jälkeen, ei ennen: 30 sirua
             ennen sisältöä työnsi ohjelman puhelimessa ruudun ulkopuolelle. */}
-        <p className="text-xs text-white/30 uppercase tracking-wider mt-8 mb-2">Muut paikat</p>
+        <Listaosio otsikko="Muiden paikkojen ohjelma">
         <div className="flex flex-wrap gap-2">
           {VENUE_PAGES.filter((v) => v.slug !== slug).map((v) => (
             <Link key={v.slug} href={`/ohjelma/${v.slug}`}
@@ -362,6 +361,7 @@ export default async function OhjelmaSivu({ params }: Props) {
             </Link>
           ))}
         </div>
+        </Listaosio>
       </section>
     </>
   )

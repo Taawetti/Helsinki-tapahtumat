@@ -21,6 +21,7 @@
 // Googlelle lähtevässä HTML:ssä on lista eikä tyhjä kuori.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -104,7 +105,7 @@ export default async function EnFleaMarketsPage() {
           sisältöä. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo
           oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Flea markets & second hand in Helsinki — {shops.length} shops</h1>
+        <SivunOtsikko lisa={`${shops.length} shops`}>Flea markets & second hand in Helsinki</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Sources: OpenStreetMap (second hand, charity and antique shops in Helsinki, Espoo and Vantaa) and Helsinki LinkedEvents for the events. Event titles come from the organisers in Finnish. Opening hours can change — check before you travel across town. Missing a shop? It gets added to OpenStreetMap, and this page updates itself.'}

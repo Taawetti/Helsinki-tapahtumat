@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import { cache } from 'react'
 import { paivaEssiivi, paivaLyhyt, vilkkaimmatPaikat, alkamisaikavali, luettelo, isoAlkukirjain } from '@/lib/seo-intro'
 import { httpsKuva } from '@/lib/utils'
@@ -34,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
     ? `${isoAlkukirjain(paivaEssiivi(today))} Helsingissä on ${events.length} tapahtumaa, joista ${ilmaisia} ilmaista: keikat, klubit, näyttelyt ja perhemenot yhdessä listassa – päivittyy joka tunti.`
     : DESC
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: {
       canonical: `${BASE}/tapahtumat/tanaan`,
@@ -198,7 +200,7 @@ export default async function TanaanPage() {
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
 
           <div className="mb-8">
-            <h1 className="sr-only">📅 Tapahtumat Helsinki tänään</h1>
+            <SivunOtsikko>Tapahtumat Helsingissä tänään</SivunOtsikko>
             <p className="text-gray-400 mb-4">{dateStr}</p>
 
             <div className="text-sm text-gray-400 leading-relaxed space-y-3">
@@ -248,6 +250,7 @@ export default async function TanaanPage() {
           {events.length === 0 ? (
             <p className="text-gray-500 text-center py-16">Ei tapahtumia löydetty tänään.</p>
           ) : (
+            <Listaosio otsikko="Tämän päivän tapahtumat listana" lisa={`${events.length} tapahtumaa`}>
             <ul className="space-y-2">
               {events.map(e => (
                 <li key={e.id}>
@@ -255,9 +258,9 @@ export default async function TanaanPage() {
                     className="flex items-start gap-3 bg-gray-900 hover:bg-gray-800 rounded-xl p-4 transition-colors group">
                     {e.image && <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />}
                     <div className="flex-1 min-w-0">
-                      <h2 className="font-semibold text-white group-hover:text-blue-300 transition-colors line-clamp-2 leading-snug">
+                      <h3 className="font-semibold text-white group-hover:text-blue-300 transition-colors line-clamp-2 leading-snug">
                         {e.title}
-                      </h2>
+                      </h3>
                       <p className="text-sm text-gray-400 mt-0.5">
                         {formatTime(e.startTime)}
                         {e.venue && <span className="text-gray-500"> · {e.venue}</span>}
@@ -274,6 +277,7 @@ export default async function TanaanPage() {
                 </li>
               ))}
             </ul>
+            </Listaosio>
           )}
 
           <div className="mt-10 pt-6 border-t border-gray-800 space-y-3">

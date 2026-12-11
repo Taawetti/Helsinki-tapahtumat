@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import { cache } from 'react'
 import { paivavaliLyhyt, vilkkaimmatPaikat, luettelo } from '@/lib/seo-intro'
 import { httpsKuva } from '@/lib/utils'
@@ -36,12 +38,12 @@ export async function generateMetadata(): Promise<Metadata> {
   const l = viikonlopunLuvut(events, fri, sun)
   const title = events.length > 0
     ? `Tapahtumat Helsinki viikonloppu ${vali} – pe, la ja su`
-    : 'Tapahtumat Helsinki viikonloppu – perjantai, lauantai, sunnuntai'
+    : 'Tapahtumat Helsinki viikonloppu – perjantai, lauantai ja sunnuntai'
   const description = events.length > 0
     ? `Viikonloppuna ${vali} Helsingissä on ${l.yhteensa} tapahtumaa (pe ${l.pe}, la ${l.la}, su ${l.su}), joista ${l.ilmaisia} ilmaista: keikat, klubit, festivaalit ja menovinkit yhdessä paikassa.`
     : DESC
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: {
       canonical: `${BASE}/tapahtumat/viikonloppu`,
@@ -226,7 +228,7 @@ export default async function ViikonloppuPage() {
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
 
           <div className="mb-8">
-            <h1 className="sr-only">🎉 Tapahtumat Helsinki viikonloppu</h1>
+            <SivunOtsikko>Tapahtumat Helsingissä viikonloppuna</SivunOtsikko>
             <p className="text-gray-400 mb-4">{label}</p>
 
             <div className="text-sm text-gray-400 leading-relaxed space-y-3">
@@ -274,13 +276,9 @@ export default async function ViikonloppuPage() {
           {events.length === 0 ? (
             <p className="text-gray-500 text-center py-16">Ei tapahtumia löydetty viikonlopulle.</p>
           ) : (
-            <div className="space-y-8">
+            <div>
               {Object.entries(byDate).sort(([a], [b]) => a.localeCompare(b)).map(([date, dayEvents]) => (
-                <div key={date}>
-                  <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">
-                    {dayNames[date] || date} {new Date(date).toLocaleDateString('fi-FI', { day: 'numeric', month: 'long', timeZone: 'UTC' })}
-                    <span className="ml-2 text-gray-600 normal-case">({dayEvents.length} tapahtumaa)</span>
-                  </h2>
+                <Listaosio key={date} otsikko={<>{dayNames[date] || date} {new Date(date).toLocaleDateString('fi-FI', { day: 'numeric', month: 'long', timeZone: 'UTC' })}</>} lisa={`${dayEvents.length} tapahtumaa`}>
                   <ul className="space-y-2">
                     {dayEvents.map(e => (
                       <li key={e.id}>
@@ -304,7 +302,7 @@ export default async function ViikonloppuPage() {
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Listaosio>
               ))}
             </div>
           )}

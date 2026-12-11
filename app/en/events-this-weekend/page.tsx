@@ -209,6 +209,7 @@ export default async function EnWeekendPage() {
 
       <EnGuidePage
         asSection
+        listanOtsikko="This weekend's events as a list"
         emoji="🎉"
         title="Things to do in Helsinki this weekend"
         crumb="This weekend"

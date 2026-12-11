@@ -8,6 +8,7 @@
 // lista eikä tyhjä kuori. Mitattu ennen muutosta: 91 baarin nimeä HTML:ssä.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { WEEKDAY_FI } from '@/lib/pubivisat'
@@ -22,7 +23,7 @@ const DESC = 'Pubivisat Helsingissä viikon jokaisena päivänä: tietovisojen a
 const OG_TITLE = "Pubivisat Helsinki — viikon tietovisat baareissa"
 
 export const metadata: Metadata = {
-  title: 'Pubivisat Helsinki — viikon tietovisat baareissa',
+  title: { absolute: 'Pubivisat Helsinki – viikon tietovisat ja musavisat' },
   description: DESC,
   alternates: {
     canonical: `${BASE}/pubivisat`,
@@ -110,7 +111,7 @@ export default async function PubivisatSivu() {
       <HomeShell initialGuide="pubivisat" initialGuideData={{ visas }} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Pubivisat Helsingissä — {visas.length} tietovisaa viikossa</h1>
+        <SivunOtsikko lisa={`${visas.length} tietovisaa viikossa`}>Pubivisat Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           Aikataulut voivat muuttua ja kesätauot ovat yleisiä — tarkista

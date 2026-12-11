@@ -17,6 +17,7 @@
 // Googlelle lähtevässä HTML:ssä on lista eikä tyhjä kuori.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -140,7 +141,7 @@ export default async function EnPubQuizzesPage() {
           sisältöä. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo
           oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Pub quizzes in Helsinki — {visas.length} weekly trivia nights</h1>
+        <SivunOtsikko lisa={`${visas.length} weekly trivia nights`}>Pub quizzes in Helsinki</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Source: pubivisat.fi, refreshed daily. Start times and venues change now and then — check the bar\'s own channels before you head out. Entry is free at every quiz listed here.'}

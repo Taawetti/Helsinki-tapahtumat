@@ -3,6 +3,7 @@
 // kirppistapahtumat LinkedEventsistä samalla kuviolla kuin /terassit.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -17,7 +18,7 @@ const DESC =
 const OG_TITLE = "Kirpputorit Helsinki — second hand -liikkeet & kirppistapahtumat"
 
 export const metadata: Metadata = {
-  title: 'Kirpputorit Helsinki — second hand -liikkeet & kirppistapahtumat',
+  title: { absolute: 'Kirpputorit Helsinki – second hand -liikkeet ja kirppikset' },
   description: DESC,
   // Kielipari: englanninkielinen vastine on /en/flea-markets. Vastavuoroisuus
   // on hreflangin ehto — Google jättää yksipuolisen parin huomiotta.
@@ -69,7 +70,7 @@ export default async function KirpputoritSivu() {
       <HomeShell initialGuide="kirpputorit" initialGuideData={{ shops, events }} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Kirpputorit ja second hand Helsingissä — {shops.length} liikettä</h1>
+        <SivunOtsikko lisa={`${shops.length} liikettä`}>Kirpputorit ja second hand Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           Liikkeet: OpenStreetMap (Helsinki, Espoo, Vantaa; second hand-,

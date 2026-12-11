@@ -12,6 +12,8 @@
 // "sauna helsinki" — mitattu 8 100 hakua/kk maailmanlaajuisesti.
 
 import Link from 'next/link'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 
 export interface EnSeeAlso {
   href: string
@@ -39,9 +41,13 @@ interface Props {
    *  ruudunlukijoille näkyväksi mutta visuaalisesti piilotetuksi: sovelluksella
    *  on jo oma otsikkorivinsä, eikä sivulla saa olla kahta h1:tä. */
   asSection?: boolean
+  /** Kun annettu, sisältö (pitkä lista) on avattavan osion takana tällä
+   *  otsikolla, jotta sivu näyttää loppuun asti sovellukselta
+   *  (components/Listaosio). Sisältö on HTML:ssä silti koko ajan. */
+  listanOtsikko?: string
 }
 
-export default function EnGuidePage({ emoji, title, crumb, stat, intro, children, seeAlso, sources, asSection }: Props) {
+export default function EnGuidePage({ emoji, title, crumb, stat, intro, children, seeAlso, sources, asSection, listanOtsikko }: Props) {
   const Frame = asSection ? 'section' : 'main'
   return (
     <Frame
@@ -59,7 +65,7 @@ export default function EnGuidePage({ emoji, title, crumb, stat, intro, children
 
         <div className="mb-6">
           {asSection ? (
-            <h1 className="sr-only">{title}</h1>
+            <SivunOtsikko>{title}</SivunOtsikko>
           ) : (
             <h1 className="text-3xl font-black mb-2" style={{ letterSpacing: '-0.02em' }}>{emoji} {title}</h1>
           )}
@@ -67,7 +73,7 @@ export default function EnGuidePage({ emoji, title, crumb, stat, intro, children
           <p className="text-sm text-white/35 leading-relaxed">{intro}</p>
         </div>
 
-        {children}
+        {listanOtsikko ? <Listaosio otsikko={listanOtsikko}>{children}</Listaosio> : children}
 
         <div className="mt-10">
           <p className="text-xs text-white/30 uppercase tracking-wider mb-2">See also</p>

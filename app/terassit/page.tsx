@@ -14,6 +14,7 @@
 // rikastettuna (kuva + arvosana), tapahtumat LinkedEventsistä terassisuotimella.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -27,7 +28,7 @@ const DESC = 'Terassit Helsingissä: kattoterassit, rooftop-baarit ja terassitap
 const OG_TITLE = "Terassit Helsinki — kattoterassit & terassitapahtumat"
 
 export const metadata: Metadata = {
-  title: 'Terassit Helsinki — kattoterassit & terassitapahtumat',
+  title: { absolute: 'Terassit Helsinki – kattoterassit ja terassitapahtumat' },
   description: DESC,
   alternates: {
     canonical: `${BASE}/terassit`,
@@ -104,7 +105,7 @@ export default async function TerassitSivu() {
           vaihtuessa. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on
           jo oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Terassit Helsingissä — {rooftops.length} kattoterassia</h1>
+        <SivunOtsikko lisa={`${rooftops.length} kattoterassia`}>Terassit Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           Lähteet: kattoterassit kaupungin baari- ja yökerhotiedoista, kuvat ja

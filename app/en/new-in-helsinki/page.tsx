@@ -23,6 +23,7 @@
 // rajoite, joka kerrotaan lähdeselosteessa.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import Link from 'next/link'
 import { assembleNewInHelsinki } from '@/lib/uutta-data'
 import NewInHelsinkiView from '@/components/NewInHelsinkiView'
@@ -121,7 +122,7 @@ export default async function EnNewInHelsinkiPage() {
 
           {/* Otsikko */}
           <div className="mb-6">
-            <h1 className="sr-only">🆕 New in Helsinki</h1>
+            <SivunOtsikko>New in Helsinki</SivunOtsikko>
             <p className="text-white/50 mb-3">
               {monthCount > 0 && monthName
                 ? `${monthCount} new places in ${monthName}`

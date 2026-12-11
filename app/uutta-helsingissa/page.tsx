@@ -4,6 +4,7 @@
 // OSM, näyttelyt) ja tunneittain (uutiset).
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import Link from 'next/link'
 import { assembleNewInHelsinki } from '@/lib/uutta-data'
 import NewInHelsinkiView from '@/components/NewInHelsinkiView'
@@ -20,7 +21,7 @@ const DESC =
 const OG_TITLE = "Uutta Helsingissä — uudet ravintolat, kahvilat & paikat"
 
 export const metadata: Metadata = {
-  title: 'Uutta Helsingissä — uudet ravintolat, kahvilat & paikat',
+  title: { absolute: 'Uutta Helsingissä – uudet ravintolat, kahvilat ja paikat' },
   description: DESC,
   alternates: {
     canonical: `${BASE}/uutta-helsingissa`,
@@ -87,7 +88,7 @@ export default async function UuttaHelsingissaSivu() {
 
           {/* Otsikko */}
           <div className="mb-6">
-            <h1 className="sr-only">🆕 Uutta Helsingissä</h1>
+            <SivunOtsikko>Uutta Helsingissä</SivunOtsikko>
             <p className="text-white/50 mb-3">
               {monthCount > 0 && data.months[0]
                 ? `${data.months[0].label.split(' ')[0].toLowerCase().replace(/kuu$/, 'kuussa')} ${monthCount} uutta paikkaa`

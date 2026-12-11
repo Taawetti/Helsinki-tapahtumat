@@ -20,6 +20,7 @@
 // Googlelle lähtevässä HTML:ssä on lista eikä tyhjä kuori.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -122,7 +123,7 @@ export default async function EnTerracesPage() {
           sisältöä. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo
           oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Helsinki terraces & rooftop bars — {rooftops.length} rooftops</h1>
+        <SivunOtsikko lisa={`${rooftops.length} rooftops`}>Helsinki terraces & rooftop bars</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Sources: Helsinki Linked Events for the events, and a hand-picked rooftop list (MyHelsinki, Resident Advisor, venue sites). Event titles come from the organisers, so some are in Finnish only. Terrace opening depends on the weather — check the venue\'s own site before you head out.'}

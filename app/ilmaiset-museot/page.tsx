@@ -6,6 +6,7 @@
 // päivälähde löytyy myöhemmin, se lisätään tähän omana osionaan.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -20,7 +21,7 @@ const DESC =
 const OG_TITLE = "Ilmaiset museot Helsinki — vapaan pääsyn museot & galleriat"
 
 export const metadata: Metadata = {
-  title: 'Ilmaiset museot Helsinki — vapaan pääsyn museot & galleriat',
+  title: { absolute: 'Ilmaiset museot Helsinki – vapaan pääsyn museot ja galleriat' },
   description: DESC,
   // Kielipari: englanninkielinen vastine on /en/free-museums. Vastavuoroisuus
   // on hreflangin ehto — Google jättää yksipuolisen parin huomiotta.
@@ -74,7 +75,7 @@ export default async function IlmaisetMuseotSivu() {
       <HomeShell initialGuide="ilmaiset-museot" initialGuideData={{ museums, galleries }} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Ilmaiset museot ja galleriat Helsingissä — {museums.length + galleries.length} kohdetta</h1>
+        <SivunOtsikko lisa={`${museums.length + galleries.length} kohdetta`}>Ilmaiset museot ja galleriat Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           Maksuttomuustieto tulee OpenStreetMapista (fee-merkintä) — lista

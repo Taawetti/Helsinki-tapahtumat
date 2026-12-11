@@ -4,6 +4,7 @@
 // lähtevässä HTML:ssä on lista; sovellusnäkymä avautuu opas valmiiksi auki.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -23,7 +24,7 @@ const DESC =
 const OG_TITLE = 'Joulukonsertit Helsinki 2026 — joululaulut, kuorot ja konsertit'
 
 export const metadata: Metadata = {
-  title: 'Joulukonsertit Helsinki 2026 — joululaulut, kuorot ja konsertit',
+  title: { absolute: 'Joulukonsertit Helsinki 2026 – joululaulut ja kuorot' },
   description: DESC,
   alternates: {
     canonical: `${BASE}/joulukonsertit`,
@@ -81,7 +82,7 @@ export default async function JoulukonsertitSivu() {
       <HomeShell initialGuide="joulukonsertit" initialGuideData={{ events }} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Joulukonsertit Helsingissä 2026 — {events.length} konserttia</h1>
+        <SivunOtsikko lisa={`${events.length} konserttia`}>Joulukonsertit Helsingissä 2026</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         {/* Sisäinen linkki kausisivulle (6.11.2026): joulunavaus ja muut
             joulun tapahtumat kuin konsertit ovat siellä. */}

@@ -4,6 +4,7 @@
 // organisers' own and often in Finnish — they are not translated here.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -79,7 +80,7 @@ export default async function EnChristmasConcertsPage() {
       <HomeShell initialGuide="joulukonsertit" initialGuideData={{ events }} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Christmas concerts in Helsinki 2026 — {events.length} concerts</h1>
+        <SivunOtsikko lisa={`${events.length} concerts`}>Christmas concerts in Helsinki 2026</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Sources: the City of Helsinki event calendar, ticket vendors and organisers’ own listings. Updated hourly through December. Event titles come straight from the organisers, so some of them are in Finnish.'}

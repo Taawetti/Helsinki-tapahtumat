@@ -4,6 +4,7 @@
 // LinkedEventsissä).
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -18,7 +19,7 @@ const DESC =
 const OG_TITLE = "Jamit & open mic Helsinki — avoimet lavat ja jamisessiot"
 
 export const metadata: Metadata = {
-  title: 'Jamit & open mic Helsinki — avoimet lavat ja jamisessiot',
+  title: { absolute: 'Jamit ja open mic Helsinki – avoimet lavat ja jamisessiot' },
   description: DESC,
   alternates: {
     canonical: `${BASE}/jamit`,
@@ -70,7 +71,7 @@ export default async function JamitSivu() {
       <HomeShell initialGuide="jamit" initialGuideData={{ events }} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Jamit ja open mic Helsingissä — {events.length} tapahtumaa</h1>
+        <SivunOtsikko lisa={`${events.length} tapahtumaa`}>Jamit ja open mic Helsingissä</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           Lähde: LinkedEvents-rajapinta, ikkuna seuraava kuukausi. Jamit ovat

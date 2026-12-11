@@ -20,6 +20,7 @@
 // Googlelle lähtevässä HTML:ssä on lista eikä tyhjä kuori.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
 import HomeShell from '@/components/HomeShell'
 import { buildGuidePayload, haeTaiBuildissaTyhja } from '@/lib/guide-data'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -101,7 +102,7 @@ export default async function EnSaunasPage() {
           sisältöä. H1 on ruudunlukijoille ja Googlelle; sovellusnäkymässä on jo
           oma otsikkorivinsä, joten kahta näkyvää otsikkoa ei haluta. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Public saunas in Helsinki — {saunas.length} saunas</h1>
+        <SivunOtsikko lisa={`${saunas.length} saunas`}>Public saunas in Helsinki</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{DESC}</p>
         <p className="mt-4 text-[11px] text-white/25 leading-relaxed">
           {'Sources: OpenStreetMap (saunas, opening hours), Google (photos and ratings) and Finnish news outlets. Opening hours can change — check the sauna\'s own site before you go. Missing a sauna? It gets added to OpenStreetMap, and this page updates itself.'}

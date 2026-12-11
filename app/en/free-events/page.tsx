@@ -191,6 +191,7 @@ export default async function EnFreeEventsPage() {
 
       <EnGuidePage
         asSection
+        listanOtsikko="This week's free events as a list"
         emoji="🆓"
         title="Free events in Helsinki"
         crumb="Free events"

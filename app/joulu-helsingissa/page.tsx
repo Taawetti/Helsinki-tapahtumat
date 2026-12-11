@@ -7,6 +7,8 @@
 // sovelluksen alla: joulunavaus, mitä listalla on, usein kysyttyä.
 
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
 import { jsonLdHtml } from '@/lib/json-ld'
@@ -22,8 +24,8 @@ const POLKU = '/joulu-helsingissa'
 
 function sivunOtsikko(vuosi: number, navaus: NavausTila): string {
   return navaus.tila === 'tulossa'
-    ? `Joulu Helsingissä ${vuosi} – joulunavaus ${navaus.lyhyt} ja joulun tapahtumat`
-    : `Joulu Helsingissä ${vuosi} – joulun tapahtumat, konsertit ja markkinat`
+    ? `Joulu Helsingissä ${vuosi} – joulunavaus ${navaus.lyhyt} ja tapahtumat`
+    : `Joulu Helsingissä ${vuosi} – tapahtumat, konsertit ja markkinat`
 }
 
 function sivunKuvaus(vuosi: number, navaus: NavausTila): string {
@@ -39,7 +41,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = sivunOtsikko(vuosi, navaus)
   const description = sivunKuvaus(vuosi, navaus)
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: `${BASE}${POLKU}` },
     openGraph: {
@@ -141,7 +143,7 @@ export default async function JouluHelsingissaSivu() {
       <HomeShell initialSearch={JOULU_HAKUSANA} initialSearchSeed={tapahtumat} />
 
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">Joulu Helsingissä {vuosi}</h1>
+        <SivunOtsikko>Joulu Helsingissä {vuosi}</SivunOtsikko>
         <div className="text-sm text-white/40 leading-relaxed space-y-3">
           <p>
             {navaus.tila === 'tulossa' ? (
@@ -171,10 +173,7 @@ export default async function JouluHelsingissaSivu() {
         </div>
 
         {lista.length > 0 && (
-          <>
-            <h2 className="text-[15px] font-black tracking-[.08em] uppercase text-white/70 mt-8 mb-3">
-              Tulevat joulun tapahtumat
-            </h2>
+          <Listaosio otsikko="Tulevat joulun tapahtumat listana" lisa={`${Math.min(lista.length, 30)} tapahtumaa`}>
             <ul className="space-y-2">
               {lista.slice(0, 30).map((e) => (
                 <li key={e.id}>
@@ -205,7 +204,7 @@ export default async function JouluHelsingissaSivu() {
                 </li>
               ))}
             </ul>
-          </>
+          </Listaosio>
         )}
 
         <p className="text-xs text-white/30 uppercase tracking-wider mt-8 mb-2">Katso myös</p>

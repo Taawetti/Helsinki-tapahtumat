@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import SivunOtsikko from '@/components/SivunOtsikko'
+import Listaosio from '@/components/Listaosio'
 import { httpsKuva } from '@/lib/utils'
 import { curateForLanding } from '@/lib/seo-curation'
 import { notFound } from 'next/navigation'
@@ -9,6 +11,7 @@ import { classifyEvent, extractYsoIds } from '@/lib/event-classify'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { helsinkiToday, formatEventDate } from '@/lib/helsinki-time'
 import { jsonLdHtml } from '@/lib/json-ld'
+import { kategorianOtsikot } from '@/lib/seo-otsikot'
 
 export const revalidate = 3600
 
@@ -219,7 +222,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const desc = VIBE_DESC_OVERRIDES[slug]
       ?? `Kaikki ${vibe.label.toLowerCase()} tapahtumat Helsingissä. Löydä parhaat ${vibe.keywords.slice(0, 3).join(', ')} -tapahtumat aikatauluineen.`
     return {
-      title: `${vibe.label} Helsinki – tapahtumat`,
+      title: { absolute: kategorianOtsikot(vibe.id, vibe.label).title },
       description: desc,
       alternates: { canonical: `${BASE}/tapahtumat/${slug}` },
       // JAKOKUVA. Sivun oma openGraph KORVAA juurilayoutin kokonaan, joten
@@ -268,9 +271,10 @@ export default async function TapahtumaSivu({ params }: Props) {
       )
     : await fetchByBbox(neighborhood!)
 
+  // Näkyvä pääotsikko ilman emojia, luontevassa muodossa (lib/seo-otsikot).
   const pageTitle = vibe
-    ? `${vibe.emoji} ${vibe.label} Helsingissä`
-    : `${neighborhood!.emoji} Tapahtumat ${NEIGHBORHOOD_INESSIVE[slug] || neighborhood!.name + 'ssa'}`
+    ? kategorianOtsikot(vibe.id, vibe.label).h1
+    : `Tapahtumat ${NEIGHBORHOOD_INESSIVE[slug] || neighborhood!.name + 'ssa'}`
 
   const pageSubtitle = vibe
     ? `${events.length} tapahtumaa seuraavan 30 päivän aikana`
@@ -343,17 +347,14 @@ export default async function TapahtumaSivu({ params }: Props) {
           toistoa vaan sivun pidempi aikajänne. H1 on ruudunlukijoille ja
           Googlelle — sovelluksella on jo oma otsikkorivinsä. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">{pageTitle}</h1>
+        <SivunOtsikko>{pageTitle}</SivunOtsikko>
         <p className="text-sm text-white/35 leading-relaxed">{pageSubtitle}</p>
         {staticDesc && (
           <p className="mt-3 text-[13px] text-white/28 leading-relaxed">{staticDesc}</p>
         )}
 
         {events.length > 0 && (
-          <>
-            <h2 className="text-[15px] font-black tracking-[.08em] uppercase text-white/70 mt-8 mb-3">
-              Tulevat <span className="text-white/30 font-bold">· {events.length} · 30 päivää</span>
-            </h2>
+          <Listaosio otsikko={`${pageTitle}: tulevat listana`} lisa={`${events.length} tapahtumaa, 30 päivää`}>
             <ul className="space-y-2">
               {events.map((e) => (
                 <li key={e.id}>
@@ -384,14 +385,12 @@ export default async function TapahtumaSivu({ params }: Props) {
                 </li>
               ))}
             </ul>
-          </>
+          </Listaosio>
         )}
 
         {/* Ristiinlinkit — sisäinen linkitys on osa näiden sivujen hakukonearvoa,
             joten ne säilyvät kehyksen vaihtuessa. */}
-        <p className="text-xs text-white/30 uppercase tracking-wider mt-8 mb-2">
-          {vibe ? 'Muut kategoriat' : 'Muut alueet'}
-        </p>
+        <Listaosio otsikko={vibe ? 'Muut kategoriat' : 'Muut alueet ja kategoriat'}>
         <div className="flex flex-wrap gap-2">
           {vibe
             ? VIBES.filter((v) => v.id !== slug).map((v) => (
@@ -424,6 +423,7 @@ export default async function TapahtumaSivu({ params }: Props) {
             </div>
           </>
         )}
+        </Listaosio>
       </section>
     </>
   )

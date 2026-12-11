@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { onLipputuote, lippukaupanHinta } from '@/lib/lippu-tuotteet'
 import { Event } from '@/lib/types'
 
 const EVENTIM_BASE = 'https://public-api.eventim.com/websearch/search/api/exploration/v1/products'
@@ -66,10 +67,10 @@ function normalize(p: EventimProduct, today: string): Event | null {
   const lat = le.location?.geoLocation?.latitude
   const lon = le.location?.geoLocation?.longitude
 
-  const isFree = p.price === 0
-  const priceStr = p.price && p.price > 0
-    ? `${p.price.toFixed(2).replace('.', ',')} €`
-    : null
+  // Aitiot, lahjakortit, VIP-paketit ja ennakkomyynnit eivät ole tapahtumia,
+  // eikä hinta 0 ole ilmainen (lib/lippu-tuotteet).
+  if (onLipputuote(p.name)) return null
+  const { isFree, price: priceStr } = lippukaupanHinta(p.price)
 
   const categories = (p.categories || [])
     .filter(c => !c.parentCategory)
