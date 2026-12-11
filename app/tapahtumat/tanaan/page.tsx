@@ -26,15 +26,20 @@ const OG_TITLE = "Tapahtumat Helsinki tänään – mitä tapahtuu nyt"
 // Luvut tulevat samasta listasta jonka sivu näyttää (React cache → yksi haku
 // per pyyntö). Jos haku epäonnistuu (tyhjä lista), palataan pysyvään
 // tekstiin, jottei hakutulokseen jää "0 tapahtumaa".
+// HAKIJAN SANAT (Search Console, 3 kk 11.12.2026): "helsinki tapahtumat tänään"
+// 260 näyttöä sijalla 39, "helsinki tänään" 129, "keikat tänään helsinki" 69,
+// "minne mennä tänään" 56, "helsinki tänään menot" 32, "mitä tehdä helsingissä
+// tänään" 22. Mikään niistä ei esiintynyt sivulla. Siksi otsikossa "keikat ja
+// menot" ja näkyvissä kysymyksissä minne mennä / mitä tehdä.
 export async function generateMetadata(): Promise<Metadata> {
   const events = await fetchToday()
   const today = helsinkiToday()
   const ilmaisia = events.filter((e) => e.isFree).length
   const title = events.length > 0
-    ? `Tapahtumat Helsinki tänään ${paivaLyhyt(today)} – mitä tapahtuu nyt`
-    : 'Tapahtumat Helsinki tänään – mitä tapahtuu nyt'
+    ? `Tapahtumat Helsinki tänään ${paivaLyhyt(today)} – keikat ja menot`
+    : 'Tapahtumat Helsinki tänään – keikat ja menot'
   const description = events.length > 0
-    ? `${isoAlkukirjain(paivaEssiivi(today))} Helsingissä on ${events.length} tapahtumaa, joista ${ilmaisia} ilmaista: keikat, klubit, näyttelyt ja perhemenot yhdessä listassa – päivittyy joka tunti.`
+    ? `Minne mennä tänään? ${isoAlkukirjain(paivaEssiivi(today))} Helsingissä on ${events.length} tapahtumaa, joista ${ilmaisia} ilmaista: keikat, klubit, näyttelyt ja perhemenot. Päivittyy joka tunti.`
     : DESC
   return {
     title: { absolute: title },
@@ -175,14 +180,19 @@ export default async function TanaanPage() {
     })),
   }
 
+  // Usein kysyttyä: sama sisältö näkyvänä osiona ja FAQPage-rakenteena
+  // (Google ei hyväksy pelkästään rakenteessa olevaa FAQ:ta). Vastaukset
+  // ovat yleisiä tai lasketaan päivän listasta, ei keksittyjä yksityiskohtia.
+  const kysymykset: { k: string; v: string }[] = [
+    { k: 'Mitä tapahtuu Helsingissä tänään?', v: `Tänään, ${paivaEssiivi(helsinkiToday())}, Helsingissä on ${events.length} tapahtumaa. Tarjolla on keikkoja, klubeja, teatteria, näyttelyitä, urheilua ja perhetapahtumia.` },
+    { k: 'Minne mennä tänään Helsingissä?', v: 'Illaksi kannattaa katsoa keikat, klubit ja teatteri: sovelluksen Illalla-valinta näyttää vain illan tapahtumat, ja Keikka-sivulla ovat päivän keikat. Päivällä vaihtoehtoja ovat museot, näyttelyt ja kirjastojen tapahtumat.' },
+    { k: 'Mitä tehdä Helsingissä tänään ilmaiseksi?', v: `Tänään ilmaisia tapahtumia on ${events.filter(e => e.isFree).length}. Ne löytyvät listasta yllä ja Ilmaiset tapahtumat -sivulta. Saunat, museot ja ravintolat löydät sovelluksen omilta välilehdiltä.` },
+    { k: 'Mistä löydän kaikki Helsingin tapahtumat?', v: 'Mitä tänään kokoaa tapahtumat automaattisesti yli 40 lähteestä: Helsingin kaupungin tapahtumakalenterista, lipunmyyjiltä kuten Ticketmaster ja Lippu.fi sekä keikkapaikkojen omista kalentereista.' },
+  ]
   const faqLd = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: [
-      { '@type': 'Question', name: 'Mitä tapahtuu Helsingissä tänään?', acceptedAnswer: { '@type': 'Answer', text: `Tänään, ${paivaEssiivi(helsinkiToday())}, Helsingissä on ${events.length} tapahtumaa. Tarjolla on konsertteja, näyttelyjä, teatteriesityksiä, urheilutapahtumia ja paljon muuta.` } },
-      { '@type': 'Question', name: 'Onko Helsingissä ilmaisia tapahtumia tänään?', acceptedAnswer: { '@type': 'Answer', text: `Tänään ilmaisia tapahtumia on ${events.filter(e => e.isFree).length} kappaletta. Katso täydellinen lista alta.` } },
-      { '@type': 'Question', name: 'Mistä löydän kaikki Helsingin tapahtumat?', acceptedAnswer: { '@type': 'Answer', text: 'Mitatanaan.fi kokoaa automaattisesti tapahtumat 40+ lähteestä: LinkedEvents, Ticketmaster, Eventbrite, RA, Kide, Lippu.fi ja kymmenet helsinkiläiset venues.' } },
-    ],
+    mainEntity: kysymykset.map((q) => ({ '@type': 'Question', name: q.k, acceptedAnswer: { '@type': 'Answer', text: q.v } })),
   }
 
   const freeCount = events.filter(e => e.isFree).length
@@ -280,6 +290,18 @@ export default async function TanaanPage() {
             </ul>
             </Listaosio>
           )}
+
+          <section className="mt-10">
+            <h2 className="text-lg font-bold mb-3 text-white">Usein kysyttyä</h2>
+            <dl className="space-y-4">
+              {kysymykset.map((q) => (
+                <div key={q.k}>
+                  <dt className="font-semibold text-white text-sm">{q.k}</dt>
+                  <dd className="text-sm text-gray-400 leading-relaxed mt-1">{q.v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
           <div className="mt-10 pt-6 border-t border-gray-800 space-y-3">
             <div className="flex flex-wrap gap-4">

@@ -476,6 +476,9 @@ export default function HomeClient({
   const [listStyle, setListStyle] = useState<ListStyle>('feed')
   const [priceFilter, setPriceFilter] = useState<PriceFilter>(initialPriceFilter ?? 'all')
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(initialEvent ?? null)
+  // Kategoriaruudukon otsikon elementti: tapahtumasivulla (/e/) pelkkä teksti,
+  // muualla h2. Peruste ruudukon kohdalla.
+  const GridOtsikko = initialEvent ? 'div' : 'h2'
   // Kartan kevyt rivi (kuukausipaketti ilman kuvauksia) täydennetään paneeliin
   // avattaessa — ks. lib/tapahtumat-kevyt ja hooks/useTaydennettyTapahtuma.
   const { event: paneelinTapahtuma, kuvausLatautuu } = useTaydennettyTapahtuma(selectedEvent, municipality)
@@ -1968,7 +1971,12 @@ export default function HomeClient({
                   <div className="flex items-baseline justify-between mb-3">
                     {/* Otsikko elää päivävalinnan mukana — "Tapahtumat tänään"
                         Huomenna-suodattimella oli virhe */}
-                    <h2 className="font-black text-white text-[18px]" style={{ letterSpacing: '-0.02em' }}>
+                    {/* Tapahtumasivulla (/e/, initialEvent) sama teksti ilman
+                        otsikkoelementtiä: Googlen mukaan 52 tapahtumasivua kilpaili
+                        haulla "helsinki tapahtumat tänään" (Search Console
+                        11.12.2026), koska jokaisella oli otsikko "Tapahtumat
+                        tänään". Ulkoasu on täsmälleen sama. */}
+                    <GridOtsikko className="font-black text-white text-[18px]" style={{ letterSpacing: '-0.02em' }}>
                       {/* Illalla-suodattimella "Tapahtumat illalla" (HANDOFF-mobiili §2;
                           sama otsikkoelementti työpöydällä). */}
                       {t(dateFilter === 'today' ? 'discover.grid_title'
@@ -1977,7 +1985,7 @@ export default function HomeClient({
                         : dateFilter === 'weekend' ? 'discover.grid_title_weekend'
                         : dateFilter === 'week' ? 'discover.grid_title_week'
                         : 'discover.grid_title_generic')}
-                    </h2>
+                    </GridOtsikko>
                     <span className="hidden md:inline text-[12px] font-bold text-white/30">{t('discover.grid_sub')}</span>
                   </div>
                   {/* MOBIILI (HANDOFF-mobiili §2): 7 kategoriaa + 8. ruutu "+6 lisää",
