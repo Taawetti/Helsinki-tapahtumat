@@ -521,10 +521,15 @@ export async function JaettuSivu({ params, searchParams, lang }: Props & { lang:
 
       {/* Sivun oma sisältö hakukoneelle ja ilman JavaScriptiä avaavalle —
           samat tiedot kuin paneelissa, sovelluksen alla kuten muillakin
-          laskeutumissivuilla. H1 vain ruudunlukijoille: paneeli näyttää
-          otsikon jo, eikä kahta näkyvää otsikkoa haluta. */}
+          laskeutumissivuilla. H1 on NÄKYVÄ mutta vaatimaton: paneeli aukeaa
+          vasta selaimessa, joten palvelimen HTML:ssä tämä on sivun ainoa
+          otsikko tapahtuman nimellä, eikä sitä piiloteta (sr-only). Koko on
+          sama kuin alla olevalla päivärivillä (omistaja 11.12.2026: ei
+          ylimääräistä isoa tekstiä sovelluksen loppuun; kävijä on jo sulkenut
+          tämän tapahtuman paneelin). Ei pienemmäksi: hyvin pieni tai
+          himmeä teksti on hakukoneelle piilotettua tekstiä. */}
       <section className="max-w-2xl mx-auto px-4 pb-10 pt-2">
-        <h1 className="sr-only">{event.title}</h1>
+        <h1 className="text-[15px] font-bold text-white/60 leading-snug mb-1">{event.title}</h1>
         <p className="text-sm text-white/35 leading-relaxed">
           📅 {isolla(formatDate(event.startTime, lang))} {en ? 'at' : 'klo'} {formatTime(event.startTime, lang)}
           {event.endTime && ` – ${formatTime(event.endTime, lang)}`}

@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
   // 27.10.2026: "näytä lokaalisti"). Next 16 estää oletuksena toisesta
   // osoitteesta tulevat /_next-kehitysresurssit, jolloin sivu jää puhelimella
   // ikuisesti lataamaan. Koskee vain `next dev`, ei tuotantoa.
-  allowedDevOrigins: ['192.168.1.*', '*.local'],
+  // 172.20.10.* = iPhonen jaettu yhteys (Mac puhelimen hotspotissa, 11.12.2026).
+  allowedDevOrigins: ['192.168.1.*', '172.20.10.*', '*.local'],
 
 
   // Suojausotsakkeet (auditointi 5.9.2026: tuotannosta puuttuivat kokonaan —
