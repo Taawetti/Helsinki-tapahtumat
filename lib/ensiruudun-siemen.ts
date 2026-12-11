@@ -122,7 +122,10 @@ async function haeKoosteKerran(url: string): Promise<{ events: Event[]; total: n
   return null
 }
 
-function haeKooste(origin: string, params: URLSearchParams): Promise<{ events: Event[]; total: number } | null> {
+/** Yhden koosteikkunan koko vastaus, jaettuna samassa prosessissa: sivun oma
+ *  lista (lib/sivun-kooste) ja sovellusnäkymän siemen pyytävät saman osoitteen
+ *  ja saavat saman haun, ei kahta. */
+export function haeKooste(origin: string, params: URLSearchParams): Promise<{ events: Event[]; total: number } | null> {
   const url = `${origin}/api/events?${params}`
   const nyt = Date.now()
   for (const [k, v] of koosteet) if (nyt - v.t > KOOSTE_MUISTI_MS) koosteet.delete(k)

@@ -3,7 +3,7 @@ import SivunOtsikko from '@/components/SivunOtsikko'
 import Listaosio from '@/components/Listaosio'
 import { cache } from 'react'
 import { paivaEssiivi, paivaLyhyt, vilkkaimmatPaikat, alkamisaikavali, luettelo, isoAlkukirjain } from '@/lib/seo-intro'
-import { httpsKuva } from '@/lib/utils'
+import { httpsKuva, tuntematonAika } from '@/lib/utils'
 import { curateForLanding } from '@/lib/seo-curation'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
@@ -11,6 +11,9 @@ import { helsinkiDateOf, helsinkiToday } from '@/lib/helsinki-time'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { jsonLdHtml } from '@/lib/json-ld'
 import { hintaTeksti } from '@/lib/hinta-teksti'
+import RivinLinkki from '@/components/RivinLinkki'
+import { PERUTTU_REGEX } from '@/lib/picks'
+import { haeIkkunanKooste, paivienRivit, sivunNostot, type SivunRivi } from '@/lib/sivun-kooste'
 
 export const revalidate = 900 // 15 min — today's events update frequently
 
@@ -79,9 +82,13 @@ interface LEEvent {
   info_url?: { fi?: string; en?: string }
 }
 
+// href/ulkoinen: koosteen rivillä (lib/sivun-kooste) linkin kohde on valmiina;
+// kalenterihaun rivillä (varapolku) ne puuttuvat ja rivi vie omalle sivulleen.
 interface PageEvent {
   id: string; title: string; startTime: string; venue: string
   isFree: boolean; price: string | null; image: string | null; ticketUrl: string | null
+  href?: string | null; ulkoinen?: string | null
+  categories?: string[]; vibes?: string[]
 }
 
 function normalize(raw: LEEvent): PageEvent {
@@ -98,7 +105,9 @@ function normalize(raw: LEEvent): PageEvent {
   }
 }
 
+// Ajaton rivi (lippukaupan päivätarkkuus, 00.00-merkki): ei kellonaikaa.
 function formatTime(iso: string): string {
+  if (tuntematonAika(iso)) return ''
   return new Date(iso).toLocaleTimeString('fi-FI', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Helsinki' })
 }
 
@@ -108,6 +117,15 @@ const fetchToday = cache(async (): Promise<PageEvent[]> => {
   // oikea vain kesäaikana (EEST): talvella (EET, +2) offset heitti päivän
   // väärin klo 22–24 UTC, eli "Tänään"-sivu näytti huomista.
   const today = helsinkiToday()
+
+  // SAMA DATA KUIN SOVELLUKSESSA (lib/sivun-kooste, 11.12.2026): koko päivän
+  // tapahtumat yhdistetystä koosteesta, jonka sovellusnäkymän siemen on jo
+  // hakenut. Kalenterihaku alla on varapolku, jos kooste ei vastaa.
+  const kooste = await haeIkkunanKooste('today')
+  if (kooste) {
+    const rivit: PageEvent[] = paivienRivit(kooste, [today])
+    if (rivit.length > 0) return curateForLanding(rivit)
+  }
 
   try {
     // Descending sort + date filter: LinkedEvents `start=` also matches
@@ -151,8 +169,18 @@ const fetchToday = cache(async (): Promise<PageEvent[]> => {
   }
 })
 
+// Päivän nostot esittelylauseeseen: samat kortit kuin sovellusnäkymän kärjessä.
+const haeNostot = cache(async (): Promise<SivunRivi[]> => {
+  const kooste = await haeIkkunanKooste('today')
+  return kooste ? sivunNostot(kooste, Date.now()) : []
+})
+
 export default async function TanaanPage() {
   const events = await fetchToday()
+  const nostot = await haeNostot()
+  // Rakenteiseen listaan vain rivit, joilla on oma sivu tällä sivustolla, eikä
+  // peruttuja: lista ilmoittaa tapahtumat toteutuviksi (EventScheduled).
+  const omat = events.filter((e) => e.href !== null && !PERUTTU_REGEX.test(e.title))
   // Sama korjaus kuin fetchTodayssa: kovakoodattu +3 h näytti talvella väärää
   // päivää otsikossa ja FAQ-tekstissä. Keskipäiväankkuri pitää kalenteripäivän.
   const dateStr = new Date(`${helsinkiToday()}T12:00:00Z`).toLocaleDateString('fi-FI', {
@@ -165,7 +193,7 @@ export default async function TanaanPage() {
     name: 'Tapahtumat Helsinki tänään',
     url: `${BASE}/tapahtumat/tanaan`,
     numberOfItems: events.length,
-    itemListElement: events.slice(0, 20).map((e, i) => ({
+    itemListElement: omat.slice(0, 20).map((e, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       item: {
@@ -223,6 +251,7 @@ export default async function TanaanPage() {
                 <p>
                   <strong>{isoAlkukirjain(paivaEssiivi(helsinkiToday()))} Helsingissä on {events.length} tapahtumaa</strong>, joista {freeCount} on ilmaisia.
                   {aikavali && <> Päivän ohjelma alkaa klo {aikavali.ensimmainen} ja viimeiset tapahtumat alkavat klo {aikavali.viimeinen}.</>}
+                  {nostot.length > 0 && <> Päivän nostot: {luettelo(nostot.map((n) => (n.venue ? `${n.title} (${n.venue})` : n.title)))}.</>}
                   {paikat.length > 0 && <> Vilkkaimmat paikat tänään: {luettelo(paikat)}.</>}
                   {' '}Lista päivittyy automaattisesti, ja jokaiselta tapahtumalta pääset suoraan lippuihin tai järjestäjän sivulle.
                 </p>
@@ -265,7 +294,7 @@ export default async function TanaanPage() {
             <ul className="space-y-2">
               {events.map(e => (
                 <li key={e.id}>
-                  <Link href={`/e/${encodeURIComponent(e.id)}`}
+                  <RivinLinkki rivi={e}
                     className="flex items-start gap-3 bg-gray-900 hover:bg-gray-800 rounded-xl p-4 transition-colors group">
                     {e.image && <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />}
                     <div className="flex-1 min-w-0">
@@ -274,7 +303,7 @@ export default async function TanaanPage() {
                       </h3>
                       <p className="text-sm text-gray-400 mt-0.5">
                         {formatTime(e.startTime)}
-                        {e.venue && <span className="text-gray-500"> · {e.venue}</span>}
+                        {e.venue && <span className="text-gray-500">{formatTime(e.startTime) ? ' · ' : ''}{e.venue}</span>}
                       </p>
                     </div>
                     <div className="flex-shrink-0 self-center">
@@ -284,7 +313,7 @@ export default async function TanaanPage() {
                         ? <span className="text-gray-400 text-xs">{e.price}</span>
                         : null}
                     </div>
-                  </Link>
+                  </RivinLinkki>
                 </li>
               ))}
             </ul>

@@ -3,12 +3,16 @@ import SivunOtsikko from '@/components/SivunOtsikko'
 import Listaosio from '@/components/Listaosio'
 import { cache } from 'react'
 import { paivaEssiivi, vilkkaimmatPaikat, luettelo } from '@/lib/seo-intro'
-import { httpsKuva } from '@/lib/utils'
+import { httpsKuva, tuntematonAika } from '@/lib/utils'
 import { curateForLanding } from '@/lib/seo-curation'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
 import { helsinkiDateOf, helsinkiToday } from '@/lib/helsinki-time'
 import { jsonLdHtml } from '@/lib/json-ld'
+import RivinLinkki from '@/components/RivinLinkki'
+import { PERUTTU_REGEX } from '@/lib/picks'
+import { haeIkkunanKooste, onHelsingissa, sivunRiviksi } from '@/lib/sivun-kooste'
+import { onTulossa } from '@/lib/tulevat'
 
 export const revalidate = 3600
 
@@ -75,8 +79,12 @@ interface LEEvent {
   info_url?: { fi?: string; en?: string }
 }
 
+// href/ulkoinen: koosteen rivillä (lib/sivun-kooste) linkin kohde on valmiina;
+// kalenterihaun rivillä (varapolku) ne puuttuvat ja rivi vie omalle sivulleen.
 interface PageEvent {
   id: string; title: string; startTime: string; venue: string; image: string | null
+  href?: string | null; ulkoinen?: string | null
+  categories?: string[]; vibes?: string[]
 }
 
 function normalize(raw: LEEvent): PageEvent | null {
@@ -92,6 +100,10 @@ function normalize(raw: LEEvent): PageEvent | null {
 }
 
 function formatDate(iso: string): string {
+  // Ajaton rivi (lippukaupan päivätarkkuus, 00.00-merkki): pelkkä päivä.
+  if (tuntematonAika(iso)) {
+    return new Date(iso).toLocaleDateString('fi-FI', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Helsinki' })
+  }
   return new Date(iso).toLocaleDateString('fi-FI', {
     weekday: 'short', day: 'numeric', month: 'short',
     hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Helsinki',
@@ -103,6 +115,18 @@ const fetchFree = cache(async (): Promise<PageEvent[]> => {
   // helsinkiToday() eikä kiinteä +3 h: kesäajan päätyttyä 25.10. kiinteä
   // siirtymä laskisi "tänään" väärin aamuyöllä (auditointi 5.9.2026).
   const today = helsinkiToday()
+
+  // SAMA DATA JA SAMA SÄÄNTÖ KUIN SOVELLUKSESSA (lib/sivun-kooste,
+  // 11.12.2026): viikon kooste, jonka sovellusnäkymän siemen on jo hakenut,
+  // ja siitä vielä tulossa olevat ilmaiset (lib/nakyman-suodatus price
+  // 'free'). Kalenterihaku alla on varapolku, jos kooste ei vastaa; se katkesi
+  // sataan tapahtumaan päivässä, kooste ei katkea.
+  const kooste = await haeIkkunanKooste('week')
+  if (kooste) {
+    const nyt = Date.now()
+    const rivit: PageEvent[] = kooste.filter((e) => e.isFree && onHelsingissa(e) && onTulossa(e, nyt)).map(sivunRiviksi)
+    if (rivit.length > 0) return curateForLanding(rivit)
+  }
   // 7-day window fetched DAY BY DAY (one descending page per day): LinkedEvents
   // `start=` also matches months-old ongoing free exhibitions, which no single
   // multi-day query can avoid from the right end — free events alone start
@@ -145,6 +169,9 @@ const fetchFree = cache(async (): Promise<PageEvent[]> => {
 
 export default async function IlmaisetPage() {
   const events = await fetchFree()
+  // Rakenteiseen listaan vain rivit, joilla on oma sivu tällä sivustolla, eikä
+  // peruttuja: lista ilmoittaa tapahtumat toteutuviksi (EventScheduled).
+  const omat = events.filter((e) => e.href !== null && !PERUTTU_REGEX.test(e.title))
   const tanaanMaara = events.filter((e) => helsinkiDateOf(e.startTime) === helsinkiToday()).length
   const paikat = vilkkaimmatPaikat(events)
 
@@ -154,7 +181,7 @@ export default async function IlmaisetPage() {
     name: 'Ilmaiset tapahtumat Helsinki',
     url: `${BASE}/tapahtumat/ilmaiset`,
     numberOfItems: events.length,
-    itemListElement: events.slice(0, 20).map((e, i) => ({
+    itemListElement: omat.slice(0, 20).map((e, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       item: {
@@ -247,7 +274,7 @@ export default async function IlmaisetPage() {
             <ul className="space-y-2">
               {events.map(e => (
                 <li key={e.id}>
-                  <Link href={`/e/${encodeURIComponent(e.id)}`}
+                  <RivinLinkki rivi={e}
                     className="flex items-start gap-3 bg-gray-900 hover:bg-gray-800 rounded-xl p-4 transition-colors group">
                     {e.image && <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />}
                     <div className="flex-1 min-w-0">
@@ -260,7 +287,7 @@ export default async function IlmaisetPage() {
                       </p>
                     </div>
                     <span className="flex-shrink-0 self-center text-green-400 text-xs font-medium">Ilmainen</span>
-                  </Link>
+                  </RivinLinkki>
                 </li>
               ))}
             </ul>

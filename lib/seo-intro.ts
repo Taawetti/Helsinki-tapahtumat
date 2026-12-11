@@ -56,11 +56,15 @@ export function luettelo(osat: string[]): string {
  *  mitattu 4.11.2026, ilman rajausta kärjessä olivat "Kampin palvelukeskus" (12
  *  riviä) ja "Töölön seniorikeskus" — sama kohderyhmäsääntö kuin listan
  *  järjestyksessä (lib/seo-curation), tässä vain esittelylauseen paikoille. */
+/** Lähteen paikkakenttä, joka ei nimeä paikkaa (koosteen lähteissä, mitattu
+ *  11.12.2026: "Helsingin seutu" 18 riviä viikossa, "Helsinki" 5). */
+const EI_PAIKKA = /^(helsingin seutu|helsinki|pääkaupunkiseutu|uusimaa|suomi)$/i
+
 export function vilkkaimmatPaikat(events: IntroTapahtuma[], n = 3, vahintaan = 3): string[] {
   const maarat = new Map<string, number>()
   for (const e of events) {
     const nimi = e.venue ? kanoninenPaikannimi(e.venue.trim()) : ''
-    if (!nimi) continue
+    if (!nimi || EI_PAIKKA.test(nimi)) continue
     if (isOutsideTargetAudience({ title: e.title, categories: e.categories ?? [], location: { name: e.venue } })) continue
     maarat.set(nimi, (maarat.get(nimi) ?? 0) + 1)
   }

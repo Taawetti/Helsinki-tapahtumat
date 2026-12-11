@@ -3,7 +3,7 @@ import SivunOtsikko from '@/components/SivunOtsikko'
 import Listaosio from '@/components/Listaosio'
 import { cache } from 'react'
 import { paivavaliLyhyt, vilkkaimmatPaikat, luettelo } from '@/lib/seo-intro'
-import { httpsKuva } from '@/lib/utils'
+import { httpsKuva, tuntematonAika } from '@/lib/utils'
 import { curateForLanding } from '@/lib/seo-curation'
 import Link from 'next/link'
 import HomeShell from '@/components/HomeShell'
@@ -11,6 +11,9 @@ import { helsinkiDateOf, helsinkiToday } from '@/lib/helsinki-time'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { jsonLdHtml } from '@/lib/json-ld'
 import { hintaTeksti } from '@/lib/hinta-teksti'
+import RivinLinkki from '@/components/RivinLinkki'
+import { PERUTTU_REGEX } from '@/lib/picks'
+import { haeIkkunanKooste, haePaivanKooste, paivienRivit, sivunNostot, type SivunRivi } from '@/lib/sivun-kooste'
 
 export const revalidate = 3600
 
@@ -78,9 +81,13 @@ interface LEEvent {
   info_url?: { fi?: string; en?: string }
 }
 
+// href/ulkoinen: koosteen rivillä (lib/sivun-kooste) linkin kohde on valmiina;
+// kalenterihaun rivillä (varapolku) ne puuttuvat ja rivi vie omalle sivulleen.
 interface PageEvent {
   id: string; title: string; startTime: string; venue: string
   isFree: boolean; price: string | null; image: string | null
+  href?: string | null; ulkoinen?: string | null
+  categories?: string[]; vibes?: string[]
 }
 
 function normalize(raw: LEEvent): PageEvent {
@@ -115,14 +122,57 @@ function getWeekendRange(): { fri: string; sun: string; label: string } {
 }
 
 function formatDate(iso: string): string {
+  // Ajaton rivi (lippukaupan päivätarkkuus, 00.00-merkki): pelkkä päivä.
+  if (tuntematonAika(iso)) {
+    return new Date(iso).toLocaleDateString('fi-FI', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Helsinki' })
+  }
   return new Date(iso).toLocaleDateString('fi-FI', {
     weekday: 'short', day: 'numeric', month: 'short',
     hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Helsinki',
   })
 }
 
+/** Montako riviä yhden päivän listaan piirretään. Koosteessa on viikonlopulle
+ *  noin 470 tapahtumaa (kalenterissa 323), ja jokainen rivi on HTML:ssä
+ *  kahdesti (merkintä + React-data). Mitattu 11.12.2026 hidastetulla
+ *  puhelimella: kaikilla riveillä sivu tuli käyttövalmiiksi 0,85 s myöhemmin
+ *  kuin ennen. Luvut tekstissä ovat silti päivän kaikki tapahtumat. */
+const PAIVAN_RIVEJA = 80
+
+function lauantai(fri: string): string {
+  return new Date(Date.parse(`${fri}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)
+}
+
+// SAMA DATA KUIN SOVELLUKSESSA (lib/sivun-kooste, 11.12.2026). Lauantai ja
+// sunnuntai tulevat viikonloppuikkunan koosteesta, jonka sovellusnäkymän
+// siemen on jo hakenut. Perjantai ei kuulu sovelluksen viikonloppuikkunaan
+// (la–su), joten se luetaan päivän omasta lämmitetystä ikkunasta. Kun
+// perjantai on jo mennyt (la ja su), sille ei ole koostetta: perjantain rivit
+// tulevat silloin kalenterihausta. Koko kalenterihaku on myös varapolku, jos
+// kooste ei vastaa.
 // React cache: generateMetadata ja sivu jakavat yhden haun per pyyntö.
 const fetchWeekend = cache(async (): Promise<PageEvent[]> => {
+  const { fri, sun } = getWeekendRange()
+  const [viikonloppu, perjantai] = await Promise.all([haeIkkunanKooste('weekend'), haePaivanKooste(fri)])
+  if (viikonloppu) {
+    const rivit: PageEvent[] = paivienRivit([...(perjantai ?? []), ...viikonloppu], [fri, lauantai(fri), sun])
+    if (!perjantai) {
+      const mukana = new Set(rivit.map((r) => r.id))
+      rivit.push(...(await haeKalenterista()).filter((e) => helsinkiDateOf(e.startTime) === fri && !mukana.has(e.id)))
+    }
+    if (rivit.length > 0) return curateForLanding(rivit)
+  }
+  return haeKalenterista()
+})
+
+// Viikonlopun nostot esittelylauseeseen: samat kortit kuin sovellusnäkymän kärjessä.
+const haeNostot = cache(async (): Promise<SivunRivi[]> => {
+  const kooste = await haeIkkunanKooste('weekend')
+  return kooste ? sivunNostot(kooste, Date.now()) : []
+})
+
+/** Kaupungin tapahtumakalenterin oma haku (pe–su): varapolku ja menneen perjantain lähde. */
+const haeKalenterista = cache(async (): Promise<PageEvent[]> => {
   const { fri, sun } = getWeekendRange()
   try {
     // Descending sort + date filter: LinkedEvents `start=` also matches
@@ -172,6 +222,10 @@ const fetchWeekend = cache(async (): Promise<PageEvent[]> => {
 
 export default async function ViikonloppuPage() {
   const events = await fetchWeekend()
+  const nostot = await haeNostot()
+  // Rakenteiseen listaan vain rivit, joilla on oma sivu tällä sivustolla, eikä
+  // peruttuja: lista ilmoittaa tapahtumat toteutuviksi (EventScheduled).
+  const omat = events.filter((e) => e.href !== null && !PERUTTU_REGEX.test(e.title))
   const { label, fri, sun } = getWeekendRange()
   const luvut = viikonlopunLuvut(events, fri, sun)
   const paikat = vilkkaimmatPaikat(events)
@@ -192,7 +246,7 @@ export default async function ViikonloppuPage() {
     name: 'Tapahtumat Helsinki viikonloppu',
     url: `${BASE}/tapahtumat/viikonloppu`,
     numberOfItems: events.length,
-    itemListElement: events.slice(0, 20).map((e, i) => ({
+    itemListElement: omat.slice(0, 20).map((e, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       item: {
@@ -210,7 +264,9 @@ export default async function ViikonloppuPage() {
   // Group by date
   const byDate: Record<string, PageEvent[]> = {}
   for (const e of events) {
-    const d = e.startTime.slice(0, 10)
+    // Helsingin kalenteripäivä, sama kuin päiväkohtaisissa luvuissa: UTC-etuliite
+    // veisi lauantain aamuyön klubi-illan perjantain listaan.
+    const d = helsinkiDateOf(e.startTime)
     if (!byDate[d]) byDate[d] = []
     byDate[d].push(e)
   }
@@ -240,6 +296,7 @@ export default async function ViikonloppuPage() {
                 <p>
                   <strong>Viikonloppuna {paivavaliLyhyt(fri, sun)} Helsingissä on {luvut.yhteensa} tapahtumaa</strong>: perjantaina {luvut.pe}, lauantaina {luvut.la} ja sunnuntaina {luvut.su}.
                   {' '}Ilmaisia niistä on {luvut.ilmaisia}.
+                  {nostot.length > 0 && <> Viikonlopun nostot: {luettelo(nostot.map((n) => (n.venue ? `${n.title} (${n.venue})` : n.title)))}.</>}
                   {paikat.length > 0 && <> Vilkkaimmat paikat: {luettelo(paikat)}.</>}
                   {' '}Lista päivittyy automaattisesti, ja jokaiselta tapahtumalta pääset suoraan lippuihin tai järjestäjän sivulle.
                 </p>
@@ -281,9 +338,9 @@ export default async function ViikonloppuPage() {
               {Object.entries(byDate).sort(([a], [b]) => a.localeCompare(b)).map(([date, dayEvents]) => (
                 <Listaosio key={date} otsikko={<>{dayNames[date] || date} {new Date(date).toLocaleDateString('fi-FI', { day: 'numeric', month: 'long', timeZone: 'UTC' })}</>} lisa={`${dayEvents.length} tapahtumaa`}>
                   <ul className="space-y-2">
-                    {dayEvents.map(e => (
+                    {dayEvents.slice(0, PAIVAN_RIVEJA).map(e => (
                       <li key={e.id}>
-                        <Link href={`/e/${encodeURIComponent(e.id)}`}
+                        <RivinLinkki rivi={e}
                           className="flex items-start gap-3 bg-gray-900 hover:bg-gray-800 rounded-xl p-4 transition-colors group">
                           {e.image && <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />}
                           <div className="flex-1 min-w-0">
@@ -299,10 +356,15 @@ export default async function ViikonloppuPage() {
                             {e.isFree ? <span className="text-green-400 text-xs font-medium">Ilmainen</span>
                               : e.price ? <span className="text-gray-400 text-xs">{e.price}</span> : null}
                           </div>
-                        </Link>
+                        </RivinLinkki>
                       </li>
                     ))}
                   </ul>
+                  {dayEvents.length > PAIVAN_RIVEJA && (
+                    <p className="mt-3 px-1 text-[12px] text-white/35">
+                      Listassa on {PAIVAN_RIVEJA} ensimmäistä. Kaikki {dayEvents.length} näkyvät sovellusnäkymässä sivun yläosassa.
+                    </p>
+                  )}
                 </Listaosio>
               ))}
             </div>

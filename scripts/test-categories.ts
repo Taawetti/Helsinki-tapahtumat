@@ -171,6 +171,7 @@ import { pickWeeklyDigest } from '../lib/weekly-digest'
 import type { Candidate, CandidateRole } from '../lib/candidate'
 import type { Event, Restaurant } from '../lib/types'
 import { hintaTeksti } from '../lib/hinta-teksti'
+import { sivunRiviksi, paivienRivit, paivanIkkuna, onHelsingissa, sivunNostot } from '../lib/sivun-kooste'
 import { NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE, NEIGHBORHOOD_ELATIVE } from '../lib/types'
 
 type Case = {
@@ -6433,3 +6434,47 @@ Promise.all(odotettavat).then(() => {
   }
 }
 
+// Laskeutumissivun oma lista koosteesta (lib/sivun-kooste, 11.12.2026).
+{
+  const hki = { name: 'Tavastia', streetAddress: 'Urho Kekkosen katu 4', city: 'Helsinki' }
+  const oma = mkEvent({ id: 'helsinki:abc123', title: 'Kalenterin keikka', startTime: '2026-12-11T17:00:00Z', location: hki, isFree: false, price: '25 €', ticketUrl: ' Https://liput.example.fi/a' })
+  const lippu = mkEvent({ id: 'stadissa-1', title: 'Lippukaupan keikka', startTime: '2026-12-11T18:00:00Z', location: hki, isFree: false, ticketUrl: 'https://www.lippu.fi/x', price: 'https://www.lippu.fi/x' })
+  const ilmanLinkkia = mkEvent({ id: 'venue-xyz', title: 'Paikan oma ilta', startTime: '2026-12-12T19:00:00Z', location: { name: 'Bar Loose', streetAddress: '', city: '' } })
+  const espoo = mkEvent({ id: 'espoo:def456', title: 'Kirjaston satutunti', startTime: '2026-12-11T08:00:00Z', location: { name: 'Entressen kirjasto', streetAddress: '', city: 'Espoo' } })
+  const rOma = sivunRiviksi(oma), rLippu = sivunRiviksi(lippu), rIlman = sivunRiviksi(ilmanLinkkia)
+  const rivit = paivienRivit([oma, lippu, oma, ilmanLinkkia, espoo], ['2026-12-11'])
+  const sCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'oma lähdesivu → sisäinen /e/-linkki, ei ulkoista', ok: rOma.href === '/e/helsinki%3Aabc123' && rOma.ulkoinen === null, got: JSON.stringify([rOma.href, rOma.ulkoinen]) },
+    { name: 'lippulinkki siistitään (välilyönti, iso skeema)', ok: rOma.ticketUrl === 'https://liput.example.fi/a', got: String(rOma.ticketUrl) },
+    { name: 'muu lähde → EI /e/-linkkiä (koostehaku), vaan järjestäjän sivu', ok: rLippu.href === null && rLippu.ulkoinen === 'https://www.lippu.fi/x', got: JSON.stringify([rLippu.href, rLippu.ulkoinen]) },
+    { name: 'hinta riville; osoite hintana ei päädy listaan hintana', ok: rOma.price === '25 €' && rLippu.price === null, got: JSON.stringify([rOma.price, rLippu.price]) },
+    { name: 'muu lähde ilman linkkiä → pelkkä rivi', ok: rIlman.href === null && rIlman.ulkoinen === null },
+    { name: 'paikka ja osoite riville', ok: rOma.venue === 'Tavastia' && rOma.address === 'Urho Kekkosen katu 4' },
+    { name: 'päivän rivit: vain se päivä, ei toistoa, ei Espoota', ok: rivit.map((r) => r.id).join(',') === 'helsinki:abc123,stadissa-1', got: rivit.map((r) => r.id).join(',') },
+    { name: 'Helsinki: kaupungiton rivi lasketaan mukaan, Espoo ei', ok: onHelsingissa(ilmanLinkkia) && onHelsingissa(oma) && !onHelsingissa(espoo) },
+    { name: 'päivän ikkuna: tänään, huomenna, viikko; mennyt ja yli viikon → ei koostetta', ok: paivanIkkuna('2026-12-11', '2026-12-11') === 'today' && paivanIkkuna('2026-12-12', '2026-12-11') === 'tomorrow' && paivanIkkuna('2026-12-18', '2026-12-11') === 'week' && paivanIkkuna('2026-12-19', '2026-12-11') === null && paivanIkkuna('2026-12-10', '2026-12-11') === null },
+    { name: 'päivän ikkuna vuodenvaihteen yli', ok: paivanIkkuna('2027-01-01', '2026-12-31') === 'tomorrow' && paivanIkkuna('2027-01-07', '2026-12-31') === 'week' },
+    { name: 'nostot: alle kahdella nostolla lause jää pois', ok: sivunNostot([oma], Date.parse('2026-12-11T10:00:00Z')).length === 0 && sivunNostot([], 0).length === 0 },
+    { name: 'vilkkaimmat paikat: "Helsingin seutu" ei ole paikka', ok: !vilkkaimmatPaikat([
+        ...Array.from({ length: 6 }, (_, i) => ({ title: `A${i}`, startTime: '2026-12-11T17:00:00Z', venue: 'Helsingin seutu' })),
+        ...Array.from({ length: 4 }, (_, i) => ({ title: `B${i}`, startTime: '2026-12-11T17:00:00Z', venue: 'Tavastia' })),
+        ...Array.from({ length: 3 }, (_, i) => ({ title: `C${i}`, startTime: '2026-12-11T17:00:00Z', venue: 'Storyville' })),
+      ]).includes('Helsingin seutu') },
+  ]
+  for (const c of sCases) {
+    if (c.ok) pass++
+    else failures.push(`✗ sivun-kooste: ${c.name}${c.got ? ` (sai: ${c.got})` : ''}`)
+  }
+}
+
+// Kokonaismäärä johdetaan aina todellisista ajoista — ei käsin ylläpidettyä kaavaa.
+// Yhteenveto odottaa asynkroniset lohkot (kaksivaihehaku) — muuten ne eivät
+// ehtisi laskuriin ja hiljainen kaatuminen näkyisi "ok":na.
+Promise.all(odotettavat).then(() => {
+  const total = pass + failures.length
+  console.log(`Kategoria- + kanaria- + kaaritestit: ${pass}/${total} ok`)
+  if (failures.length) {
+    console.error('\n' + failures.join('\n\n'))
+    process.exit(1)
+  }
+}, (e) => { console.error('asynkroninen testilohko kaatui:', e); process.exit(1) })

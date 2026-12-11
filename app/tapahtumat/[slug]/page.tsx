@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import SivunOtsikko from '@/components/SivunOtsikko'
 import Listaosio from '@/components/Listaosio'
-import { httpsKuva } from '@/lib/utils'
+import { httpsKuva, tuntematonAika } from '@/lib/utils'
 import { curateForLanding } from '@/lib/seo-curation'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
@@ -9,10 +9,15 @@ import HomeShell from '@/components/HomeShell'
 import { VIBES, NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE, NEIGHBORHOOD_ELATIVE, type Vibe, type Neighborhood } from '@/lib/types'
 import { classifyEvent, extractYsoIds } from '@/lib/event-classify'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
-import { helsinkiToday, formatEventDate } from '@/lib/helsinki-time'
+import { helsinkiToday, helsinkiDateOf, formatEventDate } from '@/lib/helsinki-time'
 import { jsonLdHtml } from '@/lib/json-ld'
 import { kategorianOtsikot } from '@/lib/seo-otsikot'
 import { hintaTeksti } from '@/lib/hinta-teksti'
+import RivinLinkki from '@/components/RivinLinkki'
+import { PERUTTU_REGEX } from '@/lib/picks'
+import { haeIkkunanKooste, onHelsingissa, sivunRiviksi } from '@/lib/sivun-kooste'
+import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
+import { onTulossa } from '@/lib/tulevat'
 
 export const revalidate = 3600
 
@@ -50,6 +55,11 @@ interface PageEvent {
   price: string | null
   ticketUrl: string | null
   image: string | null
+  // Koosteen rivillä (lib/sivun-kooste) linkin kohde on valmiina; kalenterihaun
+  // rivillä nämä puuttuvat ja rivi vie omalle sivulleen.
+  href?: string | null
+  ulkoinen?: string | null
+  vibes?: string[]
 }
 
 function normalizeLE(raw: LEEvent): PageEvent {
@@ -69,7 +79,7 @@ function normalizeLE(raw: LEEvent): PageEvent {
   return { id: raw.id, title, shortDescription, startTime: raw.start_time, endTime: raw.end_time || null, venue, address, categories, ysoIds, isFree, price, ticketUrl, image }
 }
 
-function dateRange() {
+function dateRange(alkaen?: string) {
   // HELSINGIN kalenteripäivä, ei UTC:n. `new Date().toISOString()` antaa
   // UTC-päivän, joka on klo 00–03 Helsingin aikaa VIELÄ EDELLINEN päivä —
   // mitattu 22.8.2026 klo 01.01 EEST → UTC-päivä 2026-08-21. Ikkuna alkoi
@@ -81,7 +91,9 @@ function dateRange() {
   const end = new Date(new Date(`${start}T12:00:00Z`).getTime() + 30 * 24 * 60 * 60 * 1000)
     .toISOString()
     .split('T')[0]
-  return { start, end }
+  // alkaen = viikon koosteen jälkeinen päivä: kalenterista haetaan silloin
+  // vain jatko, jota kooste ei kata (loppupäivä pysyy 30 päivässä tästä päivästä).
+  return { start: alkaen ?? start, end }
 }
 
 // VIBES.keywords ovat LUOKITTELIJAN hahmoja, eivät hakusanoja: '^x' tarkoittaa
@@ -103,8 +115,8 @@ function startsWithin(e: PageEvent, start: string, end: string): boolean {
   return !!day && day >= start && day <= end
 }
 
-async function fetchByText(keywords: string[]): Promise<PageEvent[]> {
-  const { start, end } = dateRange()
+async function fetchByText(keywords: string[], alkaen?: string): Promise<PageEvent[]> {
+  const { start, end } = dateRange(alkaen)
   const terms = [...new Set(keywords.slice(0, 2).map(asSearchTerm).filter(Boolean))]
 
   // Laskeva järjestys + sivutus. Nouseva lajittelu 30 rivin sivulla antoi
@@ -148,8 +160,8 @@ async function fetchByText(keywords: string[]): Promise<PageEvent[]> {
   return events.slice(0, 40)
 }
 
-async function fetchByBbox(neighborhood: Neighborhood): Promise<PageEvent[]> {
-  const { start, end } = dateRange()
+async function fetchByBbox(neighborhood: Neighborhood, alkaen?: string): Promise<PageEvent[]> {
+  const { start, end } = dateRange(alkaen)
 
   // Sama korjaus kuin fetchByTextissä: laskeva järjestys, sivutus ja
   // päivärajaus. Kaupunginosasivuilla oli täsmälleen sama muoto — nouseva
@@ -197,6 +209,19 @@ const VIBE_DESCRIPTIONS: Record<string, string> = {
   tyopaja:  'Kurssit, työpajat ja koulutustapahtumat Helsingissä. Kuvaamataitoa, kokkikursseja, tanssia, käsitöitä — uusia taitoja ja elämyksiä kaikille.',
   teatteri: 'Teatteriesitykset ja tanssiesitykset Helsingissä. Kansallisteatteri, Helsingin kaupunginteatteri, Svenska Teatern, itsenäiset teatterit ja vierailevat ryhmät.',
   taide:    'Taidenäyttelyt ja galleriat Helsingissä. Kuvataidetta, valokuvaa, designia ja nykytaidetta — aukioloajat ja tapahtumat päivitetään automaattisesti.',
+}
+
+/** Montako viikon riviä sivun omaan listaan piirretään. Keikkoja on viikossa
+ *  yli 200, ja jokainen rivi on HTML:ssä kahdesti (merkintä + React-data).
+ *  Mitattu 11.12.2026 hidastetulla puhelimella (4G, 4x hitaampi suoritin):
+ *  sadalla rivillä keikkasivu tuli käyttövalmiiksi 0,3 s myöhemmin kuin
+ *  ennen. 60 riviä sovelluksen omassa järjestyksessä riittää listaksi, ja
+ *  loput ovat sovellusnäkymässä sivun yläosassa. */
+const VIIKON_RIVEJA = 60
+
+/** Ensimmäinen päivä, jota viikon kooste ei kata (viikkoikkuna = tänään + 7). */
+function paivaViikonJalkeen(): string {
+  return new Date(Date.parse(`${helsinkiToday()}T12:00:00Z`) + 8 * 86400000).toISOString().slice(0, 10)
 }
 
 type Props = { params: Promise<{ slug: string }> }
@@ -257,8 +282,31 @@ export default async function TapahtumaSivu({ params }: Props) {
 
   if (!vibe && !neighborhood) notFound()
 
-  const events = vibe
-    ? (await fetchByText(vibe.keywords)).filter((e) =>
+  // TÄMÄN VIIKON LISTA SAMASTA DATASTA JA SAMALLA SÄÄNNÖLLÄ KUIN SOVELLUS
+  // (lib/sivun-kooste, 11.12.2026). Sovellusnäkymä yllä näyttää viikon
+  // koosteesta tämän aihepiirin tai kaupunginosan; sivun oma lista luki
+  // pelkkää kaupungin kalenteria (keikkasivulla 9 riviä, sovelluksessa 234).
+  // Nyt lista on sama joukko samassa järjestyksessä (lib/nakyman-suodatus),
+  // ja kooste on jo haettu sovellusnäkymän siementä varten. Espoon ja Vantaan
+  // kaupunginosat jäävät kalenterihakuun: Helsingin kooste ei kata niitä.
+  const koosteKaytossa = !!vibe || neighborhood!.municipality === 'helsinki'
+  const kooste = koosteKaytossa ? await haeIkkunanKooste('week') : null
+  let viikko: PageEvent[] = []
+  if (kooste) {
+    // eslint-disable-next-line react-hooks/purity -- palvelinrenderin kello: vain vielä tulossa olevat
+    const nyt = Date.now()
+    const suodatus = vibe ? { vibes: [vibe.id] } : { hood: slug }
+    const tulevat = kooste.filter((e) => onHelsingissa(e) && onTulossa(e, nyt))
+    viikko = jarjestaNakyma(suodataNakyma(tulevat, suodatus), false, suodatus.vibes ?? []).map(sivunRiviksi)
+  }
+  // Viikon jälkeinen jatko (30 päivään asti) tulee yhä kaupungin kalenterista:
+  // kooste kattaa viikon, ja sivun pidempi aikajänne on osa sen hakukonearvoa.
+  // Jos viikon lista jäi tyhjäksi (kooste ei vastannut tai aihe on hiljainen),
+  // kalenterihaku kattaa koko 30 päivää kuten ennen.
+  const jatkoAlkaen = viikko.length > 0 ? paivaViikonJalkeen() : undefined
+  const viikonIdt = new Set(viikko.map((e) => e.id))
+  const myohemmin = (vibe
+    ? (await fetchByText(vibe.keywords, jatkoAlkaen)).filter((e) =>
         // Yksi totuus: sama kerroksellinen luokittelu kuin sovelluksessa
         // (lib/event-classify) — tekstihaku tuo kandidaatit, classifyEvent
         // rajaa ne oikeaan kategoriaan (vetot mukaan lukien)
@@ -270,7 +318,13 @@ export default async function TapahtumaSivu({ params }: Props) {
           location: { name: e.venue },
         }).includes(slug)
       )
-    : await fetchByBbox(neighborhood!)
+    : await fetchByBbox(neighborhood!, jatkoAlkaen)
+  ).filter((e) => !viikonIdt.has(e.id))
+  // Kaikki sivun rivit: viikko ensin, sitten jatko.
+  const events = [...viikko, ...myohemmin]
+  // Rakenteiseen listaan vain rivit, joilla on oma sivu tällä sivustolla, eikä
+  // peruttuja: lista ilmoittaa tapahtumat toteutuviksi (EventScheduled).
+  const omat = events.filter((e) => e.href !== null && !PERUTTU_REGEX.test(e.title))
 
   // Näkyvä pääotsikko ilman emojia, luontevassa muodossa (lib/seo-otsikot).
   const pageTitle = vibe
@@ -278,7 +332,9 @@ export default async function TapahtumaSivu({ params }: Props) {
     : `Tapahtumat ${NEIGHBORHOOD_INESSIVE[slug] || neighborhood!.name + 'ssa'}`
 
   const pageSubtitle = vibe
-    ? `${events.length} tapahtumaa seuraavan 30 päivän aikana`
+    ? (viikko.length > 0
+        ? `${viikko.length} tapahtumaa seuraavan 7 päivän aikana${myohemmin.length > 0 ? `, lisäksi ${myohemmin.length} myöhemmin` : ''}`
+        : `${events.length} tapahtumaa seuraavan 30 päivän aikana`)
     : neighborhood!.vibe
 
   const itemListLd = {
@@ -287,7 +343,7 @@ export default async function TapahtumaSivu({ params }: Props) {
     name: pageTitle,
     url: `${BASE}/tapahtumat/${slug}`,
     numberOfItems: events.length,
-    itemListElement: events.slice(0, 15).map((e, i) => ({
+    itemListElement: omat.slice(0, 15).map((e, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       item: {
@@ -322,6 +378,37 @@ export default async function TapahtumaSivu({ params }: Props) {
     ],
   }
 
+  // Listan rivi: sama ulkoasu viikon listalle ja jatkolle.
+  const rivi = (e: PageEvent) => (
+                <li key={e.id}>
+                  <RivinLinkki rivi={e}
+                    className="flex items-start gap-3 rounded-xl p-3 transition-colors group"
+                    style={{ background: 'rgba(255,255,255,.04)' }}>
+                    {e.image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-white/90 group-hover:text-blue-300 transition-colors line-clamp-2 leading-snug text-[14px]">
+                        {e.title}
+                      </h3>
+                      <p className="text-[12px] text-white/35 mt-1">
+                        {/* Ajaton rivi (00.00-merkki): pelkkä päivä ilman kellonaikaa. */}
+                        {formatEventDate(tuntematonAika(e.startTime) ? helsinkiDateOf(e.startTime) : e.startTime)}
+                        {e.venue && <span className="text-white/25"> • {e.venue}</span>}
+                      </p>
+                    </div>
+                    <div className="flex-shrink-0 self-center">
+                      {e.isFree ? (
+                        <span className="text-green-400 text-[11px] font-medium">Ilmainen</span>
+                      ) : e.price ? (
+                        <span className="text-white/35 text-[11px]">{e.price}</span>
+                      ) : null}
+                    </div>
+                  </RivinLinkki>
+                </li>
+  )
+
   const staticDesc = vibe
     ? VIBE_DESCRIPTIONS[vibe.id]
     : `Kaikki tapahtumat ${NEIGHBORHOOD_INESSIVE[slug] || neighborhood!.name + 'ssa'} — ${neighborhood!.vibe}. Löydä tulevat tapahtumat, konsertit, näyttelyt ja muut menot ${NEIGHBORHOOD_ELATIVE[slug] ?? neighborhood!.name + 'sta'}.`
@@ -354,38 +441,25 @@ export default async function TapahtumaSivu({ params }: Props) {
           <p className="mt-3 text-[13px] text-white/28 leading-relaxed">{staticDesc}</p>
         )}
 
-        {events.length > 0 && (
+        {viikko.length > 0 ? (
+          <>
+            <Listaosio otsikko={`${pageTitle}: tämän viikon lista`} lisa={`${viikko.length} tapahtumaa, 7 päivää`}>
+              <ul className="space-y-2">{viikko.slice(0, VIIKON_RIVEJA).map(rivi)}</ul>
+              {viikko.length > VIIKON_RIVEJA && (
+                <p className="mt-3 px-1 text-[12px] text-white/35">
+                  Listassa on {VIIKON_RIVEJA} ensimmäistä. Kaikki {viikko.length} näkyvät sovellusnäkymässä sivun yläosassa.
+                </p>
+              )}
+            </Listaosio>
+            {myohemmin.length > 0 && (
+              <Listaosio otsikko="Myöhemmin tulossa" lisa={`${myohemmin.length} tapahtumaa, 30 päivää`}>
+                <ul className="space-y-2">{myohemmin.map(rivi)}</ul>
+              </Listaosio>
+            )}
+          </>
+        ) : events.length > 0 && (
           <Listaosio otsikko={`${pageTitle}: tulevat listana`} lisa={`${events.length} tapahtumaa, 30 päivää`}>
-            <ul className="space-y-2">
-              {events.map((e) => (
-                <li key={e.id}>
-                  <Link href={`/e/${encodeURIComponent(e.id)}`}
-                    className="flex items-start gap-3 rounded-xl p-3 transition-colors group"
-                    style={{ background: 'rgba(255,255,255,.04)' }}>
-                    {e.image && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={e.image} alt="" width={56} height={56} loading="lazy" decoding="async" className="w-14 h-14 object-cover rounded-lg flex-shrink-0" />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-white/90 group-hover:text-blue-300 transition-colors line-clamp-2 leading-snug text-[14px]">
-                        {e.title}
-                      </h3>
-                      <p className="text-[12px] text-white/35 mt-1">
-                        {formatEventDate(e.startTime)}
-                        {e.venue && <span className="text-white/25"> • {e.venue}</span>}
-                      </p>
-                    </div>
-                    <div className="flex-shrink-0 self-center">
-                      {e.isFree ? (
-                        <span className="text-green-400 text-[11px] font-medium">Ilmainen</span>
-                      ) : e.price ? (
-                        <span className="text-white/35 text-[11px]">{e.price}</span>
-                      ) : null}
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <ul className="space-y-2">{events.map(rivi)}</ul>
           </Listaosio>
         )}
 
