@@ -4,6 +4,7 @@ import { unstable_cache } from 'next/cache'
 import type { Event } from '@/lib/types'
 import { fetchImagesCached, getEventImage } from '@/lib/venue-images'
 import { extractYsoIds } from '@/lib/event-classify'
+import { hintaTeksti } from './hinta-teksti'
 
 // Minimal LinkedEvents types needed for normalization
 interface LEEvent {
@@ -43,7 +44,7 @@ function normalize(raw: LEEvent): Event {
     } : null,
     image: httpsKuva(raw.images?.[0]?.url),
     isFree: offer?.is_free ?? false,
-    price: offer?.is_free ? null : (offer?.price?.fi || offer?.price?.en || null),
+    price: offer?.is_free ? null : (hintaTeksti(offer?.price?.fi) || hintaTeksti(offer?.price?.en)),
     ticketUrl: (() => {
       const u = siistiLinkki(offer?.info_url?.fi || offer?.info_url?.en || null)
       return onMaksunkeruuUrl(u) ? null : u

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Event } from '@/lib/types'
 import { scrapeMeta } from '@/lib/scrape-meta'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 // LinkedEvents location id for Savoy-teatteri (tprek:7258)
 const LOCATION_ID = 'tprek:7258'
@@ -37,7 +38,7 @@ function normalize(raw: LEEvent): Event {
     },
     image: raw.images?.[0]?.url ?? null,
     isFree: offer?.is_free ?? false,
-    price: offer?.price?.fi || offer?.price?.en || null,
+    price: hintaTeksti(offer?.price?.fi) || hintaTeksti(offer?.price?.en),
     ticketUrl: offer?.info_url?.fi || offer?.info_url?.en || null,
     infoUrl: raw.info_url?.fi || raw.info_url?.en || null,
     categories: ['Musiikki', 'Konsertti', 'Teatteri'],

@@ -10,6 +10,7 @@ import HomeShell from '@/components/HomeShell'
 import { helsinkiDateOf, helsinkiToday } from '@/lib/helsinki-time'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { jsonLdHtml } from '@/lib/json-ld'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 export const revalidate = 3600
 
@@ -90,7 +91,7 @@ function normalize(raw: LEEvent): PageEvent {
     startTime: raw.start_time,
     venue: raw.location?.name?.fi || raw.location?.name?.en || '',
     isFree: offer?.is_free ?? false,
-    price: offer?.is_free ? null : (offer?.price?.fi || null),
+    price: offer?.is_free ? null : hintaTeksti(offer?.price?.fi),
     image: httpsKuva(raw.images?.[0]?.url),
   }
 }

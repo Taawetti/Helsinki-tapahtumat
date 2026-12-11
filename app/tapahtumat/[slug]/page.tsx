@@ -12,6 +12,7 @@ import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { helsinkiToday, formatEventDate } from '@/lib/helsinki-time'
 import { jsonLdHtml } from '@/lib/json-ld'
 import { kategorianOtsikot } from '@/lib/seo-otsikot'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 export const revalidate = 3600
 
@@ -62,7 +63,7 @@ function normalizeLE(raw: LEEvent): PageEvent {
   const ysoIds = extractYsoIds(raw.keywords)
   const offer = raw.offers?.[0]
   const isFree = offer?.is_free ?? false
-  const price = isFree ? null : (offer?.price?.fi || null)
+  const price = isFree ? null : hintaTeksti(offer?.price?.fi)
   const ticketUrl = offer?.info_url?.fi || offer?.info_url?.en || raw.info_url?.fi || raw.info_url?.en || null
   const image = httpsKuva(raw.images?.[0]?.url)
   return { id: raw.id, title, shortDescription, startTime: raw.start_time, endTime: raw.end_time || null, venue, address, categories, ysoIds, isFree, price, ticketUrl, image }

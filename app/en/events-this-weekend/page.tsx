@@ -26,6 +26,7 @@ import HomeShell from '@/components/HomeShell'
 import { formatEventDate, helsinkiDateOf, helsinkiToday } from '@/lib/helsinki-time'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
 import { jsonLdHtml } from '@/lib/json-ld'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 export const revalidate = 3600
 
@@ -74,16 +75,7 @@ interface PageEvent {
   isFree: boolean; price: string | null; image: string | null
 }
 
-// LinkedEventsin `price` on vapaata tekstiä, ja osa järjestäjistä täyttää sen
-// LIPPUKAUPAN OSOITTEELLA ("https://helsinkidesignweek.com/"). Mitattu 28.8.
-// viikonlopulta: URL renderöityi hintakenttään sellaisenaan. Tyhjä on parempi
-// kuin väärä — nimenomaan hintaruudussa, jota käyttäjä lukee lukuna.
-const priceText = (p: string | null | undefined): string | null => {
-  const s = p?.trim()
-  if (!s || /^(https?:\/\/|www\.)/i.test(s)) return null
-  return s
-}
-
+// Hintakentässä on toisinaan lippukaupan osoite: lib/hinta-teksti poistaa sen.
 function normalize(raw: LEEvent): PageEvent {
   const offer = raw.offers?.[0]
   return {
@@ -94,7 +86,7 @@ function normalize(raw: LEEvent): PageEvent {
     venue: raw.location?.name?.en || raw.location?.name?.fi || '',
     isFree: offer?.is_free ?? false,
     // Hinta on merkkijono lähteestä ("15/12 €"); en-kenttä käytetään jos on.
-    price: offer?.is_free ? null : (priceText(offer?.price?.en) || priceText(offer?.price?.fi)),
+    price: offer?.is_free ? null : (hintaTeksti(offer?.price?.en) || hintaTeksti(offer?.price?.fi)),
     image: httpsKuva(raw.images?.[0]?.url),
   }
 }

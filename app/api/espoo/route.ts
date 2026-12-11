@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Event } from '@/lib/types'
 import { fetchLinkedEventsAll, LE_MAX_PAGE_SIZE } from '@/lib/linked-events'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 interface LinkedEventsImage {
   url: string
@@ -52,7 +53,7 @@ function normalize(raw: LinkedEventsEvent): Event {
 
   const offer = raw.offers?.[0]
   const isFree = offer?.is_free ?? false
-  const price = isFree ? null : (offer?.price?.fi || offer?.price?.en || null)
+  const price = isFree ? null : (hintaTeksti(offer?.price?.fi) || hintaTeksti(offer?.price?.en))
   const ticketUrl = offer?.info_url?.fi || offer?.info_url?.en || null
   const infoUrl = raw.info_url?.fi || raw.info_url?.en || null
 

@@ -17,6 +17,7 @@ import { kuuluuSivulle, sivunRajat, ulkoistenVali } from '@/lib/sivurajaus'
 import { SIVUN_PAIVAT } from '@/lib/events-fetch'
 import { jaetutLipputuotteet, lipputuoteRyhma, onSamaLipputuote } from '@/lib/lipputuote'
 import { normalisoiOtsikkoAvain, onSamaEsitys, otsikonKloEroaaAjasta, otsikossaPaivaliite } from '@/lib/sama-esitys'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 // Fan-out kestää mitattuna 7–11 s (45 lähdettä + LinkedEventsin päiväpalaset).
 // Ilman tätä alusta voi katkaista pyynnön oletuksellaan kesken kaiken, jolloin
@@ -93,7 +94,7 @@ function normalize(raw: LinkedEventsEvent): Event {
 
   const offer = raw.offers?.[0]
   const isFree = offer?.is_free ?? false
-  const price = isFree ? null : (offer?.price?.fi || offer?.price?.en || null)
+  const price = isFree ? null : (hintaTeksti(offer?.price?.fi) || hintaTeksti(offer?.price?.en))
   const ticketUrl = offer?.info_url?.fi || offer?.info_url?.en || null
   const infoUrl = raw.info_url?.fi || raw.info_url?.en || null
 
@@ -736,7 +737,7 @@ export async function GET(req: NextRequest) {
       title: decodeHtmlEntities(e.title),
       shortDescription: decodeHtmlEntities(e.shortDescription ?? ''),
       description: decodeHtmlEntities(e.description ?? ''),
-      price: e.price ? decodeHtmlEntities(e.price) : e.price,
+      price: e.price ? hintaTeksti(decodeHtmlEntities(e.price)) : e.price,
       // Isojen paikkojen koordinaatit nimen perusteella, kun lähde (lippu.fi,
       // stadissa, festivals) ei antanut niitä — lib/venue-coords. Lähteen omat
       // koordinaatit voittavat aina.

@@ -30,6 +30,7 @@ import { helsinkiToday } from '@/lib/helsinki-time'
 import { onLinkedEventsTunniste, haeLinkedEventsPoistotila, viimeisinTunnettuNimi } from '@/lib/poistunut-tapahtuma'
 import { kasinTapahtuma, onKasinTunniste } from '@/lib/kasin-lisatyt'
 import { lueViimeisinKopio, tallennaViimeisinKopio } from '@/lib/viimeisin-kopio'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 const LE_BASE = 'https://api.hel.fi/linkedevents/v1'
@@ -114,7 +115,7 @@ function leSivuksi(e: LEEvent): EventPageData {
     // http → https: sekasisältö estyisi selaimessa (kulke-lähde).
     image: (e.images?.[0]?.url ?? null)?.replace(/^http:\/\//, 'https://') ?? null,
     isFree,
-    price: isFree ? null : (offer?.price?.fi || null),
+    price: isFree ? null : hintaTeksti(offer?.price?.fi),
     ticketUrl: (() => {
       const u = siistiLinkki(offer?.info_url?.fi || offer?.info_url?.en || null)
       return onMaksunkeruuUrl(u) ? null : u

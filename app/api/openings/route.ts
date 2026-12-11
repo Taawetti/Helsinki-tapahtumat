@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Event } from '@/lib/types'
+import { hintaTeksti } from '@/lib/hinta-teksti'
 
 // ── Types ─────────────────────────────────────────────────
 
@@ -56,7 +57,7 @@ function normalize(raw: LEEvent): Event {
     } : null,
     image: raw.images?.[0]?.url ?? null,
     isFree,
-    price: isFree ? null : (offer?.price?.fi || offer?.price?.en || null),
+    price: isFree ? null : (hintaTeksti(offer?.price?.fi) || hintaTeksti(offer?.price?.en)),
     ticketUrl: offer?.info_url?.fi || offer?.info_url?.en || null,
     infoUrl: raw.info_url?.fi || raw.info_url?.en || null,
     categories: ['Avajaiset', ...keywords],

@@ -28,6 +28,7 @@ import type { Event } from '@/lib/types'
 import { suodataJoulukonsertit } from '@/lib/joulukonsertit'
 import { aktiivisetNostot, yhdistaNostot, type NostoTiedosto } from '@/lib/nostot'
 import nostoData from '@/data/nostot.json'
+import { hintaTeksti } from './hinta-teksti'
 
 export const JAMIT_REGEX = /jamit\b|jameja\b|jamien\b|jameissa\b|jameihin\b|\bjami\b|jam[\s-]?sessio|jam session|open[\s-]?mic|open[\s-]?stage|lavamikki|avoin lava/i
 export const KIRPPIS_REGEX = /kirppis|kirpputori|second\s?hand|vintage|vaatteidenvaihto|myyjäis/i
@@ -127,7 +128,7 @@ async function fetchGuideEvents(opts: {
         lon: raw.location?.position?.coordinates?.[0],
         isFree,
         ...(opts.withMedia
-          ? { price: isFree ? null : (offer?.price?.fi || null), image: raw.images?.[0]?.url || null }
+          ? { price: isFree ? null : hintaTeksti(offer?.price?.fi), image: raw.images?.[0]?.url || null }
           : {}),
       })
     }

@@ -170,6 +170,7 @@ import { venueHoursOverride } from '../lib/venue-hours-overrides'
 import { pickWeeklyDigest } from '../lib/weekly-digest'
 import type { Candidate, CandidateRole } from '../lib/candidate'
 import type { Event, Restaurant } from '../lib/types'
+import { hintaTeksti } from '../lib/hinta-teksti'
 import { NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE, NEIGHBORHOOD_ELATIVE } from '../lib/types'
 
 type Case = {
@@ -6413,3 +6414,22 @@ Promise.all(odotettavat).then(() => {
     process.exit(1)
   }
 }, (e) => { console.error('asynkroninen testilohko kaatui:', e); process.exit(1) })
+// Hintakentän osoite ei ole hinta (lib/hinta-teksti, mitattu 11.12.2026:
+// "Liput alk. https://www.ticketmaster.fi/artist/hifk-lippuja/90363").
+{
+  const hCases: { name: string; got: string | null; want: string | null }[] = [
+    { name: 'pelkkä osoite → ei hintaa', got: hintaTeksti('https://www.ticketmaster.fi/artist/hifk-lippuja/90363'), want: null },
+    { name: 'www-alkuinen osoite → ei hintaa', got: hintaTeksti('www.finlandiatalo.fi/tapahtumat'), want: null },
+    { name: 'teksti ja osoite ilman numeroa → ei hintaa', got: hintaTeksti('Liput: https://www.lippu.fi/abc'), want: null },
+    { name: 'hinta ja osoite → hinta jää', got: hintaTeksti('25 € https://www.lippu.fi/abc'), want: '25 €' },
+    { name: 'hinta, kaksoispiste ja osoite → hinta jää siistinä', got: hintaTeksti('alk. 39,90 €, liput: https://www.lippu.fi/abc'), want: 'alk. 39,90 €, liput' },
+    { name: 'tavallinen hinta ennallaan', got: hintaTeksti('  12–25 €  '), want: '12–25 €' },
+    { name: 'sanallinen hinta ilman osoitetta ennallaan', got: hintaTeksti('Vapaaehtoinen maksu'), want: 'Vapaaehtoinen maksu' },
+    { name: 'tyhjä ja puuttuva → ei hintaa', got: hintaTeksti('   ') ?? hintaTeksti(undefined) ?? hintaTeksti(null), want: null },
+  ]
+  for (const c of hCases) {
+    if (c.got === c.want) pass++
+    else failures.push(`✗ hinta-teksti: ${c.name} (sai: ${JSON.stringify(c.got)}, odotettiin: ${JSON.stringify(c.want)})`)
+  }
+}
+
