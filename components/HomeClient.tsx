@@ -1529,7 +1529,13 @@ export default function HomeClient({
           </button>
 
           <div className="flex gap-0.5 bg-white/5 rounded-xl p-1">
-            {(['discover', 'idea', 'restaurants', 'uutta', 'suunnitelma'] as AppMode[]).map((m) => (
+            {/* IDEA-VÄLILEHTI POISTETTU VALIKOISTA (omistaja 16.12.2026: "idea sivu
+                on nyt ehkä turha kun on tämä syöte"). Mitattu 16.11.–15.12.2026,
+                2 228 käyntiä: sivu avattiin 63 kertaa, sieltä avattiin tapahtuma
+                5 kertaa ja "Kiinnostaa" painettiin kerran. Näkymän koodi
+                (IdeaView, mode 'idea') on tallessa; palautus = lisää 'idea'
+                tähän ja alanavin listaan. */}
+            {(['discover', 'restaurants', 'uutta', 'suunnitelma'] as AppMode[]).map((m) => (
               <button key={m} onClick={() => handleTab(m as typeof mobileTab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${mode === m ? 'text-white' : 'text-white/35 hover:text-white/65'}`}
                 style={mode === m ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)' } : {}}>
@@ -2534,10 +2540,9 @@ export default function HomeClient({
           teksti 11 px / 800, Suunnitelma-välilehdessä askelten lukumäärä. */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/7"
         style={{ background: 'rgba(10,10,12,0.94)', backdropFilter: 'blur(18px)', height: 'calc(80px + env(safe-area-inset-bottom, 0px))', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-        <div className="grid grid-cols-5 h-full">
+        <div className="grid grid-cols-4 h-full">
           {([
             { tab: 'discover' as const,     emoji: '🏠', labelKey: 'nav.home'        },
-            { tab: 'idea' as const,          emoji: '🎲', labelKey: 'nav.idea'        },
             { tab: 'restaurants' as const,   emoji: '🍽', labelKey: 'nav.restaurants' },
             { tab: 'uutta' as const,         emoji: '🆕', labelKey: 'nav.uutta'       },
             { tab: 'suunnitelma' as const,   emoji: '🗓', labelKey: 'nav.suunnitelma' },
@@ -2579,11 +2584,6 @@ export default function HomeClient({
         onClear={() => setKoCat(null)}
         onClose={() => setShowVibePanel(false)}
         onShowAll={() => { setKoCat('kaikki'); setShowVibePanel(false) }}
-      />
-
-      {/* Mobiilin bottom sheetit (HANDOFF-mobiili §1, §2, §9). Renderöidään
-          vain kun tarvitaan — ListSheet on aina DOM:issa auki/kiinni-
-          animaation takia, mutta kolme suljettua sheetiä on halpa. */}
         alaosa={syote ? (
           // Kaupunginosat ja Oppaat olivat etusivulla omina nappeinaan; syöte-
           // etusivulla ne ovat lajivalikon alaosassa (omistajan valinta
@@ -2601,12 +2601,17 @@ export default function HomeClient({
             </button>
           </div>
         ) : undefined}
-      <ListSheet open={sheet === 'more'} onClose={() => setSheet(null)} title={t('more.title')}
+      />
       {syote && (
         <PaivaSheet open={paivaSheet} onClose={() => setPaivaSheet(false)} dateFilter={dateFilter} customDate={customDate}
           onPika={(d) => { setDateFilter(d); setCustomDate(''); setCustomDateEnd(''); setPaivaSheet(false); window.scrollTo(0, 0) }}
           onPaiva={(pv) => { setCustomDate(pv); setCustomDateEnd(''); setDateFilter('custom'); setPaivaSheet(false); window.scrollTo(0, 0) }} />
       )}
+
+      {/* Mobiilin bottom sheetit (HANDOFF-mobiili §1, §2, §9). Renderöidään
+          vain kun tarvitaan — ListSheet on aina DOM:issa auki/kiinni-
+          animaation takia, mutta kolme suljettua sheetiä on halpa. */}
+      <ListSheet open={sheet === 'more'} onClose={() => setSheet(null)} title={t('more.title')}
         rivit={[
           { id: 'lang', emoji: '🌐', title: t('more.lang'), sub: t('more.lang_sub'), onClick: () => { setSheet(null); kieli.handle() } },
           { id: 'add', emoji: '➕', title: t('form.add_event_cta'), sub: t('more.add_event_sub'), onClick: () => { setSheet(null); setShowJarjestajaForm(true) } },
