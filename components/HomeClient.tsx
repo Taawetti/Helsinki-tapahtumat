@@ -245,6 +245,7 @@ export default function HomeClient({
   initialNostot,
   heroAsHeading = true,
   syote = false,
+  syoteOdottaaKokoDataa = false,
 }: {
   /** "✦ Tulossa" — kärkinostot (lib/nostot), palvelimella haettu joka
    *  renderillä (myös jaetun linkin ja laskeutumissivujen kautta tultaessa),
@@ -323,6 +324,9 @@ export default function HomeClient({
    *  Erottelu on CSS:llä (md:), ei JavaScriptillä: palvelin ei tiedä ruudun
    *  leveyttä, ja eri puu palvelimella ja selaimessa olisi hydraatiovirhe. */
   syote?: boolean
+  /** Jaetun tapahtumalinkin sivu: siemen on pelkkä LinkedEvents-siemen, joten
+   *  syöte näyttää korttien paikat, kunnes koko data on tullut (ks. HomeShell). */
+  syoteOdottaaKokoDataa?: boolean
   preloadedData: {
     today: PreloadedDateRange
     tomorrow: PreloadedDateRange
@@ -1318,6 +1322,9 @@ export default function HomeClient({
 
   // "Parhaat poiminnat" -otsikko elää aikavälin mukaan: Illan / Huomisen /
   // Viikon / Viikonlopun / oma väli "25.–27.7. parhaat poiminnat".
+  // Poistuneen tapahtuman ilmoitus näkyy (ks. JSX): syöte-etusivulla se on
+  // otsikkolohkon ainoa puhelimella näkyvä osa.
+  const poistoIlmoitusNakyy = !!poistunutTapahtuma && !poistoIlmoitusSuljettu && (poistunutTapahtuma.nimi ? haku.trim() === alkuHaku : !hakuIkkuna)
   // Syöte-etusivun päivänapin teksti: valinta näkyy napissa itsessään.
   const paivaNappi = (() => {
     const fmt = (d: string) => { const p = d.split('-'); return `${parseInt(p[2], 10)}.${parseInt(p[1], 10)}.` }
@@ -1700,12 +1707,12 @@ export default function HomeClient({
 
           {/* City headline. mobiili-cq: otsikko skaalautuu sarakkeen (cqw) eikä
               ikkunan mukaan alle 768 px (HANDOFF-mobiili §2). */}
-          <div className={`mobiili-cq ${syote ? 'hidden md:block' : ''}`}>
+          <div className={`mobiili-cq ${syote && !poistoIlmoitusNakyy ? 'hidden md:block' : ''}`}>
             {(() => {
               // Sama ulkoasu kummassakin tapauksessa — vaihtuu vain elementti.
               const HeroTag = heroAsHeading ? 'h1' : 'div'
               return (
-                <HeroTag className="font-black text-white leading-none select-none text-[clamp(2.8rem,12cqw,8rem)] md:text-[clamp(2.8rem,12vw,8rem)]"
+                <HeroTag className={`${syote ? 'hidden md:block ' : ''}font-black text-white leading-none select-none text-[clamp(2.8rem,12cqw,8rem)] md:text-[clamp(2.8rem,12vw,8rem)]`}
                   style={{ letterSpacing: '-0.04em' }}>
                   {municipality.toUpperCase()}
                   {/* SEO (5.11.2026): H1 oli pelkkä kaupungin nimi. Näkymätön
@@ -1717,7 +1724,7 @@ export default function HomeClient({
             {/* MOBIILI: yksi alarivi vihreällä pisteellä — "{päivä} · {n}
                 tapahtumaa tänään". Korvaa erillisen tilarivin heron yläpuolella
                 (se on alla hidden md:flex). */}
-            <p className="md:hidden mt-1.5 flex items-center gap-2 text-[12px] font-bold uppercase" style={{ color: 'rgba(255,255,255,.45)', letterSpacing: '.06em' }}>
+            <p className={`${syote ? 'hidden' : 'md:hidden flex'} mt-1.5 items-center gap-2 text-[12px] font-bold uppercase`} style={{ color: 'rgba(255,255,255,.45)', letterSpacing: '.06em' }}>
               <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#5fd9a6', boxShadow: '0 0 8px rgba(95,217,166,.8)', animation: 'pulse-glow 2s ease-in-out infinite' }} />
               <span className="min-w-0 truncate">
                 {/* Numeerinen kuukausi: "torstai 24. syyskuuta · 233 tapahtumaa tänään"
@@ -1756,8 +1763,8 @@ export default function HomeClient({
             {/* Poistuneen tapahtuman ilmoitus (ks. poistunutTapahtuma). Näkyy
                 niin kauan kuin kävijä on laskeutumistilassa: nimellä haettaessa
                 alkuperäinen haku, ilman nimeä etusivu ennen omaa hakua. */}
-            {poistunutTapahtuma && !poistoIlmoitusSuljettu && (poistunutTapahtuma.nimi ? haku.trim() === alkuHaku : !hakuIkkuna) && (
-              <div role="status" className="mt-3 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 max-w-xl"
+            {poistoIlmoitusNakyy && poistunutTapahtuma && (
+              <div role="status" className={`${syote ? 'md:mt-3' : 'mt-3'} flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 max-w-xl`}
                 style={{ background: 'rgba(255,190,90,.07)', border: '1px solid rgba(255,190,90,.22)' }}>
                 <span aria-hidden className="text-[14px] leading-5 shrink-0">ℹ️</span>
                 <p className="text-[12.5px] md:text-[13px] leading-snug flex-1 min-w-0" style={{ color: 'rgba(255,255,255,.78)' }}>
@@ -2091,7 +2098,7 @@ export default function HomeClient({
                       </div>
                     )
                   })()}
-                  {loading ? (
+                  {loading || (syoteOdottaaKokoDataa && osittainen) ? (
                     <div aria-hidden className="pt-3">
                       {[0, 1].map((i) => (
                         <div key={i} className="pb-7">

@@ -76,10 +76,19 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       : ['today', 'tomorrow', 'weekend', 'week']
 
   const tyhja = { events: [], total: 0 }
-  // SYÖTE-ETUSIVU (puhelin, 16.12.2026): vain varsinaisella etusivulla (fi ja
-  // en). Laskeutumissivut ja jaettu tapahtumalinkki pysyvät ennallaan, kunnes
-  // joulukuun hakunäkyvyystyön tulos on mitattu (Search Console ~8.1.2027).
-  const syote = !(initialGuide || initialVibes?.length || initialHood || initialPriceFilter || initialMode || initialDateFilter || initialEvent || initialSearch)
+  // SYÖTE-ETUSIVU (puhelin, 16.12.2026): varsinainen etusivu (fi ja en) ja
+  // jaetun tapahtumalinkin sivu, jonka infokortin takana on sama etusivu.
+  // Laskeutumissivut pysyvät ennallaan, kunnes joulukuun hakunäkyvyystyön
+  // tulos on mitattu (Search Console ~8.1.2027).
+  //
+  // JAETTU LINKKI on sovelluksen suurin sisääntulo (16.11.–15.12.2026: 709
+  // tapahtuma-avausta jaetuista linkeistä, seuraavaksi haku 216), joten sen
+  // takana ei saa olla vanha etusivu. Sen siemen on kuitenkin pelkkä
+  // LinkedEvents-siemen: koko koosteen odottaminen palvelimella hidastaisi
+  // jaetun linkin avautumista. Siksi syöte piirretään siellä vasta, kun selain
+  // on saanut koko datan (syoteOdottaaKokoDataa). Infokortti peittää sivun
+  // sillä välin, eikä yksikään kortti vaihdu kävijän silmien edessä.
+  const syote = !(initialGuide || initialVibes?.length || initialHood || initialPriceFilter || initialMode || initialDateFilter || initialSearch)
   const base = omaOrigin()
   // Esirenderöinnin kello: sama luku karsii siemenen menneet tapahtumat täällä
   // ja selaimen ensimmäisessä renderissä (HomeClient nowTs).
@@ -161,6 +170,7 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       poistunutTapahtuma={poistunutTapahtuma}
       initialNostot={nostot}
       syote={syote}
+      syoteOdottaaKokoDataa={!!initialEvent}
       heroAsHeading={heroAsHeading ?? !(initialGuide || initialVibes?.length || initialHood || initialPriceFilter || initialMode || initialDateFilter || initialEvent || initialSearch)}
       preloadedData={{
         // Esirenderöinnin kello: ensimmäisen renderin "nyt" (HomeClient nowTs).
