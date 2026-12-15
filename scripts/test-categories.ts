@@ -142,7 +142,7 @@ import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
 import { onYoelamaa } from '../lib/picks'
 import { valitsePoiminnat } from '../lib/picks'
 import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
-import { rakennaSyote, syoteKuva, vuorotteleLajit, syotteenLaji, SYOTE_ENINTAAN } from '../lib/syote'
+import { rakennaSyote, syoteKuva, vuorotteleLajit, syotteenLaji, valitseKarki, syotteenSiemen, onKestotapahtuma, SYOTE_ENINTAAN } from '../lib/syote'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
@@ -5545,6 +5545,10 @@ odotettavat.push((async () => {
   const kT = kortit(taysi), kS = kortit(siemenSyote)
   const kokoSyote = rakennaSyote(jarj(taysi))
   const lajiE = (id: string, vibe: string) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [] })
+  // Kärki: vahvimmat annetaan valmiissa järjestyksessä (valitseHero on testattu erikseen).
+  const kE = (id: string, vibe: string, o: Partial<Event> = {}) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [], image: `https://example.com/${id}.jpg`, isFree: false, ...o })
+  const karjenIdt = (vahvimmat: Event[], muut: Event[] = []) => valitseKarki(vahvimmat, [...vahvimmat, ...muut]).map((e) => e.id).join()
+  const keskiviikko = [kE('keikka1', 'keikka'), kE('latka1', 'urheilu'), kE('latka2', 'urheilu'), kE('keikka2', 'keikka'), kE('keikka3', 'keikka'), kE('teatteri1', 'teatteri'), kE('keikka4', 'keikka'), kE('teatteri2', 'teatteri')]
   const sCases: { name: string; ok: boolean; got?: string }[] = [
     { name: 'syöte: kortit siemenestä = kortit koko datasta, samassa järjestyksessä', ok: kT.length >= 10 && samat(kT, kS), got: `${kT.length} vs ${kS.length}: ${kT.map((e) => e.id)} / ${kS.map((e) => e.id)}` },
     { name: 'syöte: enintään SYOTE_ENINTAAN korttia, ei toistoa', ok: kT.length <= SYOTE_ENINTAAN && new Set(kT.map((e) => e.id)).size === kT.length, got: String(kT.length) },
@@ -5552,6 +5556,13 @@ odotettavat.push((async () => {
     { name: 'syöte: ensimmäisellä kortilla on iso kuva', ok: kT.length > 0 && syoteKuva(kT[0]) === 'iso', got: kT[0]?.image ?? 'ei kuvaa' },
     { name: 'syöte: koosteet eivät ole kärkiviisikossa', ok: kokoSyote.slice(0, 5).every((k) => k.tyyppi === 'tapahtuma') },
     { name: 'syöte: osittaisella datalla ei koosteita (koosteet: false)', ok: rakennaSyote(jarj(taysi), { koosteet: false }).every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'kärki: eri lajit ensin, urheilua yksi, samaa lajia enintään kaksi (ke 16.12.2026: toinen lätkämatsi ei kärkeen)', ok: karjenIdt(keskiviikko) === 'keikka1,latka1,teatteri1,keikka2,teatteri2', got: karjenIdt(keskiviikko) },
+    { name: 'kärki: ilmainen nostojen ulkopuolelta viidenneksi, kun kärjessä ei ole ilmaista', ok: karjenIdt(keskiviikko, [kE('tori', 'festivaali', { isFree: true })]) === 'keikka1,latka1,teatteri1,keikka2,tori', got: karjenIdt(keskiviikko, [kE('tori', 'festivaali', { isFree: true })]) },
+    { name: 'kärki: ilmainen jo kärjessä → ei toista ilmaista sen tilalle', ok: karjenIdt([kE('keikka1', 'keikka', { isFree: true }), ...keskiviikko.slice(1)], [kE('tori', 'festivaali', { isFree: true })]) === 'keikka1,latka1,teatteri1,keikka2,teatteri2' },
+    { name: 'kärki: viikkoja jatkunut tori häviää tuoreelle ilmaiselle ("kaikki tietävät Tuomaan Markkinat")', ok: onKestotapahtuma({ title: 'Tuomaan Markkinat (päivä 20/26)' }) && !onKestotapahtuma({ title: 'Tuomaan Markkinat (päivä 2/26)' }) && karjenIdt(keskiviikko, [kE('Tuomaan Markkinat (päivä 20/26)', 'festivaali', { isFree: true }), kE('uusitori', 'taide', { isFree: true })]).endsWith(',uusitori') },
+    { name: 'kärki: kuvaton ei nouse kuvallisen ohi lajin vuoksi (to 17.12.2026: kolme kuvatonta korttia kärjessä)', ok: karjenIdt([kE('keikka1', 'keikka'), kE('klubi', 'yoelama', { image: null }), kE('keikka2', 'keikka'), kE('keikka3', 'keikka'), kE('keikka4', 'keikka'), kE('keikka5', 'keikka')]) === 'keikka1,keikka2,keikka3,keikka4,keikka5' },
+    { name: 'kärki: hiljaisena päivänä kuvattomat täyttävät, isokuvainen ensin', ok: karjenIdt([kE('a', 'keikka', { image: null }), kE('b', 'keikka'), kE('c', 'yoelama', { image: null })]) === 'b,a,c' },
+    { name: 'siemen: sisältää kortit JA kaikki vahvimmat (pe 18.12.2026: ilmainen pudotti viimeisen vahvimman siemenestä)', ok: (() => { const kaikki = jarj(taysi); const sie = new Set(syotteenSiemen(kaikki).map((e) => e.id)); return valitseHero(kaikki.filter((e) => !/Tietovisa/.test(e.title)), SYOTE_ENINTAAN, false).every((e) => sie.has(e.id)) && kT.every((e) => sie.has(e.id)) })() },
     { name: 'syöte: lajit vuorotellen kun vaihtoehtoja on (ke 16.12.2026: 2 lätkämatsia + 3 joulukonserttia kärjessä)', ok: vuorotteleLajit([lajiE('k1', 'keikka'), lajiE('k2', 'keikka'), lajiE('k3', 'keikka'), lajiE('u1', 'urheilu'), lajiE('t1', 'teatteri')]).map((e) => e.id).join() === 'k1,u1,k2,t1,k3' },
     { name: 'syöte: pelkkää yhtä lajia → järjestys säilyy', ok: vuorotteleLajit([lajiE('a', 'keikka'), lajiE('b', 'keikka'), lajiE('c', 'keikka')]).map((e) => e.id).join() === 'a,b,c' && syotteenLaji(lajiE('x', 'standup')) === 'standup' },
     { name: 'syöte: lippukaupan 222 px pikkukuva on pieni, Wikimedian /thumb/-polun iso kuva on iso, kuvaton on ei', ok: syoteKuva({ image: 'https://www.lippu.fi/obj/mam2/tour-salakerta-2814211-222x222.png' }) === 'pieni' && syoteKuva({ image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Veikkaus_Arena.jpg/3840px-Veikkaus_Arena.jpg' }) === 'iso' && syoteKuva({ image: null }) === 'ei' },

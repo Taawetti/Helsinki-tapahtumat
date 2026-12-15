@@ -27,7 +27,8 @@
 // piirto tulee SSR-siemenestä ja eroava tulos olisi hydraatiovirhe.
 
 import type { Event } from './types'
-import { valitseHero, onVisa, onPeruttu } from './picks'
+import { valitseHero, onVisa, onPeruttu, poimintaJarjestys } from './picks'
+import { isOutsideTargetAudience } from './audience'
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
 import { helsinkiMinutesOfDay } from './helsinki-time'
 import { tuntematonAika } from './utils'
@@ -81,8 +82,16 @@ export function vuorotteleLajit(events: readonly Event[], ikkuna = 8): Event[] {
 /** Syötteen yksittäisten korttien enimmäismäärä. Loput löytyvät koosteista,
  *  lajeista, hausta ja koko listasta. */
 export const SYOTE_ENINTAAN = 45
-/** Näin monen vahvimman joukosta haetaan isokuvainen ensimmäiseksi kortiksi. */
-export const KARKI = 6
+/** Kärjen koko: näin monta ensimmäistä korttia valitaan lajisäännöillä. */
+export const KARKI = 5
+/** Lajien vaihtelu haetaan näin monen vahvimman kuvallisen joukosta. */
+export const KARJEN_IKKUNA = 15
+/** Samaa lajia kärjessä enintään näin monta (urheilua yksi). */
+export const KARJESSA_SAMAA = 2
+/** Monta päivää jatkunut päivittäinen tapahtuma: festivaalilähteen rivi
+ *  "Tuomaan Markkinat (päivä 20/26)". Kolme ensimmäistä päivää se on uutinen. */
+const KESTO = /\(päivä (\d+)\/\d+\)/i
+export const onKestotapahtuma = (e: Pick<Event, 'title'>): boolean => { const m = KESTO.exec(e.title); return !!m && Number(m[1]) > 3 }
 /** Kooste tehdään vasta, kun samaa on näin monta. */
 export const KOOSTE_VAHINTAAN = 4
 // Koosteiden paikat syötteessä (monennenko kortin jälkeen). Ensimmäinen vasta
@@ -92,23 +101,112 @@ const KOOSTEEN_PAIKKA: Record<KoosteId, number> = { visat: 6, ilmaiset: 16, nayt
 const ILTA_ALKAA_MIN = 15 * 60
 const onNayttely = (e: Event) => { const v = getEventVibes(e); return v.includes('museo') || v.includes('taide') }
 
+/** KÄRKI: syötteen viisi ensimmäistä korttia.
+ *
+ *  Useimmat näkevät vain ne. Pelkkä nostojärjestys antoi ke 16.12.2026
+ *  kärkeen keikan, lätkämatsin, keikan, lätkämatsin ja keikan; omistajan
+ *  käsin valitsema viisikko oli keikka, lätkä, stand up, ooppera ja ilmainen
+ *  joulutori, ja se oli selvästi parempi ("parempi nyt tämä seka"). Säännöt
+ *  ovat ne, joilla käsin valittiin:
+ *   - viisi eri lajia (urheilua siis enintään yksi), vahvimmasta alkaen
+ *   - mukana yksi ilmainen, jos hyvä löytyy: se tulee viidenneksi eikä vie
+ *     paikkaa vahvimmilta. Ilmainen saa tulla nostojen ulkopuolelta, koska
+ *     tori tai avoin tapahtuma ei aina täytä nostojen ehtoja.
+ *   - ensimmäisellä kortilla iso kuva (la 19.12.2026 vahvin nosto oli
+ *     kuvaton, jolloin sovelluksen ensimmäinen ruutu olisi ollut väripohja)
+ *  Kun lajeja on vähemmän kuin viisi, loput paikat täytetään vahvimmilla.
+ *
+ *  @param vahvimmat  valitseHeron järjestys, vahvin ensin
+ *  @param kaikki     kaikki kelvolliset tapahtumat (ilmaisen haku) */
+export function valitseKarki(vahvimmat: readonly Event[], kaikki: readonly Event[]): Event[] {
+  // KÄRKEEN VAIN ISOLLA KUVALLA JA VAHVIMPIEN JOUKOSTA. Ensimmäinen versio
+  // haki viisi eri lajia koko nostolistasta kuvasta välittämättä: to
+  // 17.12.2026 kärkeen nousi kolme kuvatonta korttia (klubi-ilta, panimon
+  // komediaklubi) Savoyn, Tavastian ja Finlandia-talon kuvallisten iltojen
+  // ohi. Laji vaihtelee vain silloin, kun vaihtoehto on oikeasti vahva.
+  const kuvalliset = vahvimmat.filter((e) => syoteKuva(e) === 'iso')
+  const karki: Event[] = []
+  const lajit = new Set<string>()
+  for (const e of kuvalliset.slice(0, KARJEN_IKKUNA)) {
+    if (karki.length >= KARKI) break
+    const l = syotteenLaji(e)
+    if (lajit.has(l)) continue
+    lajit.add(l)
+    karki.push(e)
+  }
+  // Lajeja alle viisi vahvimpien joukossa: loput paikat kaikista kuvallisista
+  // niin, että samaa lajia on enintään kaksi ja urheilua yksi (ke 16.12.2026
+  // toiseksi vahvin täyte olisi ollut illan toinen lätkämatsi).
+  const maara = (l: string) => karki.filter((e) => syotteenLaji(e) === l).length
+  for (const e of kuvalliset) {
+    if (karki.length >= KARKI) break
+    const l = syotteenLaji(e)
+    if (karki.includes(e) || maara(l) >= (l === 'urheilu' ? 1 : KARJESSA_SAMAA)) continue
+    karki.push(e)
+  }
+  // Hiljainen päivä: ensin kuvalliset lajista välittämättä, viimeisenä
+  // keinona kuvattomat.
+  for (const e of [...kuvalliset, ...vahvimmat]) {
+    if (karki.length >= KARKI) break
+    if (!karki.includes(e)) karki.push(e)
+  }
+
+  if (!karki.some((e) => e.isFree)) {
+    const ilmaiset = kaikki
+      .filter((e) => e.isFree && syoteKuva(e) === 'iso' && !e.startTimeApprox && !tuntematonAika(e.startTime) && !isOutsideTargetAudience(e))
+      // Viikkoja jatkunut tori ei ole vinkki ("kaikki tietävät Tuomaan
+      // Markkinat", omistaja 15.12.2026): tuore ilmainen ensin.
+      .sort((a, b) => Number(onKestotapahtuma(a)) - Number(onKestotapahtuma(b)) || poimintaJarjestys(a, b))
+    // Mieluiten laji, jota kärjessä ei vielä ole (viidennen paikka vapautuu).
+    const muutLajit = new Set(karki.slice(0, KARKI - 1).map(syotteenLaji))
+    const ilmainen = ilmaiset.find((e) => !onKestotapahtuma(e) && !muutLajit.has(syotteenLaji(e))) ?? ilmaiset[0]
+    if (ilmainen) {
+      if (karki.length >= KARKI) karki[KARKI - 1] = ilmainen
+      else karki.push(ilmainen)
+    }
+  }
+
+  const iso = karki.findIndex((e) => syoteKuva(e) === 'iso')
+  if (iso > 0) karki.unshift(karki.splice(iso, 1)[0])
+  return karki
+}
+
 /** @param o.koosteet  false = pelkät kortit. Osittaisella datalla (SSR-siemen,
  *    pikatulos) koosteiden lukumäärät olisivat vääriä ja kortit siirtyisivät,
  *    kun koko data saapuu; kortit itse pysyvät samoina, koska palvelin panee
  *    ne siemeneen (lib/ensiruudun-siemen). */
-export function rakennaSyote(events: readonly Event[], o: { koosteet?: boolean } = {}): SyoteKohde[] {
+function laskeKortit(events: readonly Event[]) {
   const kelpaa = events.filter((e) => !onPeruttu(e))
   // Tietovisat eivät kilpaile yksittäisistä paikoista: ne ovat koosteessa.
   const visat = kelpaa.filter(onVisa)
   const visaIdt = new Set(visat.map((e) => e.id))
 
-  const nostot = vuorotteleLajit(valitseHero(kelpaa.filter((e) => !visaIdt.has(e.id)), SYOTE_ENINTAAN, false))
-  // ENSIMMÄINEN KORTTI ISOLLA KUVALLA. La 19.12.2026 vahvin nosto oli kuvaton
-  // (Antti Autio, Kulttuuritalo), jolloin sovelluksen ensimmäinen ruutu olisi
-  // ollut pelkkä väripohja. Kärkikuusikon ensimmäinen isokuvainen nousee
-  // alkuun; muiden keskinäinen järjestys säilyy.
-  const karki = nostot.slice(0, KARKI).findIndex((e) => syoteKuva(e) === 'iso')
-  if (karki > 0) nostot.unshift(nostot.splice(karki, 1)[0])
+  const ehdokkaat = kelpaa.filter((e) => !visaIdt.has(e.id))
+  const vahvimmat = valitseHero(ehdokkaat, SYOTE_ENINTAAN, false)
+  const karki = valitseKarki(vahvimmat, ehdokkaat)
+  const karkiIdt = new Set(karki.map((e) => e.id))
+  // Loput lajit vuorotellen. Kärjen viimeinen on jonon alussa vain, jotta
+  // sauma ei ala samalla lajilla; se pudotetaan pois (slice).
+  const loput = vuorotteleLajit([karki[karki.length - 1], ...vahvimmat.filter((e) => !karkiIdt.has(e.id))].filter(Boolean)).slice(karki.length ? 1 : 0)
+  const nostot = [...karki, ...loput].slice(0, SYOTE_ENINTAAN)
+  return { kelpaa, visat, visaIdt, vahvimmat, nostot }
+}
+
+/** Tapahtumat, jotka palvelimen siemenen pitää sisältää, jotta selain laskee
+ *  siemenestä samat kortit kuin koko datasta: kortit JA kaikki vahvimmat.
+ *  Pelkät kortit eivät riitä. Kun kärjen ilmainen tuli nostojen ulkopuolelta,
+ *  viimeinen vahvin putosi korttirajan yli ja jäi siemenestä pois; selain
+ *  täytti sen paikan klubi-illalla, ja järjestys muuttui 14. kortista alkaen,
+ *  kun koko data saapui (pe 18.12.2026). valitseHero antaa osajoukosta saman
+ *  tuloksen vain, kun osajoukossa on koko sen oma valinta. */
+export function syotteenSiemen(events: readonly Event[]): Event[] {
+  const { vahvimmat, nostot } = laskeKortit(events)
+  const mukana = new Set<string>()
+  return [...nostot, ...vahvimmat].filter((e) => (mukana.has(e.id) ? false : (mukana.add(e.id), true)))
+}
+
+export function rakennaSyote(events: readonly Event[], o: { koosteet?: boolean } = {}): SyoteKohde[] {
+  const { kelpaa, visat, visaIdt, nostot } = laskeKortit(events)
   const mukana = new Set(nostot.map((e) => e.id))
   const kohteet: SyoteKohde[] = nostot.map((e) => ({ tyyppi: 'tapahtuma', e, kuva: syoteKuva(e) }))
 

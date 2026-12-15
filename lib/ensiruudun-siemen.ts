@@ -18,7 +18,7 @@ import type { Event } from './types'
 import { valitseHero, valitsePoiminnat } from './picks'
 import { onTulossa } from './tulevat'
 import { suodataNakyma, jarjestaNakyma, type NakymanSuodatus } from './nakyman-suodatus'
-import { rakennaSyote, syotteenTapahtumat } from './syote'
+import { syotteenSiemen } from './syote'
 
 /** Montako päivän ensimmäistä tapahtumaa siemeneen tulee nostojen lisäksi. */
 export const SIEMENEN_KOKO = 50
@@ -65,9 +65,9 @@ export function ensiruudunSiemen(taysi: readonly Event[], nyt: number, o: { ilta
   // koko datasta (rakennaSyote koosteet: false osittaisella datalla).
   const syoteKortit: Event[] = []
   if (o.syote) {
-    syoteKortit.push(...syotteenTapahtumat(rakennaSyote(tulevat, { koosteet: false })))
+    syoteKortit.push(...syotteenSiemen(tulevat))
     if (o.iltaAlkaen !== undefined) {
-      syoteKortit.push(...syotteenTapahtumat(rakennaSyote(tulevat.filter((e) => new Date(e.startTime).getTime() >= o.iltaAlkaen!), { koosteet: false })))
+      syoteKortit.push(...syotteenSiemen(tulevat.filter((e) => new Date(e.startTime).getTime() >= o.iltaAlkaen!)))
     }
   }
   const mukana = new Set<string>()
