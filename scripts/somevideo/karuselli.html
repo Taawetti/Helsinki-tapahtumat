@@ -95,15 +95,17 @@ function dia(spec, kuvat, i) {
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
   let y = cy + r + 34
   let x = M
-  x += tarra(e.paiva, x, y, 44, 800, '#ffffff', '#0a0a0f') + 14
-  if (e.ilmainen) tarra('Ilmainen', x, y, 44, 800, VARI.ilmainen, '#062b1f')
-  y += 44 * 1.32 + 26
+  // Päivä ja kuvaus isompina (15.12.2026: videon 46 px:n kellonaika jäi omistajalta
+  // kokonaan huomaamatta; dian alaosassa on tilaa).
+  x += tarra(e.paiva, x, y, 58, 800, '#ffffff', '#0a0a0f') + 14
+  if (e.ilmainen) tarra('Ilmainen', x, y, 58, 800, VARI.ilmainen, '#062b1f')
+  y += 58 * 1.32 + 26
   const o = sovita(e.otsikko, 900, 84, 56, W - 2 * M, 2)
   ctx.font = `900 ${o.koko}px Inter`; ctx.fillStyle = '#fff'
   for (const rv of o.rivit) { y += o.koko * 1.04; ctx.fillText(rv, M, y) }
   y += 16
-  ctx.font = '700 40px Inter'; ctx.fillStyle = VARI.himmea; y += 44; ctx.fillText(e.paikka, M, y)
-  const k = sovita(e.kuvaus, 500, 36, 30, W - 2 * M, 3)
+  ctx.font = '700 44px Inter'; ctx.fillStyle = VARI.himmea; y += 48; ctx.fillText(e.paikka, M, y)
+  const k = sovita(e.kuvaus, 500, 42, 34, W - 2 * M, 4)
   ctx.font = `500 ${k.koko}px Inter`; ctx.fillStyle = VARI.himmeampi; y += 14
   for (const rv of k.rivit) { y += k.koko * 1.3; ctx.fillText(rv, M, y) }
 }

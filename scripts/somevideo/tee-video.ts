@@ -48,9 +48,20 @@ const JARJESTYS = args.find((a) => a.startsWith('--jarjestys='))?.slice('--jarje
 // --aika="Röyhkä=20.00|Toinen=21.30": videon ja saatteen kellonaika otsikon osan
 // mukaan, kun lähteen aika on ovien aukeaminen eikä esityksen alku (Tavastia
 // 19.11.2026: ovet 19.00, Röyhkä lavalla 20.00). Vain video; sovellus ei muutu.
+const VALI = /^\d{1,2}([.:]\d{2})?\s*[–-]\s*\d{1,2}([.:]\d{2})?$/
 const AJAT = (args.find((a) => a.startsWith('--aika='))?.slice('--aika='.length) ?? '')
-  .split('|').map((x) => x.split('=')).filter((x) => x.length === 2 && /^\d{1,2}[.:]\d{2}$/.test(x[1].trim()))
-  .map(([o, k]) => ({ osa: o.trim().toLowerCase(), klo: k.trim().replace(':', '.').padStart(5, '0') }))
+  .split('|').map((x) => x.split('=')).filter((x) => x.length === 2 && (/^\d{1,2}[.:]\d{2}$/.test(x[1].trim()) || VALI.test(x[1].trim())))
+  .map(([o, k]) => ({
+    osa: o.trim().toLowerCase(),
+    // Aukioloväli ("11–19", koko päivän tori) näytetään sellaisenaan.
+    klo: VALI.test(k.trim()) ? k.trim().replace(/:/g, '.').replace(/\s*[–-]\s*/, '–') : k.trim().replace(':', '.').padStart(5, '0'),
+  }))
+// --vain="HIFK|Don Johnson|Naurut": käsin valittu lista otsikon osien mukaan,
+// annetussa järjestyksessä. Ohittaa illan nostojen pisteytyksen (sekavideo
+// 15.12.2026: yksi urheilu, yksi keikka, yksi stand up, yksi ilmainen …, kun
+// pisteytys antoi kaksi lätkämatsia ja kolme joulukonserttia). Ajat tarkistetaan
+// silti käsin järjestäjän sivulta.
+const VAIN = args.find((a) => a.startsWith('--vain='))?.slice('--vain='.length).split('|').map((x) => x.trim().toLowerCase()).filter(Boolean)
 // --avaus=KANSIO: oikea videopätkä koukuksi (JPG-ruudut 30 fps, 000.jpg…).
 // Koukkuteksti kuvan päälle (--koukku="Rivi 1|Rivi 2"), ei erillistä otsikko-
 // korttia, nopeampi tahti ja lyhyet otsikot. TikTok 19.11.2026: keskim.
@@ -229,7 +240,13 @@ async function main() {
     if (poisRe?.test(e.title)) { console.log(`Pois (--pois): ${e.title}`); return false }
     return true
   })
-  const nostot = valitseHero(tapahtumat, 5)
+  const nostot = VAIN?.length
+    ? VAIN.map((v) => {
+        const e = tapahtumat.find((t) => t.title.toLowerCase().includes(v))
+        if (!e) throw new Error(`--vain "${v}" ei osu yhteenkään päivän tapahtumaan`)
+        return e
+      })
+    : valitseHero(tapahtumat, 5)
   if (JARJESTYS?.length) {
     const sija = (e: Event) => { const i = JARJESTYS.findIndex((j) => e.title.toLowerCase().includes(j)); return i < 0 ? JARJESTYS.length : i }
     for (const j of JARJESTYS) if (!nostot.some((e) => e.title.toLowerCase().includes(j))) console.warn(`Huom: --jarjestys "${j}" ei osu yhteenkään nostoon`)
