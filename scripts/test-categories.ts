@@ -5413,7 +5413,14 @@ odotettavat.push((async () => {
     { name: 'tunnisteen päivä = alkamispäivä Helsingin aikaa', ok: KASIN_LISATYT.every((e) => e.id.slice(-8) === new Date(e.startTime).toLocaleDateString('sv-SE', { timeZone: 'Europe/Helsinki' }).replace(/-/g, '')) },
     { name: 'lähde on kasin eikä ylläpitokenttiä vuoda', ok: KASIN_LISATYT.every((e) => e.source === 'kasin' && !('lahde' in e) && !('muistiinpano' in e) && !('lisatty' in e)) },
     { name: 'Britallica: pe 15.10.2027 klo 20.00 Lepakkomies, liput Tickettailorista', ok: !!brit && new Date(brit.startTime).toISOString() === '2027-10-15T17:00:00.000Z' && brit.location?.name === 'Lepakkomies' && !!brit.ticketUrl?.includes('tickettailor') },
-    { name: 'väli: vain välin tapahtumat, ei aiemmin', ok: kasinValilla(Date.parse('2027-10-15T00:00:00Z'), Date.parse('2027-10-16T00:00:00Z')).length === 1 && kasinValilla(Date.parse('2026-11-01T00:00:00Z'), Date.parse('2027-10-01T00:00:00Z')).length === 0 },
+    { name: 'väli: vain välin tapahtumat, ei aiemmin', ok: kasinValilla(Date.parse('2027-10-15T00:00:00Z'), Date.parse('2027-10-16T00:00:00Z')).length === 1 && kasinValilla(Date.parse('2027-01-01T00:00:00Z'), Date.parse('2027-10-01T00:00:00Z')).length === 0 },
+    // Monipäiväinen tori on rivi per päivä (kooste näyttää käynnissä olevan vain ≤ 4 pv).
+    { name: 'Vanhan Joulutori: rivi joka päivälle 16.–22.12.2026, pe–la klo 20 asti', ok: (() => {
+        const r = KASIN_LISATYT.filter((e) => e.id.startsWith('oma-vanhan-joulutori-'))
+        if (r.length === 0) return true // rivit saa poistaa torin jälkeen
+        return r.length === 7 && r.every((e) => e.isFree && e.location?.name === 'Vanha ylioppilastalo' && e.startTime.endsWith('T11:00:00+02:00'))
+          && r.filter((e) => e.endTime?.includes('T20:00')).map((e) => e.id.slice(-2)).join() === '18,19'
+      })() },
     { name: 'sivukartalle vain tulevat', ok: kasinTulevat(Date.parse('2027-10-16T00:00:00Z')).length === 0 && kasinTulevat(Date.parse('2026-11-27T00:00:00Z')).some((e) => e.id === 'oma-britallica-20271015') },
     { name: 'Lepakkomiehen myöhempi rivi samasta illasta tunnistetaan samaksi esitykseksi', ok: !!brit && onSamaEsitys(brit, skrapattu as never) },
   ]
