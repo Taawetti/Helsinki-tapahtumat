@@ -18,6 +18,7 @@ import type { Event } from './types'
 import { valitseHero, valitsePoiminnat } from './picks'
 import { onTulossa } from './tulevat'
 import { suodataNakyma, jarjestaNakyma, type NakymanSuodatus } from './nakyman-suodatus'
+import { rakennaSyote, syotteenTapahtumat } from './syote'
 
 /** Montako päivän ensimmäistä tapahtumaa siemeneen tulee nostojen lisäksi. */
 export const SIEMENEN_KOKO = 50
@@ -40,7 +41,7 @@ function kevenna(e: Event): Event {
 
 /** Ensiruudun siemen täydestä tapahtumalistasta: nostojen ja poimintojen
  *  voittajat sekä aikajärjestyksen alku, aikajärjestyksessä, ilman toistoa. */
-export function ensiruudunSiemen(taysi: readonly Event[], nyt: number, o: { iltaAlkaen?: number } = {}): Event[] {
+export function ensiruudunSiemen(taysi: readonly Event[], nyt: number, o: { iltaAlkaen?: number; syote?: boolean } = {}): Event[] {
   const tulevat = taysi
     .filter((e) => onTulossa(e, nyt))
     .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
@@ -57,19 +58,39 @@ export function ensiruudunSiemen(taysi: readonly Event[], nyt: number, o: { ilta
     const iltaNostot = valitseHero(ilta, NOSTOJA)
     iltaVoittajat.push(...iltaNostot, ...valitsePoiminnat(ilta, iltaNostot))
   }
+  // SYÖTE (puhelimen etusivu, lib/syote): sen kortit valitaan samasta datasta
+  // kuin nostot, joten ne kuuluvat siemeneen samasta syystä. Ilman tätä syöte
+  // piirtyisi ensin 50 ensimmäisestä tapahtumasta ja järjestyisi uudelleen
+  // kävijän silmien edessä. Koosteet eivät ole siemenessä: ne piirretään vasta
+  // koko datasta (rakennaSyote koosteet: false osittaisella datalla).
+  const syoteKortit: Event[] = []
+  if (o.syote) {
+    syoteKortit.push(...syotteenTapahtumat(rakennaSyote(tulevat, { koosteet: false })))
+    if (o.iltaAlkaen !== undefined) {
+      syoteKortit.push(...syotteenTapahtumat(rakennaSyote(tulevat.filter((e) => new Date(e.startTime).getTime() >= o.iltaAlkaen!), { koosteet: false })))
+    }
+  }
   const mukana = new Set<string>()
   const out: Event[] = []
-  for (const e of [...voittajat, ...poiminnat, ...iltaVoittajat, ...tulevat.slice(0, SIEMENEN_KOKO)]) {
+  for (const e of [...voittajat, ...poiminnat, ...iltaVoittajat, ...syoteKortit, ...tulevat.slice(0, SIEMENEN_KOKO)]) {
     if (mukana.has(e.id)) continue
     mukana.add(e.id)
     out.push(kevenna(e))
   }
-  return out.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+  // SAMAAN AIKAAN ALKAVIEN KESKINÄINEN JÄRJESTYS = koko datan järjestys.
+  // Poimintajärjestyksessä (voittajat, poiminnat, syöte, alku) tasa-aikaiset
+  // päätyivät siemeneen eri järjestyksessä kuin koko listassa, ja valitseHeron
+  // tasapisteet ratkeavat syötejärjestyksellä: viiden noston kohdalla ero ei
+  // osunut, mutta syötteen 45 kortissa klo 19.00 alkavia on kymmeniä ja kaksi
+  // korttia vaihtoi paikkaa, kun koko data saapui (testi "syöte: kortit
+  // siemenestä = kortit koko datasta").
+  const paikka = new Map(tulevat.map((e, i) => [e.id, i]))
+  return out.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime() || (paikka.get(a.id) ?? 0) - (paikka.get(b.id) ?? 0))
 }
 
 /** Hakee koosteen omasta rajapinnasta ja rakentaa siemenen. null = kooste ei
  *  vastannut ajoissa tai oli tyhjä → kutsuja käyttää LinkedEvents-siementä. */
-export async function haeEnsiruudunSiemen(origin: string, params: URLSearchParams, nyt: number, o: { iltaAlkaen?: number } = {}): Promise<{ events: Event[]; total: number } | null> {
+export async function haeEnsiruudunSiemen(origin: string, params: URLSearchParams, nyt: number, o: { iltaAlkaen?: number; syote?: boolean } = {}): Promise<{ events: Event[]; total: number } | null> {
   const kooste = await haeKooste(origin, params)
   if (!kooste) return null
   const events = ensiruudunSiemen(kooste.events, nyt, o)

@@ -214,3 +214,20 @@ html, body {
   to   { opacity: 1; transform: translate(-50%, 0); }
 }
 .animate-toast-in { animation: toast-in .25s ease-out; }
+
+/* ── Syöte-etusivu (puhelin, 16.12.2026) ─────────────────────────────────── */
+/* Yläosa liukuu piiloon alaspäin selatessa ja palaa ylöspäin selatessa.
+   Vain puhelimella: työpöydän yläpalkki pysyy paikallaan. */
+@media (max-width: 767.98px) {
+  .syote-yla { transition: transform .22s ease; }
+  .syote-yla.piilossa { transform: translateY(-100%); }
+}
+@media (prefers-reduced-motion: reduce) { .syote-yla { transition: none; } }
+/* Tuplanapautuksen sydän kuvan päällä. */
+@keyframes syote-sykays {
+  0%   { transform: translate(-50%, -50%) scale(0);    opacity: 0; }
+  25%  { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  60%  { transform: translate(-50%, -50%) scale(1);    opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.25); opacity: 0; }
+}
+.syote-sykays { transform: translate(-50%, -50%) scale(0); animation: syote-sykays .7s ease-out forwards; filter: drop-shadow(0 8px 30px rgba(0,0,0,.5)); }

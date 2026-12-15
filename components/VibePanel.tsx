@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useDialogiFokus } from '@/hooks/useDialogiFokus'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { VIBES } from '@/lib/types'
@@ -17,9 +17,11 @@ interface Props {
    *  listan (aiemmin nappi vain sulki paneelin eikä tehnyt mitään, mitattu
    *  vika 25.8.2026). */
   onShowAll: () => void
+  /** Lisäsisältö pääpainikkeen yläpuolelle (syöte-etusivu: Kaupunginosat ja Oppaat). */
+  alaosa?: ReactNode
 }
 
-export default function VibePanel({ open, active, onToggle, onClear, onClose, onShowAll }: Props) {
+export default function VibePanel({ open, active, onToggle, onClear, onClose, onShowAll, alaosa }: Props) {
   const { t } = useLanguage()
   const panelRef = useRef<HTMLDivElement>(null)
   // Fokus paneeliin + Tab-loukku + palautus (Escape sidottu alla erikseen).
@@ -187,6 +189,8 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
             </button>
           </div>
         )}
+
+        {alaosa && <div className="px-5 pb-3 shrink-0">{alaosa}</div>}
 
         {/* CTA */}
         <div className="px-5 pt-2 pb-6 shrink-0" style={{ borderTop: '1px solid rgba(255,255,255,.06)' }}>

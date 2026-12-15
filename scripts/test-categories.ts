@@ -142,6 +142,7 @@ import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
 import { onYoelamaa } from '../lib/picks'
 import { valitsePoiminnat } from '../lib/picks'
 import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
+import { rakennaSyote, syoteKuva, vuorotteleLajit, syotteenLaji, SYOTE_ENINTAAN } from '../lib/syote'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
@@ -5535,7 +5536,25 @@ odotettavat.push((async () => {
   const hT = valitseHero(jarj(taysi), 5), hS = valitseHero(jarj(siemen), 5)
   const pT = valitsePoiminnat(jarj(taysi), hT), pS = valitsePoiminnat(jarj(siemen), hS)
   const samat = (a: Event[], b: Event[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id)
+  // SYÖTE (puhelimen etusivu, lib/syote, 16.12.2026): sama invariantti kuin
+  // nostoilla. Palvelin panee syötteen kortit siemeneen (syote: true), jotta
+  // kortit eivät järjesty uudelleen kun koko data saapuu. Koosteet piirretään
+  // vasta koko datasta, joten vertailu on ilman niitä.
+  const siemenSyote = ensiruudunSiemen(taysi, NYT, { syote: true })
+  const kortit = (l: Event[]) => rakennaSyote(jarj(l), { koosteet: false }).flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+  const kT = kortit(taysi), kS = kortit(siemenSyote)
+  const kokoSyote = rakennaSyote(jarj(taysi))
+  const lajiE = (id: string, vibe: string) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [] })
   const sCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'syöte: kortit siemenestä = kortit koko datasta, samassa järjestyksessä', ok: kT.length >= 10 && samat(kT, kS), got: `${kT.length} vs ${kS.length}: ${kT.map((e) => e.id)} / ${kS.map((e) => e.id)}` },
+    { name: 'syöte: enintään SYOTE_ENINTAAN korttia, ei toistoa', ok: kT.length <= SYOTE_ENINTAAN && new Set(kT.map((e) => e.id)).size === kT.length, got: String(kT.length) },
+    { name: 'syöte: tietovisat ovat koosteessa, eivät kortteina', ok: !kT.some((e) => /Tietovisa/.test(e.title)) && kokoSyote.some((k) => k.tyyppi === 'kooste' && k.id === 'visat' && k.tapahtumat.length === taysi.filter((e) => /Tietovisa/.test(e.title) && onTulossa(e, NYT)).length) },
+    { name: 'syöte: ensimmäisellä kortilla on iso kuva', ok: kT.length > 0 && syoteKuva(kT[0]) === 'iso', got: kT[0]?.image ?? 'ei kuvaa' },
+    { name: 'syöte: koosteet eivät ole kärkiviisikossa', ok: kokoSyote.slice(0, 5).every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'syöte: osittaisella datalla ei koosteita (koosteet: false)', ok: rakennaSyote(jarj(taysi), { koosteet: false }).every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'syöte: lajit vuorotellen kun vaihtoehtoja on (ke 16.12.2026: 2 lätkämatsia + 3 joulukonserttia kärjessä)', ok: vuorotteleLajit([lajiE('k1', 'keikka'), lajiE('k2', 'keikka'), lajiE('k3', 'keikka'), lajiE('u1', 'urheilu'), lajiE('t1', 'teatteri')]).map((e) => e.id).join() === 'k1,u1,k2,t1,k3' },
+    { name: 'syöte: pelkkää yhtä lajia → järjestys säilyy', ok: vuorotteleLajit([lajiE('a', 'keikka'), lajiE('b', 'keikka'), lajiE('c', 'keikka')]).map((e) => e.id).join() === 'a,b,c' && syotteenLaji(lajiE('x', 'standup')) === 'standup' },
+    { name: 'syöte: lippukaupan 222 px pikkukuva on pieni, Wikimedian /thumb/-polun iso kuva on iso, kuvaton on ei', ok: syoteKuva({ image: 'https://www.lippu.fi/obj/mam2/tour-salakerta-2814211-222x222.png' }) === 'pieni' && syoteKuva({ image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Veikkaus_Arena.jpg/3840px-Veikkaus_Arena.jpg' }) === 'iso' && syoteKuva({ image: null }) === 'ei' },
     { name: 'siemen on osajoukko eikä koko lista', ok: siemen.length < taysi.length && siemen.length >= SIEMENEN_KOKO, got: String(siemen.length) },
     { name: 'nostot siemenestä = nostot koko datasta', ok: hT.length > 0 && samat(hT, hS), got: `${hT.map((e) => e.id)} vs ${hS.map((e) => e.id)}` },
     { name: 'parhaat poiminnat siemenestä = koko datasta', ok: pT.length > 0 && samat(pT, pS), got: `${pT.length} vs ${pS.length}` },

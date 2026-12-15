@@ -76,6 +76,10 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       : ['today', 'tomorrow', 'weekend', 'week']
 
   const tyhja = { events: [], total: 0 }
+  // SYÖTE-ETUSIVU (puhelin, 16.12.2026): vain varsinaisella etusivulla (fi ja
+  // en). Laskeutumissivut ja jaettu tapahtumalinkki pysyvät ennallaan, kunnes
+  // joulukuun hakunäkyvyystyön tulos on mitattu (Search Console ~8.1.2027).
+  const syote = !(initialGuide || initialVibes?.length || initialHood || initialPriceFilter || initialMode || initialDateFilter || initialEvent || initialSearch)
   const base = omaOrigin()
   // Esirenderöinnin kello: sama luku karsii siemenen menneet tapahtumat täällä
   // ja selaimen ensimmäisessä renderissä (HomeClient nowTs).
@@ -111,7 +115,7 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
         // Tämän päivän siemeneen myös illan voittajat (Illalla-siru käyttää
         // samaa siementä rajattuna iltaan).
         const ilta = f === 'today' ? getDateRange('tonight').startAfter : undefined
-        const taysi = await haeEnsiruudunSiemen(base, params, luotu, ilta ? { iltaAlkaen: new Date(ilta).getTime() } : {})
+        const taysi = await haeEnsiruudunSiemen(base, params, luotu, { ...(ilta ? { iltaAlkaen: new Date(ilta).getTime() } : {}), syote })
         if (taysi) return taysi
       }
     }
@@ -156,6 +160,7 @@ export default async function HomeShell({ initialGuide, initialGuideData, initia
       initialRestaurantFilter={initialRestaurantFilter}
       poistunutTapahtuma={poistunutTapahtuma}
       initialNostot={nostot}
+      syote={syote}
       heroAsHeading={heroAsHeading ?? !(initialGuide || initialVibes?.length || initialHood || initialPriceFilter || initialMode || initialDateFilter || initialEvent || initialSearch)}
       preloadedData={{
         // Esirenderöinnin kello: ensimmäisen renderin "nyt" (HomeClient nowTs).
