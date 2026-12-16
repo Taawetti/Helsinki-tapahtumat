@@ -5,6 +5,7 @@ import { Event, SourceStatus } from '@/lib/types'
 import { getEventImage, fetchImagesCached } from '@/lib/venue-images'
 import { parempiKuva } from '@/lib/kuvakoko'
 import { paivitaHktKuvat } from '@/lib/teatterikuvat'
+import { etsiPaikanKuva } from '@/lib/paikkakuvat'
 import { haeHktKuvat } from '@/lib/teatterikuvat-haku'
 import { helsinkiDateOf, normalizeHelsinkiTimestamp, helsinkiToday } from '@/lib/helsinki-time'
 import { decodeHtmlEntities, httpsKuva } from '@/lib/utils'
@@ -716,6 +717,15 @@ export async function GET(req: NextRequest) {
         const fallback = getEventImage(e.location?.name, e.categories, venueMap, {})
         if (fallback) e.image = fallback
       }
+    }
+
+    // Yhä kuvaton: paikan oma kuva erilliseen kenttään (lib/paikkakuvat).
+    // Se EI ole tapahtuman kuva: nostot ja syötteen kärki katsovat vain
+    // image-kenttää, ja kortti näyttää paikan kuvan pienessä kehyksessä.
+    for (const e of events) {
+      if (e.image) continue
+      const kuva = etsiPaikanKuva(e.location?.name)
+      if (kuva) e.paikanKuva = kuva
     }
 
     // Kategorialuokitus KERRAN täällä (venue-kartta + lähdekategoriat +

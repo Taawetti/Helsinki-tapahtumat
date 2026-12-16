@@ -222,13 +222,37 @@ function esc(s: string | null | undefined): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
+/** Onko puhelimen teema voimassa (app/globals.css: puhelin + .teema-mv).
+ *  Pinnit piirretään HTML-merkkijonoina, joihin teeman CSS-muuttujat eivät
+ *  ulotu samalla tavalla kuin komponenttien tyyleihin (väriin liitetään
+ *  läpinäkyvyys heksana, "#6b76ff66"), joten teema luetaan tässä kerran. */
+function mustavalkoinen(): boolean {
+  if (typeof document === 'undefined') return false
+  return getComputedStyle(document.documentElement).getPropertyValue('--teema').trim() === 'mv'
+}
+const MUSTA = '#0a0a0c'
+const SININEN = '#6b76ff'
+// Kartan pinnit ja ryhmäpallot puhelimen teemassa: VALKOINEN pohja ja ohut
+// SININEN LIUKURENGAS (sama kuin syötteen tarinarengas, globals.css --rengas).
+// Vaiheet 16.12.2026: mustat pallot olivat omistajan mielestä "liian synkät",
+// sitten valkoinen pohja ja musta reuna ("niin ei ole niin musta"), ja lopuksi
+// sininen tuotiin takaisin ohuena viivana ("voisimme tuoda tätä väriä
+// varovasti karttaympyröihin samalla ajatuksella").
+const RENGAS = 'linear-gradient(135deg,#b4baff,#6b76ff 45%,#4750e0)'
+/** Valkoinen pohja ja liukurengas: kaksi taustaa, joista rengas näkyy vain
+ *  läpinäkyvän reunan kohdalla. */
+const rengasTausta = (px: number) => `background:linear-gradient(#fff,#fff) padding-box,${RENGAS} border-box;border:${px}px solid transparent`
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function createClusterIcon(cluster: any, color: string) {
   const count = cluster.getChildCount()
   // Peukalokoot: 32/38/44 px oli liian pieniä osua mobiilissa → 40/48/56 px
   const size = count < 10 ? 40 : count < 100 ? 48 : 56
   return L.divIcon({
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid rgba(255,255,255,0.88);box-shadow:0 2px 10px rgba(0,0,0,0.55),0 0 0 4px ${color}40;display:flex;align-items:center;justify-content:center;font-size:${count < 10 ? 14 : 12}px;font-weight:900;color:#fff;font-family:-apple-system,sans-serif;letter-spacing:-.02em">${count}</div>`,
+    // PUHELIMEN TEEMA: valkoinen pallo, sininen liukurengas, musta numero.
+    html: mustavalkoinen()
+      ? `<div style="width:${size}px;height:${size}px;border-radius:50%;${rengasTausta(3)};box-shadow:0 2px 10px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-size:${count < 10 ? 16 : 14}px;font-weight:700;color:${MUSTA};font-family:-apple-system,sans-serif;letter-spacing:-.02em">${count}</div>`
+      : `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:3px solid rgba(255,255,255,0.88);box-shadow:0 2px 10px rgba(0,0,0,0.55),0 0 0 4px ${color}40;display:flex;align-items:center;justify-content:center;font-size:${count < 10 ? 14 : 12}px;font-weight:900;color:#fff;font-family:-apple-system,sans-serif;letter-spacing:-.02em">${count}</div>`,
     className: '',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     iconSize: [size, size] as any,
@@ -244,9 +268,20 @@ function makePinIcon(color: string, emoji: string, round = false, valittu = fals
     ? `border-radius:50%`
     : `border-radius:50% 50% 50% 4px;transform:rotate(-45deg)`
   const inner = round ? emoji : `<span style="transform:rotate(45deg)">${emoji}</span>`
+  // PUHELIMEN TEEMA (omistaja 16.12.2026): kaikki tasot valkoisia pinnejä
+  // sinisellä liukurenkaalla; tason kertoo pinnin sisällä oleva merkki, joka
+  // näkyy valkoisella pohjalla kirkkaana. Valitun pinnin erottaa koko (46 px),
+  // paksumpi rengas ja sininen hehku.
+  const mv = mustavalkoinen()
+  const pinta = mv
+    ? rengasTausta(valittu ? 4 : 2.5)
+    : `background:${color};border:${valittu ? 3 : 2.5}px solid rgba(255,255,255,0.9)`
+  const varjo = mv
+    ? (valittu ? `0 3px 10px rgba(0,0,0,.4),0 0 0 4px ${SININEN}40` : '0 2px 8px rgba(0,0,0,.28)')
+    : `0 2px 8px rgba(0,0,0,0.6),0 0 ${valittu ? 18 : 10}px ${color}${valittu ? 'aa' : '66'}`
   // 30 px → 36 px: pinnit pitää saada osuttua peukalolla mobiilissa
   return L.divIcon({
-    html: `<div style="width:${koko}px;height:${koko}px;${shape};background:${color};border:${valittu ? 3 : 2.5}px solid rgba(255,255,255,0.9);box-shadow:0 2px 8px rgba(0,0,0,0.6),0 0 ${valittu ? 18 : 10}px ${color}${valittu ? 'aa' : '66'};display:flex;align-items:center;justify-content:center;font-size:${valittu ? 19 : 15}px">${inner}</div>`,
+    html: `<div style="width:${koko}px;height:${koko}px;${shape};${pinta};box-shadow:${varjo};display:flex;align-items:center;justify-content:center;font-size:${valittu ? 19 : 15}px">${inner}</div>`,
     className: '',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     iconSize: [koko, koko] as any,
@@ -558,6 +593,8 @@ function LayerNappi({ on, bg, onClick, children }: { on: boolean; bg: string; on
 
 export default function MapView({ events, eventsLoading, onEventClick, mapTarget, onTargetConsumed, initialDateFilter, initialCustomDate, initialLayers, initialEventGroup, initialRestType, initialRestCuisine, initialActCat, opasSlug, onKarttaValinta, onUserPos }: Props) {
   const { t, lang } = useLanguage()
+  /** Mustavalkoinen teema: luetaan kerran, kartta piirretään vain selaimessa. */
+  const [mv] = useState(mustavalkoinen)
   // Mobiilivalikoista auki enintään yksi kerrallaan; kartan/taustan napautus sulkee.
   const [openMenu, setOpenMenu] = useState<string | null>(null)
 
@@ -1557,7 +1594,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
       <button onClick={locateMe} disabled={locating} aria-label={userPos ? t('common.update_loc') : t('common.locate_me')}
         className="absolute top-3 right-3 z-[1000] hidden md:flex items-center gap-1.5 px-2 py-2 sm:px-3 rounded-xl bg-black/85 backdrop-blur-md border border-white/10 text-white/60 hover:text-white text-xs font-bold transition-all shadow-lg disabled:opacity-60">
         {locating
-          ? <span className="w-3 h-3 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'rgba(107,118,255,.5)', borderTopColor: '#6b76ff' }} />
+          ? <span className="w-3 h-3 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'rgba(var(--kor-rgb),.5)', borderTopColor: 'var(--kor)' }} />
           : <span>📍</span>}
         <span className="hidden sm:inline">{userPos ? t('common.update_loc') : t('common.locate_me')}</span>
       </button>
@@ -1572,15 +1609,15 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
         style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))', left: 12, right: 12 }}>
         <button type="button" onClick={() => setSuodatinAuki(true)} aria-haspopup="dialog" aria-expanded={suodatinAuki}
           className="pointer-events-auto h-11 px-3.5 text-[15px] font-black text-white flex items-center gap-1.5 min-w-0 shadow-lg"
-          style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(107,118,255,.55)' }}>
+          style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(var(--kor-rgb),.55)' }}>
           <span className="truncate">{chipTeksti}</span>
           <span className="text-[11px] shrink-0" style={{ opacity: .7 }}>▾</span>
         </button>
         <button type="button" onClick={locateMe} disabled={locating} aria-label={userPos ? t('common.update_loc') : t('common.locate_me')}
           className="pointer-events-auto ml-auto shrink-0 w-11 h-11 flex items-center justify-center text-[18px] shadow-lg disabled:opacity-60"
-          style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)', color: userPos ? '#6b76ff' : 'rgba(255,255,255,.85)' }}>
+          style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)', color: userPos ? 'var(--kor)' : 'rgba(255,255,255,.85)' }}>
           {locating
-            ? <span className="w-4 h-4 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'rgba(107,118,255,.5)', borderTopColor: '#6b76ff' }} />
+            ? <span className="w-4 h-4 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'rgba(var(--kor-rgb),.5)', borderTopColor: 'var(--kor)' }} />
             : '📍'}
         </button>
       </div>
@@ -1700,7 +1737,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                         style={{
                           height: 36, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                           borderRadius: 8, border: isToday && !isSel ? '1px solid rgba(99,102,241,0.5)' : '1px solid transparent',
-                          background: isSel ? '#6b76ff' : 'transparent',
+                          background: isSel ? 'var(--kor)' : 'transparent',
                           color: isPast ? 'rgba(255,255,255,0.18)' : '#fff',
                           fontSize: 12, fontWeight: isSel || isToday ? 700 : 400,
                           fontFamily: 'Inter,sans-serif', cursor: isPast ? 'default' : 'pointer',
@@ -1708,7 +1745,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                         }}>
                         {day}
                         {dots > 0 && !isPast && (
-                          <span style={{ position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: '50%', background: isSel ? 'rgba(255,255,255,0.7)' : '#6b76ff' }} />
+                          <span style={{ position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: '50%', background: isSel ? 'rgba(255,255,255,0.7)' : 'var(--kor)' }} />
                         )}
                       </button>
                     )
@@ -1723,7 +1760,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 </button>
                 {dateFilter === 'custom' && customDate && (
                   <button onClick={() => { setDateFilter('today'); setCustomDate(''); setCalOpen(false) }}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#a3abff', fontSize: 12, fontWeight: 600, fontFamily: 'Inter,sans-serif' }}>
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--kor-vaalea)', fontSize: 12, fontWeight: 600, fontFamily: 'Inter,sans-serif' }}>
                     {t('map.cal_clear')}
                   </button>
                 )}
@@ -1746,7 +1783,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
               <div className="flex items-start gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-white text-sm leading-snug">{previewEvent.title}</p>
-                  <p className="text-xs mt-1 font-semibold" style={{ color: '#a3abff' }}>
+                  <p className="text-xs mt-1 font-semibold" style={{ color: 'var(--kor-vaalea)' }}>
                     {new Date(previewEvent.startTime).toLocaleDateString(lang === 'fi' ? 'fi-FI' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'Europe/Helsinki' })}
                     {' '}
                     {new Date(previewEvent.startTime).toLocaleTimeString(lang === 'fi' ? 'fi-FI' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Helsinki' })}
@@ -1763,7 +1800,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
               <button
                 onClick={() => { const e = previewEvent; setPreviewEvent(null); onEventClick(e) }}
                 className="mt-3 w-full py-2.5 rounded-xl text-sm font-black text-white transition-opacity hover:opacity-90"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                 {t('common.more_info')} →
               </button>
             </div>
@@ -1799,8 +1836,8 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 className="relative shrink-0 rounded-[18px] overflow-hidden flex cursor-pointer"
                 style={{
                   flex: '0 0 calc(100% - 48px)', scrollSnapAlign: 'center', minHeight: 104, background: '#111318',
-                  border: `1.5px solid ${valittu ? k.vari : 'rgba(255,255,255,.08)'}`,
-                  boxShadow: valittu ? `0 12px 30px -12px ${k.vari}88` : 'none',
+                  border: `1.5px solid ${valittu ? (mv ? SININEN : k.vari) : 'rgba(255,255,255,.08)'}`,
+                  boxShadow: valittu && !mv ? `0 12px 30px -12px ${k.vari}88` : 'none',
                   transition: 'border-color .15s, box-shadow .15s',
                 }}>
                 <div className="w-24 shrink-0 relative flex items-center justify-center text-[30px]"
@@ -1814,7 +1851,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 <div className="flex-1 min-w-0 py-3 pl-3 pr-16 flex flex-col justify-center gap-1">
                   <p className="text-[15px] font-black text-white leading-tight line-clamp-2">{k.otsikko}</p>
                   <p className="text-[13px] font-semibold truncate">
-                    {k.aika && <span style={{ color: '#a3abff' }}>{k.aika}</span>}
+                    {k.aika && <span style={{ color: 'var(--kor-vaalea)' }}>{k.aika}</span>}
                     {k.aika && k.paikka && <span style={{ color: 'rgba(255,255,255,.5)' }}> · </span>}
                     {k.paikka && <span style={{ color: 'rgba(255,255,255,.5)' }}>{k.paikka}</span>}
                   </p>
@@ -1824,7 +1861,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 </div>
                 <button type="button" onClick={(e) => { e.stopPropagation(); seuraavaKortti() }} aria-label={t('map.next_card')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full text-white text-[24px] leading-none font-black flex items-center justify-center active:scale-95 transition-transform"
-                  style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 6px 16px -6px rgba(91,101,230,.8)' }}>›</button>
+                  style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 6px 16px -6px rgba(var(--kor-hehku-rgb),.8)' }}>›</button>
               </div>
             )
           })}
@@ -1832,7 +1869,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
         {/* Pisteet: valittu 16 px indigo; yli 12 kortilla laskuri "3 / 48". */}
         <div className="flex items-center justify-center gap-1.5 mt-2" style={{ height: 12 }}>
           {nauha.length > 0 && nauha.length <= 12 && nauha.map((k) => (
-            <span key={k.id} className="rounded-full transition-all" style={{ height: 5, width: k.id === valittuId ? 16 : 5, background: k.id === valittuId ? '#6b76ff' : 'rgba(255,255,255,.25)' }} />
+            <span key={k.id} className="rounded-full transition-all" style={{ height: 5, width: k.id === valittuId ? 16 : 5, background: k.id === valittuId ? 'var(--kor)' : 'rgba(255,255,255,.25)' }} />
           ))}
           {nauha.length > 12 && (
             <span className="text-[11px] font-bold" style={{ color: 'rgba(255,255,255,.45)' }}>{Math.max(valittuIndeksi, 0) + 1} / {nauha.length}</span>
@@ -1857,7 +1894,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
       footer={
         <button type="button" onClick={naytaKaikki}
           className="w-full h-14 rounded-2xl font-black text-[16px] text-white active:scale-[.98] transition-transform"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 8px 24px -8px rgba(91,101,230,.8)' }}>
+          style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 8px 24px -8px rgba(var(--kor-hehku-rgb),.8)' }}>
           {naytaKaikkiTeksti}
         </button>
       }>
@@ -1872,7 +1909,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                   <button key={pc.key} type="button" onClick={() => valitsePaiva(pc.key)}
                     className="h-11 px-4 rounded-full text-[14px] font-black whitespace-nowrap shrink-0 transition-all active:scale-[.97]"
                     style={on
-                      ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff', boxShadow: '0 2px 10px -2px rgba(91,101,230,.5)' }
+                      ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 2px 10px -2px rgba(var(--kor-hehku-rgb),.5)' }
                       : { background: 'rgba(255,255,255,.06)', color: 'rgba(255,255,255,.7)', border: '1px solid rgba(255,255,255,.1)' }}>
                     {pc.emoji ? `${pc.emoji} ` : ''}{t(pc.tKey)}
                   </button>
@@ -1906,10 +1943,10 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 style={tiili.on
                   ? (tiili.vihrea
                       ? { background: 'rgba(95,217,166,.14)', border: '1.5px solid rgba(95,217,166,.5)' }
-                      : { background: 'rgba(107,118,255,.13)', border: '1.5px solid rgba(107,118,255,.45)' })
+                      : { background: 'rgba(var(--kor-rgb),.13)', border: '1.5px solid rgba(var(--kor-rgb),.45)' })
                   : { background: 'rgba(255,255,255,.05)', border: '1.5px solid rgba(255,255,255,.08)' }}>
                 <span className="text-[28px] leading-none" style={{ transform: tiili.on ? 'scale(1.18)' : 'scale(1)', transition: 'transform .15s', display: 'block' }}>{tiili.emoji}</span>
-                <span className="text-[12px] font-black text-center leading-tight px-1" style={{ color: tiili.on ? (tiili.vihrea ? '#7fe8bc' : '#c7caff') : 'rgba(255,255,255,.45)' }}>{tiili.label}</span>
+                <span className="text-[12px] font-black text-center leading-tight px-1" style={{ color: tiili.on ? (tiili.vihrea ? '#7fe8bc' : 'var(--kor-vaalea2)') : 'rgba(255,255,255,.45)' }}>{tiili.label}</span>
               </button>
             ))}
           </div>
@@ -1919,7 +1956,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 <button key={tiili.key} type="button" onClick={tiili.onClick}
                   className="h-10 px-3.5 rounded-full text-[13px] font-black transition-all active:scale-[.97]"
                   style={tiili.on
-                    ? { background: 'rgba(107,118,255,.13)', border: '1.5px solid rgba(107,118,255,.45)', color: '#c7caff' }
+                    ? { background: 'rgba(var(--kor-rgb),.13)', border: '1.5px solid rgba(var(--kor-rgb),.45)', color: 'var(--kor-vaalea2)' }
                     : { background: 'rgba(255,255,255,.05)', border: '1.5px solid rgba(255,255,255,.08)', color: 'rgba(255,255,255,.55)' }}>
                   {tiili.emoji} {tiili.label}
                 </button>
@@ -1940,13 +1977,13 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
                 <button key={m.key} type="button" role="switch" aria-checked={on} onClick={() => toggleLayer(m.key)}
                   className="w-full min-h-[64px] px-2 py-2 rounded-[14px] flex items-center gap-3.5 text-left transition-colors active:bg-white/6">
                   <span className="w-10 h-10 rounded-xl flex items-center justify-center text-[20px] shrink-0"
-                    style={{ background: on ? m.bg : 'rgba(255,255,255,.08)' }}>{m.emoji}</span>
+                    style={{ background: on ? (mv ? 'rgba(255,255,255,.92)' : m.bg) : 'rgba(255,255,255,.08)' }}>{m.emoji}</span>
                   <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                     <span className="text-[16px] font-extrabold text-white">{t(m.nimiAvain)}</span>
                     <span className="text-[13px] font-medium truncate" style={{ color: 'rgba(255,255,255,.5)' }}>{t(m.kuvausAvain)}</span>
                   </span>
-                  <span className="relative shrink-0 rounded-full transition-colors" style={{ width: 52, height: 32, background: on ? m.vari : 'rgba(255,255,255,.14)' }}>
-                    <span className="absolute top-[3px] rounded-full bg-white shadow" style={{ width: 26, height: 26, left: on ? 23 : 3, transition: 'left .18s' }} />
+                  <span className="relative shrink-0 rounded-full transition-colors" style={{ width: 52, height: 32, background: on ? (mv ? SININEN : m.vari) : 'rgba(255,255,255,.14)' }}>
+                    <span className="absolute top-[3px] rounded-full shadow" style={{ width: 26, height: 26, left: on ? 23 : 3, transition: 'left .18s', background: '#fff' }} />
                   </span>
                 </button>
               )

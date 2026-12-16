@@ -250,8 +250,8 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
   // kaskadi (ctaKohde) pysyvät yhdessä paikassa.
   const paaNappi = (mobiili: boolean) => {
     const kuori = mobiili
-      ? 'flex items-center justify-center gap-2 h-[52px] rounded-[14px] bg-[#0072C6] hover:bg-[#0060a8] text-white font-extrabold text-[15px] transition-colors'
-      : 'flex items-center justify-center gap-2 bg-[#0072C6] hover:bg-[#0060a8] text-white font-bold text-sm py-3.5 rounded-xl transition-colors'
+      ? 'flex items-center justify-center gap-2 h-[52px] rounded-[14px] bg-[color:var(--info)] hover:bg-[color:var(--info2)] text-[color:var(--info-teksti)] font-extrabold text-[15px] transition-colors'
+      : 'flex items-center justify-center gap-2 bg-[color:var(--info)] hover:bg-[color:var(--info2)] text-[color:var(--info-teksti)] font-bold text-sm py-3.5 rounded-xl transition-colors'
     if (ctaTyyppi === 'paikan_tapahtumat') {
       /* Kun tapahtumasta ei tiedetä linkkiä eikä paikan sivua, päänappi on
          SOVELLUKSEN OMA toiminto eikä hakukone (ks. lib/event-links ctaKohde).
@@ -314,15 +314,15 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
     <button onClick={suunnitelmaKlik}
       className={`flex items-center justify-center gap-2 h-[52px] px-2 rounded-[14px] font-extrabold text-[15px] leading-tight text-center transition-all active:scale-[.99] ${taysi ? 'col-span-2' : ''}`}
       style={suunnitelmassa
-        ? { background: 'rgba(107,118,255,.14)', border: '1.5px solid rgba(107,118,255,.7)', color: '#c7caff' }
-        : { background: 'rgba(107,118,255,.08)', border: '1.5px solid rgba(107,118,255,.45)', color: '#a3abff' }}>
+        ? { background: 'rgba(var(--kor-rgb),.14)', border: '1.5px solid rgba(var(--kor-rgb),.7)', color: 'var(--kor-vaalea2)' }
+        : { background: 'rgba(var(--kor-rgb),.08)', border: '1.5px solid rgba(var(--kor-rgb),.45)', color: 'var(--kor-vaalea)' }}>
       {suunnitelmassa ? `✓ ${t('plan.added')}` : `🗓 ${t('plan.add')}`}
     </button>
   ) : (
     <button onClick={suunnitelmaKlik}
       className="w-full py-3 rounded-xl font-black text-[13.5px] transition-all active:scale-[.99]"
       style={suunnitelmassa
-        ? { background: 'rgba(107,118,255,.14)', border: '1px solid rgba(107,118,255,.4)', color: '#a3abff' }
+        ? { background: 'rgba(var(--kor-rgb),.14)', border: '1px solid rgba(var(--kor-rgb),.4)', color: 'var(--kor-vaalea)' }
         : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', color: 'rgba(255,255,255,.85)' }}>
       {suunnitelmassa ? `✓ ${t('plan.added')}` : `🗓 ${t('plan.add')}`}
     </button>
@@ -412,7 +412,7 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
           {event.image ? (
             <img src={event.image} alt={event.title} className="absolute inset-0 w-full h-full object-cover" />
           ) : (
-            <div className="h-full w-full bg-gradient-to-br from-[#0072C6]/40 to-indigo-900/60" />
+            <div className="h-full w-full bg-gradient-to-br from-[color:var(--info)]/40 to-indigo-900/60" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0e1117] via-black/20 to-transparent" />
 
@@ -466,7 +466,7 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
           {/* Meta card */}
           <div className="space-y-3 bg-white/4 rounded-xl p-4 border border-white/6">
             <div className="flex items-start gap-3 text-sm">
-              <Clock size={15} className="text-[#0072C6] mt-0.5 shrink-0" />
+              <Clock size={15} className="text-[color:var(--info)] mt-0.5 shrink-0" />
               <span className="text-white/80">{formatDateRange(event.startTime, event.endTime, lang)}</span>
               {paattynyt && (
                 <span className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25">
@@ -481,14 +481,14 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
             </div>
             {event.location && (
               <div className="flex items-start gap-3 text-sm">
-                <MapPin size={15} className="text-[#0072C6] mt-0.5 shrink-0" />
+                <MapPin size={15} className="text-[color:var(--info)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   {event.location.name && <p className="text-white/80 font-medium">{event.location.name}</p>}
                   {event.location.streetAddress && (
                     <p className="text-white/60 text-xs mt-0.5">{event.location.streetAddress}, {event.location.city}</p>
                   )}
                   {typeof etaisyysKm === 'number' && Number.isFinite(etaisyysKm) && (
-                    <p className="text-xs mt-0.5 font-semibold" style={{ color: '#a3abff' }}>
+                    <p className="text-xs mt-0.5 font-semibold" style={{ color: 'var(--kor-vaalea)' }}>
                       📍 {etaisyysKm < 1 ? `${Math.round(etaisyysKm * 1000)} m` : `${etaisyysKm.toFixed(1)} km`} {t('detail.from_you')}
                     </p>
                   )}
@@ -507,7 +507,7 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
                     return venuePage ? (
                       <Link href={`/ohjelma/${venuePage.slug}`}
                         onClick={onClose}
-                        className="inline-flex items-center gap-1 text-[#4da6e8] hover:text-[#7dc0f2] text-xs font-semibold mt-1.5 transition-colors">
+                        className="inline-flex items-center gap-1 text-[color:var(--info-vaalea)] hover:text-[color:var(--info-vaalea2)] text-xs font-semibold mt-1.5 transition-colors">
                         📅 {t('detail.venue_events')} →
                       </Link>
                     ) : onShowVenueEvents && ctaTyyppi !== 'paikan_tapahtumat' ? (
@@ -515,7 +515,7 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
                          saman — muuten sama toiminto näkyisi paneelissa
                          kahdesti (pikkulinkki + iso nappi). */
                       <button onClick={() => onShowVenueEvents(ln)}
-                        className="inline-flex items-center gap-1 text-[#4da6e8] hover:text-[#7dc0f2] text-xs font-semibold mt-1.5 transition-colors">
+                        className="inline-flex items-center gap-1 text-[color:var(--info-vaalea)] hover:text-[color:var(--info-vaalea2)] text-xs font-semibold mt-1.5 transition-colors">
                         📅 {t('detail.venue_events')} →
                       </button>
                     ) : null
@@ -525,7 +525,7 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
             )}
             {!event.isFree && event.price && (
               <div className="flex items-center gap-3 text-sm">
-                <Ticket size={15} className="text-[#0072C6] shrink-0" />
+                <Ticket size={15} className="text-[color:var(--info)] shrink-0" />
                 <span className="text-white/80">{event.price}</span>
               </div>
             )}
@@ -620,7 +620,7 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
                     href={transitUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-1.5 bg-[#0072C6]/10 hover:bg-[#0072C6]/20 text-[#4da6e8] font-medium text-sm py-3 rounded-xl border border-[#0072C6]/20 transition-colors"
+                    className="flex items-center justify-center gap-1.5 bg-[color:var(--info)]/10 hover:bg-[color:var(--info)]/20 text-[color:var(--info-vaalea)] font-medium text-sm py-3 rounded-xl border border-[color:var(--info)]/20 transition-colors"
                   >
                     <Navigation size={14} />
                     {t('detail.directions')}

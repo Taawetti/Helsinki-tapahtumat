@@ -5,6 +5,138 @@
   --accent: #6b76ff;
   --accent2: #5059e6;
   --accent-grad: linear-gradient(150deg, #6b76ff, #5059e6);
+
+  /* KOROSTUSVÄRIN TEEMAMUUTTUJAT. Oletusarvot ovat sovelluksen alkuperäinen
+     sinivioletti, joten työpöytä ja hakusivut näyttävät täsmälleen samalta
+     kuin ennen. Komponentit käyttävät näitä kovakoodatun #6b76ff:n sijaan
+     (16.12.2026: puhelimen päänäkymät, infokortit ja valikot; muut tiedostot
+     käyttävät vielä kiinteää väriä). */
+  --kor: #6b76ff;                 /* korostus: teksti, reunus, kuvake */
+  --kor2: #5059e6;
+  --kor-rgb: 107,118,255;         /* rgba(var(--kor-rgb),.12) = valittu tausta */
+  --kor2-rgb: 80,89,230;
+  --kor-vaalea: #a3abff;          /* korostettu teksti tummalla pohjalla */
+  --kor-vaalea2: #c7caff;
+  --kor-nappi: linear-gradient(150deg, #6b76ff, #5059e6); /* päänapin tausta */
+  --kor-nappi-teksti: #fff;
+  --kor-hehku-rgb: 91,101,230;    /* päänapin hehkuvarjo */
+  --kor-tumma1: #2a2f6b;          /* kuvattoman kortin taustaliuku */
+  --kor-tumma2: #141633;
+  /* Vastaväri pohjaa vasten: tummalla pohjalla valkoinen. Läpikuultavat
+     pinnat ja himmeät tekstit kirjoitetaan rgba(var(--vasta-rgb),.06), jotta
+     sama komponentti toimisi myös vaalealla pohjalla (valkoinen
+     suunnitelmasivu kokeiltiin 16.12.2026 ja hylättiin). */
+  --vasta-rgb: 255,255,255;
+  --kortti-nosto: #1e202c;        /* raahattavan kortin peittävä pohja */
+  /* Ohuen renkaan liukuväri (tarinarengas, kartan pinnit, valittu lappu). */
+  --rengas: linear-gradient(135deg, #b4baff, #6b76ff 45%, #4750e0);
+  /* Valittu lappu: oletuksena sama täyttö kuin päänapissa. */
+  --valittu: var(--kor-nappi);
+  --valittu-teksti: var(--kor-nappi-teksti);
+  --valittu-kehys: 0 solid transparent;
+  /* Suunnitelman askelkortti. */
+  --askel-pohja: rgba(var(--vasta-rgb),.04);
+  --askel-reuna: rgba(var(--vasta-rgb),.08);
+  /* Infokorttien oma sininen (Osta liput -nappi, kuvakkeet, linkit). */
+  --info: #0072c6;
+  --info2: #0060a8;
+  --info-teksti: #fff;
+  --info-vaalea: #4da6e8;
+  --info-vaalea2: #7dc0f2;
+}
+
+/* PUHELIMEN TEEMA: MUSTAVALKOINEN POHJA, SININEN OHUENA VIIVANA.
+   Vaiheet (omistaja 16.12.2026):
+   1. "kokeile vaihtaa tämä sininen teema uuteen tyyliin ... logohan ei ole
+      enää sininen" → kaikki korostukset valkoisiksi.
+   2. "nyt tuo alkaa näyttämään melko sieluttomalta ... palaamme siihen
+      siniseen väriin, mutta käytämme sitä hillitymmin niin kuin Instagram
+      noiden profiilitarinoiden ympärillä ohuena" → tämä versio.
+
+   SÄÄNTÖ: sininen on VIIVA tai PIENI MERKKI, ei koskaan täytetty pinta.
+   - Päänapit (Osta liput, Jaa kavereille, Avaa sovelluksessa) ovat valkoisia
+     mustalla tekstillä (--kor-nappi). Jos ne täytetään sinisellä, ollaan
+     takaisin vanhassa vahvassa sinisessä.
+   - Viivat, reunat, kuvakkeet ja korostettu teksti (--kor, --kor-rgb,
+     --kor-vaalea) ovat oletusarvossaan eli sinisiä: niitä EI ylikirjoiteta.
+   - Valittu lappu (päivä, laji, kellonaika) on tumma pohja ja sininen
+     liukureunus (--valittu, --valittu-kehys), ei valkoinen täyttö.
+   - Paikan ympyrä kortin yläreunassa saa tarinarenkaan (.tarinarengas).
+   - Logon kysymysmerkki pysyy valkoisena (--logo), koska sovelluskuvake on
+     mustavalkoinen.
+   - Infokortit (--info) ovat vielä kokonaan valkoisia: niissä sama muuttuja
+     on sekä napin täyttö että kuvakkeiden väri.
+   Vihreä (Ilmainen, Auki) ja punainen (sydän, Loppuunmyyty) kertovat tilan
+   eivätkä kuulu teemaan.
+
+   Voimassa vain, kun sivulla on .teema-mv (syöte-etusivu ja jaettu
+   suunnitelma) ja ruutu on puhelimen levyinen: työpöytä ja hakusivut pysyvät
+   ennallaan, kunnes tyyli on päätetty. :has nostaa muuttujat juureen, jotta
+   myös ruudun alareunasta nousevat arkit saavat ne. Selain ilman :has-tukea
+   näyttää alkuperäisen sinisen. */
+@media (max-width: 767.98px) {
+  :root:has(.teema-mv) {
+    --teema: mv;                    /* components/MapView lukee tämän */
+    --logo: #fff;
+    --kor-nappi: #fff;
+    --kor-nappi-teksti: #0a0a0c;
+    --kor-hehku-rgb: 0,0,0;
+    --kor-tumma1: #24263c;
+    --kor-tumma2: #121320;
+    --valittu: linear-gradient(#171a30, #171a30) padding-box, var(--rengas) border-box;
+    --valittu-teksti: #fff;
+    --valittu-kehys: 1.5px solid transparent;
+    --askel-pohja: rgba(107,118,255,.08);   /* sinertävä, ei harmaa */
+    --askel-reuna: rgba(107,118,255,.22);
+    --info: #fff;
+    --info2: #e4e4ea;
+    --info-teksti: #0a0a0c;
+    --info-vaalea: #fff;
+    --info-vaalea2: #fff;
+  }
+
+  /* TARINARENGAS: ohut sininen liukurengas, tumma väli ja tumma kiekko,
+     jonka päällä kirjain tai merkki. Kolme taustaa päällekkäin: kiekko
+     (content-box), väli (padding-box) ja rengas (border-box). */
+  :root:has(.teema-mv) .tarinarengas {
+    background:
+      linear-gradient(#1d1e2b, #1d1e2b) content-box,
+      linear-gradient(var(--bg), var(--bg)) padding-box,
+      var(--rengas) border-box;
+    border: 2px solid transparent;
+    padding: 2px;
+    color: #fff;
+  }
+
+  /* FONTTI OHUEMMAKSI (omistaja 16.12.2026: "ohuempi ja asiallisempi, niin
+     kuin Instagramissa"). Sovellus käytti lähes kaikkialla paksuutta 800–900;
+     raskas vaikutelma tuli siitä, ei itse fontista. Paksuudet pudotetaan
+     yhdellä säännöllä, jotta kokeilun voi perua koskematta komponentteihin.
+     FONTTI ON PUHELIMEN OMA (iPhone San Francisco, Android Roboto), sama
+     ratkaisu kuin Instagramissa. Omistaja vertasi kahta vaihtoehtoa
+     puhelimellaan ja valitsi tämän ("otetaan vaikka tuo instagram fontti",
+     16.12.2026). Logo ja sovelluskuvake ovat edelleen Interiä (components/Logo
+     kirjoittaa fontin itse). Vertailuosoitteet toimivat yhä
+     (components/HomeClient lukee osoitteen):
+       ?fontti=b  puhelimen oma fontti (oletus)
+       ?fontti=a  Inter ohuempana
+       ?fontti=0  Inter alkuperäisillä paksuuksilla */
+  :root:has(.teema-mv):not([data-fontti="0"]) .font-black { font-weight: 700; }
+  :root:has(.teema-mv):not([data-fontti="0"]) .font-extrabold { font-weight: 600; }
+  :root:has(.teema-mv):not([data-fontti="0"]) .font-bold { font-weight: 600; }
+  :root:has(.teema-mv):not([data-fontti="0"]) .font-semibold { font-weight: 500; }
+  :root:has(.teema-mv):not([data-fontti="0"]) .font-medium { font-weight: 400; }
+  :root:has(.teema-mv):not([data-fontti="a"]):not([data-fontti="0"]),
+  :root:has(.teema-mv):not([data-fontti="a"]):not([data-fontti="0"]) body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+  }
+}
+
+/* Paikan tai lajin ympyrä syötekortin yläreunassa. Oletuksena täytetty
+   korostusvärillä; puhelimen teemassa ohut rengas (ks. yllä). */
+.tarinarengas {
+  background: var(--kor-nappi);
+  color: var(--kor-nappi-teksti);
 }
 
 @theme inline {

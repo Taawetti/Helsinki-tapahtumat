@@ -128,8 +128,7 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
     <article className="pb-7">
       {/* Laji ja alue */}
       <div onClick={avaa} className="flex items-center gap-2.5 py-2.5 cursor-pointer">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px]"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{laji.emoji}</div>
+        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{laji.emoji}</div>
         <div className="min-w-0">
           <p className="text-[16px] font-extrabold text-white leading-tight truncate">{laji.nimi}</p>
           {(r.priceRange || r.googleRating) && (
@@ -143,7 +142,7 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
       {/* Kuva-alue, reunasta reunaan */}
       <div ref={kuvaAlue} onClick={avaa}
         className={`relative -mx-4 overflow-hidden cursor-pointer select-none ${kuva === 'iso' ? 'aspect-[4/3]' : 'aspect-[2/1] flex items-center justify-center'}`}
-        style={{ background: kuva === 'ei' ? 'linear-gradient(135deg,#2a2f6b,#141633)' : '#16161d' }}>
+        style={{ background: kuva === 'ei' ? 'linear-gradient(135deg,var(--kor-tumma1),var(--kor-tumma2))' : '#16161d' }}>
         {src && lahella && kuva === 'iso' && (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover"
@@ -183,7 +182,7 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
         </div>
         <button type="button" onClick={avaa}
           className="shrink-0 h-[46px] px-[18px] rounded-full flex items-center text-[16px] font-extrabold"
-          style={{ background: 'rgba(107,118,255,.1)', border: '1.5px solid rgba(107,118,255,.5)', color: '#c9cdff' }}>
+          style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.5)', color: 'var(--kor-vaalea2)' }}>
           {t('rfeed.view_place')} →
         </button>
       </div>
@@ -208,8 +207,7 @@ function RavintolaKooste({ kooste, tieto, onAvaa }: {
   return (
     <article className="pb-7">
       <div className="flex items-center gap-2.5 py-2.5">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px]"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{tieto.emoji}</div>
+        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{tieto.emoji}</div>
         <div className="min-w-0">
           <p className="text-[16px] font-extrabold text-white leading-tight">{t('feed.collection')}</p>
           <p className="text-[15px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('rfeed.places_n').replace('{n}', String(kooste.lkm))}</p>
@@ -224,12 +222,12 @@ function RavintolaKooste({ kooste, tieto, onAvaa }: {
           <img key={u} src={u} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full min-h-0 object-cover" />
         ))}
         <span aria-hidden className="absolute right-3 bottom-3 min-w-14 h-14 px-3.5 rounded-full flex items-center justify-center text-[26px] font-black text-white"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>{kooste.lkm}</span>
+          style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>{kooste.lkm}</span>
       </button>
 
       <button type="button" onClick={onAvaa}
         className="mt-2.5 w-full h-[52px] rounded-2xl text-[17px] font-extrabold text-white"
-        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
         {t('feed.show_group').replace('{n}', String(kooste.lkm))} →
       </button>
 

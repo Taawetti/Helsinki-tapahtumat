@@ -152,7 +152,7 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
                 onClick={() => onToggle(v.id)}
                 className="flex flex-col items-center gap-2 py-4 rounded-[18px] transition-all active:scale-[.96]"
                 style={isActive
-                  ? { background: 'rgba(107,118,255,.13)', border: '1.5px solid rgba(107,118,255,.45)' }
+                  ? { background: 'rgba(var(--kor-rgb),.13)', border: '1.5px solid rgba(var(--kor-rgb),.45)' }
                   : { background: 'rgba(255,255,255,.05)', border: '1.5px solid rgba(255,255,255,.08)' }
                 }
               >
@@ -168,7 +168,7 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
                 </span>
                 <span
                   className="text-[12px] md:text-[11px] font-black text-center leading-tight px-1"
-                  style={{ color: isActive ? '#a3abff' : 'rgba(255,255,255,.45)' }}
+                  style={{ color: isActive ? 'var(--kor-vaalea)' : 'rgba(255,255,255,.45)' }}
                 >
                   {t(v.tKey as TranslationKey)}
                 </span>
@@ -198,8 +198,8 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
             onClick={n === 0 ? onShowAll : onClose}
             className="w-full h-14 md:h-auto md:py-4 rounded-2xl font-black text-base text-white transition-all active:scale-[.98] hover:opacity-90"
             style={{
-              background: 'linear-gradient(150deg,#6b76ff,#5059e6)',
-              boxShadow: '0 12px 32px -8px rgba(91,101,230,.55)',
+              background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)',
+              boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.55)',
               letterSpacing: '-0.01em',
             }}
           >

@@ -142,7 +142,7 @@ function NewPosterCard({ item, onOpen }: { item: NewItem; onOpen: (i: NewItem) =
 
       {/* Inforivi kuvan alla — kuten tapahtumakorteissa */}
       <div className="px-3 pt-2.5 pb-3 space-y-0.5">
-        <p className="text-white font-bold text-[13px] leading-snug line-clamp-2 group-hover:text-[#c7caff] transition-colors">
+        <p className="text-white font-bold text-[13px] leading-snug line-clamp-2 group-hover:text-[color:var(--kor-vaalea2)] transition-colors">
           {item.name}
         </p>
         {sub && <p className="text-white/40 text-[11px] truncate">{sub}</p>}
@@ -161,7 +161,7 @@ function NewPosterCard({ item, onOpen }: { item: NewItem; onOpen: (i: NewItem) =
   // Kortti avaa infopaneelin kuten tapahtumakortit — linkit ovat paneelissa.
   return (
     <button type="button" onClick={() => onOpen(item)}
-      className="group relative w-full text-left rounded-xl overflow-hidden bg-[#111] hover:scale-[1.02] active:scale-[0.97] transition-transform duration-200 block focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6b76ff]">
+      className="group relative w-full text-left rounded-xl overflow-hidden bg-[#111] hover:scale-[1.02] active:scale-[0.97] transition-transform duration-200 block focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--kor)]">
       {inner}
     </button>
   )
@@ -215,7 +215,7 @@ function HeroCard({ item, onOpen }: { item: NewItem; onOpen: (i: NewItem) => voi
   )
   return (
     <button type="button" onClick={() => onOpen(item)}
-      className="relative w-full rounded-[22px] overflow-hidden block text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6b76ff]"
+      className="relative w-full rounded-[22px] overflow-hidden block text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--kor)]"
       style={{ aspectRatio: '16/9', boxShadow: '0 22px 50px -20px rgba(10,10,12,.8)' }}>
       {inner}
     </button>
@@ -298,12 +298,12 @@ function NewItemDetailPanelInner({ item, onClose }: { item: NewItem; onClose: ()
             {/* Meta */}
             <div className="space-y-3 bg-white/4 rounded-xl p-4 border border-white/6">
               <div className="flex items-start gap-3 text-sm">
-                <Clock size={15} className="mt-0.5 shrink-0" style={{ color: '#6b76ff' }} />
+                <Clock size={15} className="mt-0.5 shrink-0" style={{ color: 'var(--kor)' }} />
                 <span className="text-white/80">{date.text}{item.kind === 'nayttely' && item.note ? ` · ${item.note.split(' · ').pop()}` : ''}</span>
               </div>
               {(item.address || item.neighborhood || (item.kind === 'nayttely' && item.note)) && (
                 <div className="flex items-start gap-3 text-sm">
-                  <MapPin size={15} className="mt-0.5 shrink-0" style={{ color: '#6b76ff' }} />
+                  <MapPin size={15} className="mt-0.5 shrink-0" style={{ color: 'var(--kor)' }} />
                   <div>
                     <p className="text-white/80 font-medium">
                       {item.kind === 'nayttely' ? (item.note?.split(' · ')[0] ?? item.neighborhood) : (item.address ?? item.neighborhood)}
@@ -370,7 +370,7 @@ function NewItemDetailPanelInner({ item, onClose }: { item: NewItem; onClose: ()
               {www && (
                 <a href={www} target="_blank" rel="noopener"
                   className="flex items-center justify-center gap-2 text-white font-bold text-sm py-3.5 rounded-xl transition-colors"
-                  style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                  style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                   <Globe size={15} /> {t('common.website')} <ExternalLink size={13} className="opacity-70" />
                 </a>
               )}
@@ -382,7 +382,7 @@ function NewItemDetailPanelInner({ item, onClose }: { item: NewItem; onClose: ()
                 return src ? (
                   <a href={src.url} target="_blank" rel="noopener"
                     className="flex items-center justify-center gap-2 text-white font-bold text-sm py-3.5 rounded-xl transition-colors"
-                    style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                    style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                     <Globe size={15} /> {src.labelKey ? t(src.labelKey) : src.label} <ExternalLink size={13} className="opacity-70" />
                   </a>
                 ) : null
@@ -418,7 +418,7 @@ function NewItemDetailPanelInner({ item, onClose }: { item: NewItem; onClose: ()
                   {transitUrl && (
                     <a href={transitUrl} target="_blank" rel="noopener"
                       className="flex items-center justify-center gap-1.5 text-sm font-medium py-3 rounded-xl border transition-colors"
-                      style={{ background: 'rgba(107,118,255,.1)', borderColor: 'rgba(107,118,255,.2)', color: '#a3abff' }}>
+                      style={{ background: 'rgba(var(--kor-rgb),.1)', borderColor: 'rgba(var(--kor-rgb),.2)', color: 'var(--kor-vaalea)' }}>
                       <Navigation size={14} /> {t('detail.directions')}
                     </a>
                   )}
@@ -521,7 +521,7 @@ export default function NewInHelsinkiView({ data, lajit = FILTERS }: {
             <button key={f} onClick={() => setKind(f)}
               className="text-[12px] font-bold px-3 py-1.5 rounded-full transition-colors"
               style={active
-                ? { background: 'rgba(107,118,255,.25)', color: '#c7ccff', border: '1px solid rgba(107,118,255,.4)' }
+                ? { background: 'rgba(var(--kor-rgb),.25)', color: 'var(--kor-vaalea2)', border: '1px solid rgba(var(--kor-rgb),.4)' }
                 : { background: 'rgba(255,255,255,.05)', color: 'rgba(255,255,255,.5)', border: '1px solid rgba(255,255,255,.08)' }}>
               {label}
             </button>

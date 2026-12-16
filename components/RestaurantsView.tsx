@@ -446,12 +446,12 @@ function HeroCard({ r, distance, onShowOnMap }: {
           {r.www ? (
             <a href={/^https?:\/\//i.test(r.www) ? r.www : 'https://' + r.www} target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center min-h-11 md:min-h-0 px-4 py-2 rounded-full text-white text-[13px] font-black"
-              style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 10px 24px -8px rgba(91,101,230,.85)' }}>
+              style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 10px 24px -8px rgba(var(--kor-hehku-rgb),.85)' }}>
               {ctaLabel}
             </a>
           ) : (
             <span className="px-4 py-2 rounded-full text-white text-[13px] font-black"
-              style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+              style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
               {ctaLabel}
             </span>
           )}
@@ -562,7 +562,7 @@ function RestListCard({ r, distance, onShowOnMap, onOpen }: {
               </span>
             )}
             {distance !== undefined && (
-              <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-[#a3abff]" style={{ background: 'rgba(107,118,255,.12)' }}>
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-[color:var(--kor-vaalea)]" style={{ background: 'rgba(var(--kor-rgb),.12)' }}>
                 {fmtDist(distance)}
               </span>
             )}
@@ -679,7 +679,7 @@ function RestListCard({ r, distance, onShowOnMap, onOpen }: {
           {r.www && (
             <a href={/^https?:\/\//i.test(r.www) ? r.www : 'https://' + r.www} target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1 text-[10px] font-bold hover:opacity-80 transition-opacity"
-              style={{ color: '#a3abff' }}>
+              style={{ color: 'var(--kor-vaalea)' }}>
               <Globe size={10} /> {t('common.website')}
             </a>
           )}
@@ -741,7 +741,7 @@ function ChainListCard({ chain, onClick }: {
         )}
         <div className="absolute top-2 right-2">
           <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-white"
-            style={{ background: 'rgba(107,118,255,.88)' }}>
+            style={{ background: 'rgba(var(--kor-rgb),.88)' }}>
             📍 {chain.locations.length}
           </span>
         </div>
@@ -750,7 +750,7 @@ function ChainListCard({ chain, onClick }: {
         <h3 className="font-black text-white text-[15px] md:text-sm leading-tight">{r.name}</h3>
         {/* Rivinsisäinen muoto (pieni alkukirjain): common.show_all on painikkeen
             teksti 'Näytä kaikki', tässä se jatkaa lausetta "3 sijaintia · …". */}
-        <p className="text-[11px] font-bold mt-0.5" style={{ color: '#a3abff' }}>{chain.locations.length} {t('restaurants.locations')} · {t('restaurants.show_all_inline')}</p>
+        <p className="text-[11px] font-bold mt-0.5" style={{ color: 'var(--kor-vaalea)' }}>{chain.locations.length} {t('restaurants.locations')} · {t('restaurants.show_all_inline')}</p>
       </div>
     </button>
   )
@@ -782,7 +782,7 @@ function ChainDetailSheet({ chain, distMap, onClose, onShowOnMap }: {
           style={{ borderBottom: '1px solid rgba(255,255,255,.07)' }}>
           <div>
             <h2 className="font-black text-white text-xl leading-tight">{chain.displayName}</h2>
-            <p className="text-[13px] mt-1 font-bold" style={{ color: '#a3abff' }}>📍 {chain.locations.length} {t('restaurants.locations_in_helsinki')}</p>
+            <p className="text-[13px] mt-1 font-bold" style={{ color: 'var(--kor-vaalea)' }}>📍 {chain.locations.length} {t('restaurants.locations_in_helsinki')}</p>
           </div>
           <button onClick={onClose} aria-label={t('common.close')} className="p-2 rounded-full text-white/40 hover:text-white shrink-0 ml-2"
             style={{ background: 'rgba(255,255,255,.08)' }}>
@@ -811,8 +811,8 @@ function ChainDetailSheet({ chain, distMap, onClose, onShowOnMap }: {
                       </span>
                     )}
                     {dist !== undefined && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-[#a3abff]"
-                        style={{ background: 'rgba(107,118,255,.12)' }}>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full text-[color:var(--kor-vaalea)]"
+                        style={{ background: 'rgba(var(--kor-rgb),.12)' }}>
                         {fmtDist(dist)}
                       </span>
                     )}
@@ -848,7 +848,7 @@ function ChainDetailSheet({ chain, distMap, onClose, onShowOnMap }: {
                   {r.www && (
                     <a href={/^https?:\/\//i.test(r.www) ? r.www : 'https://' + r.www} target="_blank" rel="noopener noreferrer"
                       className="flex items-center gap-1 text-[10px] font-bold hover:opacity-80 transition-opacity"
-                      style={{ color: '#a3abff' }}>
+                      style={{ color: 'var(--kor-vaalea)' }}>
                       <Globe size={10} /> {t('common.website')}
                     </a>
                   )}
@@ -919,8 +919,8 @@ function SubCatGrid({ restType, onSelect }: {
           <button onClick={() => onSelect('kaikki')}
             className="flex flex-col items-center justify-center gap-2 md:gap-1.5 min-h-[84px] md:min-h-0 rounded-[16px] py-4 px-1 transition-transform active:scale-95"
             style={{
-              background: 'radial-gradient(120% 100% at 50% 0%, rgba(107,118,255,.22), rgba(255,255,255,.03) 70%)',
-              border: '1px solid rgba(107,118,255,.28)',
+              background: 'radial-gradient(120% 100% at 50% 0%, rgba(var(--kor-rgb),.22), rgba(255,255,255,.03) 70%)',
+              border: '1px solid rgba(var(--kor-rgb),.28)',
             }}>
             <span className="text-[28px] md:text-[26px] leading-none">🍽</span>
             <span className="text-[12px] md:text-[11px] font-black text-white/85 text-center leading-tight">{t('common.all')}</span>
@@ -971,7 +971,7 @@ function TypeTabs({ active, onChange }: { active: RestType; onChange: (id: RestT
             className={`shrink-0 flex items-center gap-2 rounded-full h-11 px-[18px] text-[14px] md:h-auto md:px-4 md:py-2.5 md:text-[13.5px] font-black transition-all active:scale-[.97] ${
               isActive ? 'text-white' : 'text-white/35 bg-white/5 hover:bg-white/8 hover:text-white/65'
             }`}
-            style={isActive ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 4px 16px -4px rgba(91,101,230,.4)', letterSpacing: '-0.01em' } : { letterSpacing: '-0.01em' }}>
+            style={isActive ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),.4)', letterSpacing: '-0.01em' } : { letterSpacing: '-0.01em' }}>
             <span className="hidden sm:inline text-[16px] leading-none">{tab.emoji}</span>
             {t(tab.tKey)}
           </button>
@@ -1052,7 +1052,7 @@ function SortFilterRow({ open, nearby, byReviews, minRating, count, onOpen, onNe
   onMinRating: (v: number | null) => void
 }) {
   const { t } = useLanguage()
-  const on  = { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff' }
+  const on  = { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
   const off = { background: 'rgba(255,255,255,.06)', color: 'rgba(255,255,255,.5)' }
   const pill = 'shrink-0 px-3 py-1.5 text-[12px] sm:px-4 sm:py-2 sm:text-sm rounded-full font-bold transition-all'
   return (
@@ -1518,7 +1518,7 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
             ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 4 }}>
-            <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+            <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
             {/* Ilman ellipsiä: kolme pistettä on kartan tekstissä (map.loading_rests),
                 tässä spinneri hoitaa saman viestin eikä pisteitä ole koskaan ollut. */}
             <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)', letterSpacing: '-0.01em' }}>{t('restaurants.loading_short')}</span>
@@ -1533,7 +1533,7 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
           <p className="text-white font-black">{t('restaurants.error')}</p>
           <button onClick={() => window.location.reload()}
             className="rounded-xl px-5 py-3 font-black text-white"
-            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
             {t('common.retry')}
           </button>
         </div>
@@ -1581,7 +1581,7 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                     <SubCatGrid restType={restType} onSelect={(id) => avaaKategoria(id, 'arkki')} />
                     <button type="button" onClick={() => setSubCat('kaikki')}
                       className="w-full h-14 rounded-[18px] text-[17px] font-extrabold"
-                      style={{ background: 'rgba(107,118,255,.1)', border: '1.5px solid rgba(107,118,255,.55)', color: '#c9cdff' }}>
+                      style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.55)', color: 'var(--kor-vaalea2)' }}>
                       {t('rfeed.all_places').replace('{n}', String(typePool.length))} →
                     </button>
                   </div>
@@ -1650,8 +1650,8 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                   <span className="text-5xl">🍽</span>
                   <p className="text-white/40 font-bold">{t('discover.no_filter_match')}</p>
                   <button onClick={clearFilter}
-                    className="text-sm font-bold px-4 py-2 rounded-xl border text-[#6b76ff]"
-                    style={{ borderColor: 'rgba(107,118,255,.3)' }}>
+                    className="text-sm font-bold px-4 py-2 rounded-xl border text-[color:var(--kor)]"
+                    style={{ borderColor: 'rgba(var(--kor-rgb),.3)' }}>
                     {t('common.show_all')}
                   </button>
                 </div>
@@ -1716,8 +1716,8 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                   <span className="text-5xl">🍽</span>
                   <p className="text-white/40 font-bold">{t('discover.no_filter_match')}</p>
                   <button onClick={clearFilter}
-                    className="text-sm font-bold px-4 py-2 rounded-xl border text-[#6b76ff]"
-                    style={{ borderColor: 'rgba(107,118,255,.3)' }}>
+                    className="text-sm font-bold px-4 py-2 rounded-xl border text-[color:var(--kor)]"
+                    style={{ borderColor: 'rgba(var(--kor-rgb),.3)' }}>
                     {t('common.show_all')}
                   </button>
                 </div>
@@ -1757,7 +1757,7 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
               ))}
               <button type="button" onClick={() => { setSelausAuki(false); setSubCat('kaikki') }}
                 className="flex flex-col items-center justify-center gap-2 min-h-[92px] rounded-[16px] py-3 px-1 active:scale-95 transition-transform"
-                style={{ background: 'radial-gradient(120% 100% at 50% 0%, rgba(107,118,255,.22), rgba(255,255,255,.03) 70%)', border: '1px solid rgba(107,118,255,.28)' }}>
+                style={{ background: 'radial-gradient(120% 100% at 50% 0%, rgba(var(--kor-rgb),.22), rgba(255,255,255,.03) 70%)', border: '1px solid rgba(var(--kor-rgb),.28)' }}>
                 <span aria-hidden className="text-[30px] leading-none">🍽</span>
                 <span className="text-[15px] font-extrabold text-white/90 text-center leading-tight">{t('common.all')}</span>
               </button>

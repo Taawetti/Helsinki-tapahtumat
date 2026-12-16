@@ -72,12 +72,12 @@ export default async function JaettuSuunnitelmaSivu({ params }: Props) {
   // Tunnuslukumerkit, kartta, reittiohjeet, toinen nappi ja selitystekstit
   // poistuivat; alatunniste on piilossa (components/Footer).
   return (
-    <main className="min-h-screen text-white" style={{ background: '#0a0a0c' }}>
+    <main className="teema-mv min-h-screen text-white" style={{ background: '#0a0a0c' }}>
       <div className="max-w-md mx-auto px-4 py-5 sm:py-10">
         <div className="rounded-[28px] p-5 sm:p-6"
           style={{
             border: '1px solid rgba(255,255,255,.1)',
-            background: 'radial-gradient(120% 60% at 15% 0%, rgba(107,118,255,.22) 0%, rgba(107,118,255,.06) 45%, rgba(255,255,255,.02) 100%)',
+            background: 'radial-gradient(120% 60% at 15% 0%, rgba(var(--kor-rgb),.22) 0%, rgba(var(--kor-rgb),.06) 45%, rgba(255,255,255,.02) 100%)',
           }}>
           <div className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -87,7 +87,7 @@ export default async function JaettuSuunnitelmaSivu({ params }: Props) {
           <h1 className="font-black text-[30px] leading-[1.1] mt-4" style={{ letterSpacing: '-0.02em' }}>
             {rivi.otsikko || 'Suunnitelma'}
           </h1>
-          {rivi.paiva && <p className="font-bold text-[17px] mt-1.5" style={{ color: '#a3abff' }}>{paiva}</p>}
+          {rivi.paiva && <p className="font-bold text-[17px] mt-1.5" style={{ color: 'var(--kor-vaalea)' }}>{paiva}</p>}
 
           <div className="mt-4 mb-5 pt-2" style={{ borderTop: '1px solid rgba(255,255,255,.08)' }}>
             <JaettuAskeleet askeleet={rivi.askeleet} paiva={rivi.paiva} />

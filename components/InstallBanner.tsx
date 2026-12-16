@@ -85,7 +85,7 @@ export default function InstallBanner({ odotaSelausta = false }: {
   const lataaHref = lang === 'en' ? '/en/download' : '/lataa'
 
   return (
-    <div className="fixed bottom-24 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-80 z-40 bg-[#131a2e] border border-[#6b76ff]/40 rounded-2xl p-4 shadow-2xl shadow-black/60 animate-slide-up">
+    <div className="fixed bottom-24 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-80 z-40 bg-[#131a2e] border border-[color:var(--kor)]/40 rounded-2xl p-4 shadow-2xl shadow-black/60 animate-slide-up">
       <div className="flex items-start gap-3">
         {/* Oikea sovelluskuvake eikä kirjain: banneri kehottaa asentamaan
             sovelluksen, joten sen on näytettävä se kuvake joka kotinäytölle
@@ -100,7 +100,7 @@ export default function InstallBanner({ odotaSelausta = false }: {
               <p className="text-white/50 text-xs mt-0.5">{t('install.desc')}</p>
               <button
                 onClick={handleInstall}
-                className="mt-3 flex items-center gap-1.5 bg-[#6b76ff] hover:bg-[#5059e6] text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors"
+                className="mt-3 flex items-center gap-1.5 bg-[color:var(--kor)] hover:bg-[color:var(--kor2)] text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors"
               >
                 <Download size={12} />
                 {t('install.button')}
@@ -111,11 +111,11 @@ export default function InstallBanner({ odotaSelausta = false }: {
           {muoto === 'ios' && (
             <>
               <p className="text-white/50 text-xs mt-0.5 leading-relaxed">
-                <Share size={11} className="inline -mt-0.5 mr-1 text-[#a3abff]" />
+                <Share size={11} className="inline -mt-0.5 mr-1 text-[color:var(--kor-vaalea)]" />
                 {t('install.ios_hint')}
               </p>
               <Link href={lataaHref} onClick={handleDismiss}
-                className="mt-2.5 inline-flex items-center gap-1.5 text-[#a3abff] hover:text-white text-xs font-bold transition-colors">
+                className="mt-2.5 inline-flex items-center gap-1.5 text-[color:var(--kor-vaalea)] hover:text-white text-xs font-bold transition-colors">
                 {t('install.guide')} →
               </Link>
             </>
@@ -124,11 +124,11 @@ export default function InstallBanner({ odotaSelausta = false }: {
           {muoto === 'inapp' && (
             <>
               <p className="text-white/50 text-xs mt-0.5 leading-relaxed">
-                <ExternalLink size={11} className="inline -mt-0.5 mr-1 text-[#a3abff]" />
+                <ExternalLink size={11} className="inline -mt-0.5 mr-1 text-[color:var(--kor-vaalea)]" />
                 {t('install.inapp_hint')}
               </p>
               <Link href={lataaHref} onClick={handleDismiss}
-                className="mt-2.5 inline-flex items-center gap-1.5 text-[#a3abff] hover:text-white text-xs font-bold transition-colors">
+                className="mt-2.5 inline-flex items-center gap-1.5 text-[color:var(--kor-vaalea)] hover:text-white text-xs font-bold transition-colors">
                 {t('install.guide')} →
               </Link>
             </>

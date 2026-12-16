@@ -345,6 +345,11 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
   })()
 
   return (
+    <>
+    {/* Suunnitelmasivu on TUMMA. Valkoinen sivu kokeiltiin 16.12.2026 ja
+        omistaja palasi tummaan ("muutetaan tummaksi"); ilme tulee sinisistä
+        viivoista ja kellonajoista. Arkit ja valitsimet ovat main-elementin
+        ulkopuolella. */}
     <main className="max-w-3xl mx-auto px-4 pt-5 pb-28 space-y-5">
       <h1 className="font-black text-white text-[22px]" style={{ letterSpacing: '-0.02em' }}>
         🗓 {t('nav.suunnitelma')}
@@ -378,9 +383,15 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                 {([['tapahtuma', '🎟', 'plan.pick_event'], ['ravintola', '🍽', 'plan.pick_food']] as const).map(([v, emoji, avain]) => (
                   <button key={v} type="button" onClick={() => avaaLisays(v)}
                     className="flex flex-col items-center justify-center gap-2 min-h-[104px] rounded-[18px] active:scale-95 transition-transform"
-                    style={{ background: 'linear-gradient(150deg,rgba(107,118,255,.28),rgba(80,89,230,.14))', border: '1px solid rgba(107,118,255,.45)' }}>
+                    // Sivun kaksi päävalintaa: puhelimen teemassa tumma laatta ja
+                    // sininen liukureunus (sama ilme kuin valitulla lapulla).
+                    // Harmaa läpikuultava laatikko näytti ankealta (omistaja
+                    // 16.12.2026: "harmaat laatikot ovat masentavan näköisiä")
+                    // ja valkoinen täyttö oli osa "sieluttomaksi" jäänyttä
+                    // mustavalkoista kokeilua.
+                    style={{ background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }}>
                     <span aria-hidden className="text-[32px] leading-none">{emoji}</span>
-                    <span className="text-[17px] font-extrabold text-white">{t(avain)}</span>
+                    <span className="text-[17px] font-extrabold">{t(avain)}</span>
                   </button>
                 ))}
               </div>
@@ -402,14 +413,14 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
           {runkoAktiivinen && (
             <button onClick={vaihdaIlta}
               className="flex items-center justify-center gap-2 w-full h-12 -mt-1 rounded-[16px] font-black text-[15px] transition-transform active:scale-[.99]"
-              style={{ border: '1px solid rgba(107,118,255,.35)', background: 'rgba(107,118,255,.08)', color: '#c7caff' }}>
+              style={{ border: '1px solid rgba(var(--kor-rgb),.35)', background: 'rgba(var(--kor-rgb),.08)', color: 'var(--kor-vaalea2)' }}>
               🔀 {t('plan.vaihda_ilta')}
             </button>
           )}
 
           {/* Otsikko + päivä + aloitusaika (työpöytä; puhelimella nimi on
               jakonapin yllä ja päivä PaivaRivissä) */}
-          <div className="hidden md:block space-y-3 rounded-2xl p-4" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' }}>
+          <div className="hidden md:block space-y-3 rounded-2xl p-4" style={{ background: 'rgba(var(--vasta-rgb),.04)', border: '1px solid rgba(var(--vasta-rgb),.08)' }}>
             <input
               value={suunnitelma.otsikko}
               onChange={(e) => asetaOtsikko(e.target.value)}
@@ -445,7 +456,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
               const viivaYlle = raahaus && !raahattava && indeksiIlman === raahaus.kohde && raahaus.kohde !== raahaus.lahto
               return (
                 <div key={r.askel.id}>
-                  {viivaYlle && <div className="h-0.5 rounded-full my-1" style={{ background: '#6b76ff' }} />}
+                  {viivaYlle && <div className="h-0.5 rounded-full my-1" style={{ background: 'var(--kor)' }} />}
                   {r.kavelyMin !== undefined && !raahaus && (
                     /* Siirtymä on napautettava: valitsin hakee oikeat ajat
                        (kävely/julkiset/pyörä) Digitransitista ja valinta
@@ -455,7 +466,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                     <div className="pl-[58px] md:pl-14 py-1">
                       <button onClick={() => setKulkutapaAuki(r.askel.id)}
                         className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-bold text-white/70 hover:text-white transition-all active:scale-95"
-                        style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.13)' }}>
+                        style={{ background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.13)' }}>
                         <span>{KULKUTAPA_META[r.askel.kulkutapa ?? 'kavely'].emoji} {r.kavelyMin} min{' '}
                         {t(KULKUTAPA_META[r.askel.kulkutapa ?? 'kavely'].riviAvain as Parameters<typeof t>[0])}</span>
                         <ChevronDown size={12} className="text-white/45" />
@@ -471,18 +482,18 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                   <div className="flex gap-3.5 md:block">
                   <div className="md:hidden flex flex-col items-center w-11 shrink-0">
                     {r.askel.ankkuriISO ? (
-                      <span className="text-[13px] font-black pt-[18px]" style={{ color: '#a3abff' }}>{r.klo}</span>
+                      <span className="text-[13px] font-black pt-[18px]" style={{ color: 'var(--kor-vaalea)' }}>{r.klo}</span>
                     ) : (
                       <button onClick={() => setAikaAuki(r.askel.id)} aria-label={t('plan.start')}
-                        className="text-[13px] font-black pt-[18px] min-h-11" style={{ color: '#a3abff' }}>{r.klo}</button>
+                        className="text-[13px] font-black pt-[18px] min-h-11" style={{ color: 'var(--kor-vaalea)' }}>{r.klo}</button>
                     )}
-                    <span className="flex-1 w-0.5 mt-2 rounded-full" style={{ background: i < sovitetut.length - 1 ? 'rgba(107,118,255,.3)' : 'transparent' }} />
+                    <span className="flex-1 w-0.5 mt-2 rounded-full" style={{ background: i < sovitetut.length - 1 ? 'rgba(var(--kor-rgb),.3)' : 'transparent' }} />
                   </div>
                   <div data-askel-id={r.askel.id}
                     className="flex gap-0 md:gap-2 rounded-2xl p-0 md:p-3 items-stretch md:items-start overflow-hidden md:overflow-visible flex-1 min-w-0 mb-3 md:mb-0"
                     style={{
-                      background: raahattava ? 'rgba(30,32,44,.98)' : 'rgba(255,255,255,.04)',
-                      border: `1px solid ${r.varoitus ? 'rgba(255,159,67,.4)' : raahattava ? 'rgba(107,118,255,.5)' : 'rgba(255,255,255,.08)'}`,
+                      background: raahattava ? 'var(--kortti-nosto)' : 'var(--askel-pohja)',
+                      border: `1px solid ${r.varoitus ? 'rgba(255,159,67,.4)' : raahattava ? 'rgba(var(--kor-rgb),.5)' : 'var(--askel-reuna)'}`,
                       transform: raahattava ? `translateY(${raahaus!.dy}px) scale(1.02)` : undefined,
                       boxShadow: raahattava ? '0 14px 34px -8px rgba(0,0,0,.7)' : undefined,
                       zIndex: raahattava ? 10 : undefined,
@@ -504,11 +515,11 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                         mobiilissa aika on kortin vasemmalla puolella). */}
                     <div className="hidden md:block shrink-0 w-[52px] text-center self-center">
                       {r.askel.ankkuriISO ? (
-                        <span className="block text-[#a3abff] font-black text-[14px]">{r.klo}</span>
+                        <span className="block text-[color:var(--kor-vaalea)] font-black text-[14px]">{r.klo}</span>
                       ) : (
                         <>
                           <button onClick={() => setAikaAuki(r.askel.id)}
-                            className="w-[52px] text-[#a3abff] font-black text-[13px] text-center border border-white/10 rounded-lg py-1 bg-white/4">
+                            className="w-[52px] text-[color:var(--kor-vaalea)] font-black text-[13px] text-center border border-white/10 rounded-lg py-1 bg-white/4">
                             {r.klo}
                           </button>
                           {!r.askel.kasinKlo && (
@@ -522,7 +533,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                       <img src={r.askel.kuva} alt="" loading="lazy" className="w-14 self-stretch rounded-none md:w-12 md:h-12 md:self-auto md:rounded-xl object-cover shrink-0" />
                     ) : (
                       /* Kuvaton askel: mobiilin 56 px kaista roolin emojilla */
-                      <div className="md:hidden w-14 shrink-0 self-stretch flex items-center justify-center text-[20px]" style={{ background: 'rgba(107,118,255,.12)' }} aria-hidden>
+                      <div className="md:hidden w-14 shrink-0 self-stretch flex items-center justify-center text-[20px]" style={{ background: 'rgba(var(--kor-rgb),.12)' }} aria-hidden>
                         {askeleenEmoji(r.askel)}
                       </div>
                     )}
@@ -560,7 +571,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
             })}
             {/* Pudotusviiva listan loppuun */}
             {raahaus && raahaus.kohde >= sovitetut.length - 1 && raahaus.kohde !== raahaus.lahto && (
-              <div className="h-0.5 rounded-full my-1" style={{ background: '#6b76ff' }} />
+              <div className="h-0.5 rounded-full my-1" style={{ background: 'var(--kor)' }} />
             )}
           </div>
 
@@ -568,7 +579,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
               (tapahtuma, ravintola, baari tai oma askel). */}
           <button onClick={() => avaaLisays('valinta')} aria-haspopup="dialog"
             className="md:hidden flex items-center justify-center gap-2 w-full h-14 rounded-[16px] font-black text-[16px] transition-transform active:scale-[.99]"
-            style={{ border: '1px dashed rgba(107,118,255,.55)', background: 'rgba(107,118,255,.08)', color: '#c7caff' }}>
+            style={{ border: '1.5px solid var(--kor)', background: 'transparent', color: 'var(--kor-vaalea2)' }}>
             + {t('plan.add_any')}
           </button>
 
@@ -582,11 +593,11 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                 onChange={(e) => asetaOtsikko(e.target.value)}
                 placeholder={t('plan.title_ph_short')}
                 aria-label={t('plan.title_ph')}
-                className="w-full h-12 px-4 rounded-[14px] bg-white/5 border border-white/10 text-white font-bold text-[16px] placeholder:text-white/30 focus:outline-none focus:border-[#6b76ff]"
+                className="w-full h-12 px-4 rounded-[14px] bg-white/5 border border-white/10 text-white font-bold text-[16px] placeholder:text-white/30 focus:outline-none focus:border-[color:var(--kor)]"
               />
               <button onClick={jaa} disabled={jakoTila === 'busy'}
                 className="flex items-center justify-center gap-2.5 w-full h-14 rounded-[16px] font-black text-white text-[16px] transition-all active:scale-[.99] disabled:opacity-60"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 12px 32px -8px rgba(91,101,230,.55)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.55)' }}>
                 {jakoTila === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Share2 size={20} />}
                 {jakoTila === 'busy' ? t('plan.sharing') : t('plan.share_friends')}
               </button>
@@ -605,7 +616,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
               <a href={reittiUrl} target="_blank" rel="noopener noreferrer"
                 onClick={() => track('external_click', { surface: 'plan', label: 'reittiohjeet' })}
                 className="flex-1 min-w-0 h-11 px-2 rounded-xl text-[14px] font-bold border border-white/10 text-white/75 flex items-center justify-center gap-1.5">
-                <Navigation size={14} className="shrink-0" /><span className="truncate">{t('plan.directions')}</span>
+                <span className="truncate">{t('plan.directions')}</span>
               </a>
             )}
             <button type="button" onClick={() => { if (confirm(t('plan.clear_confirm'))) tyhjennaSuunnitelma() }}
@@ -635,7 +646,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
           <div className="hidden md:flex items-center gap-2 flex-wrap">
             <button onClick={jaa} disabled={jakoTila === 'busy'}
               className="hidden md:flex items-center gap-2 px-5 py-3 rounded-xl font-black text-white text-[14px] transition-all active:scale-95 disabled:opacity-60"
-              style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 8px 20px -6px rgba(91,101,230,.6)' }}>
+              style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 8px 20px -6px rgba(var(--kor-hehku-rgb),.6)' }}>
               {jakoTila === 'busy' ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
               {jakoTila === 'busy' ? t('plan.sharing') : t('plan.share')}
             </button>
@@ -660,6 +671,8 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
             onUusi={tyhja ? undefined : luoUusi} uusiEstetty={taynna} />
         </div>
       )}
+
+    </main>
 
       <LisaaAskelSheet vaihe={lisaaVaihe} onVaihe={setLisaaVaihe} suunnitelma={suunnitelma} sovitetut={sovitetut} paiva={paiva} nyt={lisaysNyt}
         onSiirryOsioon={onSiirryOsioon}
@@ -736,7 +749,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
         guideSlug={avattuPaikka?.guideSlug ?? ''}
         onClose={() => setAvattuPaikka(null)}
       />
-    </main>
+    </>
   )
 }
 
@@ -767,7 +780,7 @@ function TyhjaTila({ onSiirry, rungot, onOta }: { onSiirry?: (osio: 'discover' |
     <div className="space-y-2.5 text-center md:text-left">
       <button onClick={() => onSiirry?.('discover')}
         className="px-6 py-3 rounded-xl font-black text-white text-[14px] transition-all active:scale-95"
-        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 8px 20px -6px rgba(91,101,230,.6)' }}>
+        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 8px 20px -6px rgba(var(--kor-hehku-rgb),.6)' }}>
         🎟 {t('plan.empty_browse_events')}
       </button>
     </div>
@@ -795,12 +808,12 @@ function TyhjaTila({ onSiirry, rungot, onOta }: { onSiirry?: (osio: 'discover' |
         {/* Haamuesimerkki — katkoviivakehys ja himmeä indigopohja erottavat
             sen oikeasta sisällöstä, ESIMERKKI-merkki sanoo sen ääneen. */}
         <div className="mt-5 md:mt-0 rounded-3xl p-4 pt-3"
-          style={{ border: '1px dashed rgba(107,118,255,.4)', background: 'rgba(107,118,255,.06)' }}>
-          <p className="text-[10px] font-black uppercase tracking-[.16em] mb-2.5" style={{ color: '#a3abff' }}>
+          style={{ border: '1px dashed rgba(var(--kor-rgb),.4)', background: 'rgba(var(--kor-rgb),.06)' }}>
+          <p className="text-[10px] font-black uppercase tracking-[.16em] mb-2.5" style={{ color: 'var(--kor-vaalea)' }}>
             {t('plan.empty_example')}
           </p>
           <div className="relative">
-            <div className="absolute left-[13px] top-6 bottom-6 w-px" style={{ background: 'rgba(255,255,255,.12)' }} />
+            <div className="absolute left-[13px] top-6 bottom-6 w-px" style={{ background: 'rgba(var(--vasta-rgb),.12)' }} />
             <div className="space-y-2">
               {ESIMERKKI_PISTEET.map((e, i) => (
                 <div key={e.nimi} className="animate-askel-esiin" style={{ animationDelay: `${i * 140}ms` }}>
@@ -813,14 +826,14 @@ function TyhjaTila({ onSiirry, rungot, onOta }: { onSiirry?: (osio: 'discover' |
                   <div className="flex gap-3 items-center">
                     <span className="shrink-0 w-7 flex justify-center">
                       <span className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-black text-white"
-                        style={{ background: '#6b76ff', border: '2px solid rgba(255,255,255,.28)', boxShadow: '0 2px 10px rgba(0,0,0,.4)' }}>
+                        style={{ background: 'var(--kor)', border: '2px solid rgba(var(--vasta-rgb),.28)', boxShadow: '0 2px 10px rgba(0,0,0,.4)' }}>
                         {i + 1}
                       </span>
                     </span>
                     <button onClick={() => onSiirry?.(e.osio)}
                       className="min-w-0 flex-1 text-left flex gap-3 items-center rounded-2xl p-3 transition-all active:scale-[.98] hover:border-white/20"
-                      style={{ background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.09)' }}>
-                      <span className="shrink-0 w-[46px] text-center text-[#a3abff] font-black text-[14px]">{e.klo}</span>
+                      style={{ background: 'rgba(var(--vasta-rgb),.05)', border: '1px solid rgba(var(--vasta-rgb),.09)' }}>
+                      <span className="shrink-0 w-[46px] text-center text-[color:var(--kor-vaalea)] font-black text-[14px]">{e.klo}</span>
                       <span className="min-w-0 flex-1 font-bold text-white/85 text-[14px]">
                         {e.emoji} {t(e.nimi as Parameters<typeof t>[0])}
                       </span>
@@ -839,7 +852,7 @@ function TyhjaTila({ onSiirry, rungot, onOta }: { onSiirry?: (osio: 'discover' |
           </div>
           {/* Ainoa rivi joka kertoo esimerkin olevan napautettava — täysi
               aksenttiväri ja 13 px, ettei se huku. */}
-          <p className="text-center text-[13px] font-bold mt-3" style={{ color: '#a3abff' }}>
+          <p className="text-center text-[13px] font-bold mt-3" style={{ color: 'var(--kor-vaalea)' }}>
             {t('plan.empty_hint')}
           </p>
         </div>
@@ -861,7 +874,7 @@ function RunkoLista({ rungot, onOta }: { rungot: Runko[]; onOta: (r: Runko) => v
   const tanaan = helsinkiToday()
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="text-[12px] font-bold uppercase pt-1" style={{ color: 'rgba(255,255,255,.4)', letterSpacing: '.08em' }}>{t('plan.templates_heading')}</p>
+      <p className="text-[12px] font-bold uppercase pt-1" style={{ color: 'rgba(var(--vasta-rgb),.4)', letterSpacing: '.08em' }}>{t('plan.templates_heading')}</p>
       {rungot.map((r, i) => {
         const sov = sovitaAjat({ otsikko: '', paiva: r.paiva, askeleet: r.askeleet.map((a, j) => ({ ...a, id: `r${j}` })) }, new Date())
         const eka = sov[0], vika = sov[sov.length - 1]
@@ -872,7 +885,7 @@ function RunkoLista({ rungot, onOta }: { rungot: Runko[]; onOta: (r: Runko) => v
           // -ehdotusta (tänään + huomenna) jakavat saman id:n.
           <button key={`${r.id}-${r.paiva}-${i}`} onClick={() => onOta(r)}
             className="flex items-center gap-3.5 w-full text-left p-4 rounded-[18px] text-white transition-transform active:scale-[.99]"
-            style={{ border: '1px solid rgba(107,118,255,.25)', background: 'rgba(107,118,255,.07)' }}>
+            style={{ border: '1px solid rgba(var(--kor-rgb),.25)', background: 'rgba(var(--kor-rgb),.07)' }}>
             <span className="text-[30px] leading-none shrink-0">{r.emoji}</span>
             <span className="flex flex-col gap-[3px] min-w-0 flex-1">
               {/* flex-wrap: kun otsikko + merkki eivät mahdu riville (390 px),
@@ -882,14 +895,14 @@ function RunkoLista({ rungot, onOta }: { rungot: Runko[]; onOta: (r: Runko) => v
                 <span className="text-[16px] font-black leading-tight" style={{ letterSpacing: '-0.01em' }}>{t(r.otsikkoAvain)}</span>
                 {huomenna && (
                   <span className="shrink-0 text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full"
-                    style={{ background: 'rgba(107,118,255,.18)', color: '#c7caff', letterSpacing: '.06em' }}>
+                    style={{ background: 'rgba(var(--kor-rgb),.18)', color: 'var(--kor-vaalea2)', letterSpacing: '.06em' }}>
                     {t('date.tomorrow')}
                   </span>
                 )}
               </span>
-              <span className="text-[13px] font-semibold truncate" style={{ color: 'rgba(255,255,255,.55)' }}>{sub}</span>
+              <span className="text-[13px] font-semibold truncate" style={{ color: 'rgba(var(--vasta-rgb),.55)' }}>{sub}</span>
             </span>
-            <span className="shrink-0 text-[13px] font-black" style={{ color: '#a3abff' }}>{t('plan.template_use')} →</span>
+            <span className="shrink-0 text-[13px] font-black" style={{ color: 'var(--kor-vaalea)' }}>{t('plan.template_use')} →</span>
           </button>
         )
       })}
@@ -912,13 +925,13 @@ function AskelInfo({ askel }: { askel: { viiteId?: string; kuvaus?: string; link
       <div className="flex gap-3">
         {askel.linkki && (
           <a href={askel.linkki} target="_blank" rel="noopener noreferrer"
-            className="text-[12.5px] font-black" style={{ color: '#a3abff' }}>
+            className="text-[12.5px] font-black" style={{ color: 'var(--kor-vaalea)' }}>
             {t('common.more_info')} →
           </a>
         )}
         {omaSivu && (
           <a href={`/e/${encodeURIComponent(askel.viiteId!)}`} target="_blank" rel="noopener"
-            className="text-[12.5px] font-black" style={{ color: '#a3abff' }}>
+            className="text-[12.5px] font-black" style={{ color: 'var(--kor-vaalea)' }}>
             {t('detail.read_more')} →
           </a>
         )}

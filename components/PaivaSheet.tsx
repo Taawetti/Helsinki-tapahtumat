@@ -62,7 +62,7 @@ export default function PaivaSheet({ open, onClose, dateFilter, customDate, onPi
               <button key={d} type="button" onClick={() => onPika(d)} aria-pressed={on}
                 className={`h-[54px] rounded-2xl text-[17px] font-extrabold text-white ${i === 0 ? 'col-span-2' : ''}`}
                 style={on
-                  ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }
+                  ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
                   : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
                 {label}
               </button>
@@ -93,7 +93,7 @@ function Kellonaika({ alkaen, tunnit, naytaNyt, onAlkaen }: Pick<Props, 'alkaen'
   const [auki, setAuki] = useState(false)
   const klo = (h: number) => `${h}${lang === 'en' ? ':' : '.'}00`
   const valinta = (on: boolean) => on
-    ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }
+    ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
     : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }
   const kloLuokka = 'h-12 rounded-2xl text-[17px] font-extrabold text-white'
   const arvo = alkaen === null ? t('feed.time_all') : alkaen === 'nyt' ? t('feed.time_now') : t('feed.time_from').replace('{klo}', klo(alkaen))
@@ -168,8 +168,8 @@ export function Kalenteri({ lang, valittu, onValitse }: { lang: 'fi' | 'en'; val
             <button key={paiva} type="button" disabled={mennyt} onClick={() => onValitse(paiva)} aria-pressed={on}
               className="h-11 rounded-xl text-[17px] font-bold disabled:opacity-25"
               style={on
-                ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff' }
-                : { color: '#fff', boxShadow: paiva === tanaan ? 'inset 0 0 0 1.5px rgba(107,118,255,.7)' : undefined }}>
+                ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+                : { color: '#fff', boxShadow: paiva === tanaan ? 'inset 0 0 0 1.5px rgba(var(--kor-rgb),.7)' : undefined }}>
               {d}
             </button>
           )

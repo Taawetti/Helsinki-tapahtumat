@@ -151,9 +151,9 @@ function JaettuAskelPaneeli({ askel, paiva, onClose }: { askel: JaettuAskelDTO |
               {askel.ankkuriISO ? (
                 /* Tapahtuma: sama aikarivi kuin sovelluksen kortissa
                    ("su 6. syyskuuta klo 19.00–20.15"). */
-                <p className="text-[13.5px] font-bold text-white/85">🕐 <span style={{ color: '#a3abff' }}>{formatDateRange(askel.ankkuriISO, askel.loppuISO ?? null, 'fi')}</span></p>
+                <p className="text-[13.5px] font-bold text-white/85">🕐 <span style={{ color: 'var(--kor-vaalea)' }}>{formatDateRange(askel.ankkuriISO, askel.loppuISO ?? null, 'fi')}</span></p>
               ) : askel.klo ? (
-                <p className="text-[13.5px] font-bold text-white/85">🕐 <span style={{ color: '#a3abff' }}>klo {askel.klo}</span></p>
+                <p className="text-[13.5px] font-bold text-white/85">🕐 <span style={{ color: 'var(--kor-vaalea)' }}>klo {askel.klo}</span></p>
               ) : null}
               {(askel.paikkaNimi || askel.osoite) && (
                 <p className="text-[13.5px] font-bold text-white/85">
@@ -172,7 +172,7 @@ function JaettuAskelPaneeli({ askel, paiva, onClose }: { askel: JaettuAskelDTO |
             <div className="rounded-2xl p-3.5" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' }}>
               {viikko.map((r) => (
                 <p key={r.nimi} className="flex justify-between text-[12.5px] py-0.5 font-bold"
-                  style={{ color: r.tanaan ? '#a3abff' : 'rgba(255,255,255,.5)' }}>
+                  style={{ color: r.tanaan ? 'var(--kor-vaalea)' : 'rgba(255,255,255,.5)' }}>
                   <span className="capitalize">{r.nimi}</span><span>{r.tunnit}</span>
                 </p>
               ))}
@@ -182,7 +182,7 @@ function JaettuAskelPaneeli({ askel, paiva, onClose }: { askel: JaettuAskelDTO |
           {askel.linkki && (
             <a href={askel.linkki} target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl font-black text-white text-[14px] mt-1 transition-all active:scale-95"
-              style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 8px 20px -6px rgba(91,101,230,.6)' }}>
+              style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 8px 20px -6px rgba(var(--kor-hehku-rgb),.6)' }}>
               {t('common.more_info')} →
             </a>
           )}
@@ -211,12 +211,12 @@ export function JaettuAskeleet({ askeleet, paiva }: { askeleet: JaettuAskelDTO[]
           )}
           <button type="button" onClick={() => setValittu(a)}
             className={`w-full text-left flex items-center gap-3 py-2.5 ${i > 0 && (a.kavelyMin === undefined || a.kavelyMin === null) ? 'mt-1.5' : ''}`}>
-            <span className="shrink-0 w-14 text-[18px] font-black" style={{ color: '#a3abff' }}>{klo(a.klo)}</span>
+            <span className="shrink-0 w-14 text-[18px] font-black" style={{ color: 'var(--kor-vaalea)' }}>{klo(a.klo)}</span>
             {a.kuva ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img src={a.kuva} alt="" loading="lazy" decoding="async" className="w-[68px] h-[68px] rounded-2xl object-cover shrink-0" />
             ) : (
-              <span aria-hidden className="w-[68px] h-[68px] rounded-2xl shrink-0 flex items-center justify-center text-[28px]" style={{ background: 'rgba(107,118,255,.16)' }}>
+              <span aria-hidden className="w-[68px] h-[68px] rounded-2xl shrink-0 flex items-center justify-center text-[28px]" style={{ background: 'rgba(var(--kor-rgb),.16)' }}>
                 {ROOLI_EMOJI[a.rooli ?? ''] ?? '📍'}
               </span>
             )}
@@ -338,7 +338,7 @@ export function JaettuToiminnot({ token, otsikko, paiva, alkuKlo, askeleet }: {
     <div className="space-y-4">
       <button type="button" onClick={avaaSovelluksessa} disabled={avataan}
         className="w-full h-14 rounded-2xl font-black text-white text-[17px] transition-all active:scale-[.99] disabled:opacity-70"
-        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 12px 32px -8px rgba(91,101,230,.6)' }}>
+        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.6)' }}>
         {avataan ? t('plan.opening') : `${t('plan.open_in_app')} →`}
       </button>
       {poistoAvain && (

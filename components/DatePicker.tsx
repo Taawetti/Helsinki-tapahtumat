@@ -163,16 +163,16 @@ export default function DatePicker({ value, onChange, valueEnd, onChangeRange, s
         width: 280,
         zIndex: 9999,
         background: 'rgba(15,10,25,0.97)',
-        border: '1px solid rgba(107,118,255,0.3)',
+        border: '1px solid rgba(var(--kor-rgb),0.3)',
         backdropFilter: 'blur(24px)',
         borderRadius: 20,
-        boxShadow: '0 24px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(107,118,255,0.1)',
+        boxShadow: '0 24px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(var(--kor-rgb),0.1)',
         overflow: 'hidden',
       }}
     >
       {/* Hint when picking range end */}
       {rangeMode && pendingStart && (
-        <div style={{ padding: '10px 16px 0', textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'rgba(107,118,255,0.8)' }}>
+        <div style={{ padding: '10px 16px 0', textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'rgba(var(--kor-rgb),0.8)' }}>
           {t('date.pick_end')}
         </div>
       )}
@@ -219,20 +219,20 @@ export default function DatePicker({ value, onChange, valueEnd, onChangeRange, s
           const isSel = !rangeMode && value === dateStr
 
           let bg = 'transparent'
-          let color = isPast ? 'rgba(255,255,255,0.15)' : isToday ? '#a3abff' : 'rgba(255,255,255,0.7)'
+          let color = isPast ? 'rgba(255,255,255,0.15)' : isToday ? 'var(--kor-vaalea)' : 'rgba(255,255,255,0.7)'
           let borderRadius = 10
           let boxShadow = 'none'
 
           if (isSel) {
-            bg = 'linear-gradient(150deg,#6b76ff,#5059e6)'
-            color = '#fff'
-            boxShadow = '0 4px 12px rgba(91,101,230,0.4)'
+            bg = 'var(--kor-nappi)'
+            color = 'var(--kor-nappi-teksti)'
+            boxShadow = '0 4px 12px rgba(var(--kor-hehku-rgb),0.4)'
           } else if (isStart || isEnd) {
-            bg = 'linear-gradient(150deg,#6b76ff,#5059e6)'
-            color = '#fff'
-            boxShadow = '0 4px 12px rgba(91,101,230,0.4)'
+            bg = 'var(--kor-nappi)'
+            color = 'var(--kor-nappi-teksti)'
+            boxShadow = '0 4px 12px rgba(var(--kor-hehku-rgb),0.4)'
           } else if (isInRange) {
-            bg = 'rgba(107,118,255,0.15)'
+            bg = 'rgba(var(--kor-rgb),0.15)'
             color = '#fff'
             borderRadius = 0
           }
@@ -296,7 +296,7 @@ export default function DatePicker({ value, onChange, valueEnd, onChangeRange, s
             ? (hasSelection ? 'h-11 px-4 text-sm border-0' : 'w-11 h-11 border border-white/10')
             : btnSm ? 'px-3 py-1.5 text-xs border-0' : 'min-h-11 md:min-h-0 px-4 py-2 text-sm border-0'
         } ${hasSelection ? 'text-white' : chip ? 'text-white/70 bg-white/5' : 'text-white/35 bg-white/5 hover:bg-white/10 hover:text-white/65'}`}
-        style={hasSelection ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 4px 16px -4px rgba(91,101,230,0.5)' } : {}}
+        style={hasSelection ? { background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),0.5)' } : {}}
       >
         <Calendar size={chip ? 18 : btnSm ? 11 : 13} />
         {chip ? (hasSelection ? label : null) : !iconOnly && (label ?? placeholder ?? t('date.custom'))}

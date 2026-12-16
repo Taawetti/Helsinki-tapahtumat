@@ -33,7 +33,7 @@ export function Logo({ size = 16, className = '' }: LogoProps) {
       </span>
       <span style={{
         fontFamily: 'Inter, sans-serif', fontWeight: 900, fontSize: size * 1.3125,
-        lineHeight: 1, color: '#6b76ff', letterSpacing: '-.05em',
+        lineHeight: 1, color: 'var(--logo, var(--kor))', letterSpacing: '-.05em',
         transform: 'translateY(1px)',
       }}>
         ?

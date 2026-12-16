@@ -37,7 +37,7 @@ export default function ToastHost({ onToiminto }: { onToiminto: (tyyppi: ToastTo
         transform: 'translateX(-50%)',
         padding: '6px 6px 6px 16px',
         background: '#1a1b24',
-        border: '1px solid rgba(107,118,255,.35)',
+        border: '1px solid rgba(var(--kor-rgb),.35)',
         boxShadow: '0 12px 32px -8px rgba(0,0,0,.8)',
       }}
     >
@@ -47,7 +47,7 @@ export default function ToastHost({ onToiminto }: { onToiminto: (tyyppi: ToastTo
           type="button"
           onClick={() => { const tyyppi = toast.toiminto!.tyyppi; piilotaToast(toast.id); onToiminto(tyyppi) }}
           className="h-9 px-3.5 rounded-full text-[14px] font-black text-white"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}
+          style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}
         >
           {toast.toiminto.label}
         </button>

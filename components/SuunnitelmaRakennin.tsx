@@ -76,8 +76,8 @@ export function PaivaRivi({ paiva, onValitse, tiivis = false }: { paiva: string;
   ]
   const pika = pikat.find((x) => x.p === paiva)
   const tyyli = (on: boolean) => on
-    ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff' }
-    : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: '#fff' }
+    ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+    : { background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.1)', color: 'rgb(var(--vasta-rgb))' }
   const luokka = 'h-12 px-2 rounded-2xl text-[16px] font-extrabold whitespace-nowrap'
   const valitse = (p: string) => { setArkki(false); onValitse(p) }
   const napit = (
@@ -96,7 +96,7 @@ export function PaivaRivi({ paiva, onValitse, tiivis = false }: { paiva: string;
       {tiivis ? (
         <button type="button" onClick={() => setArkki(true)} aria-haspopup="dialog"
           className="w-full h-12 px-4 rounded-2xl flex items-center gap-2.5 text-[16px] font-extrabold text-white"
-          style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+          style={{ background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.1)' }}>
           <span aria-hidden>📅</span>
           <span className="truncate">{valittuTeksti}</span>
           <ChevronDown size={18} className="ml-auto shrink-0 opacity-70" aria-hidden />
@@ -287,15 +287,15 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
   const alaotsikko = paikkaVaihe ? t('plan.open_at').replace('{klo}', kloTeksti(paikkaSuunta.klo)) : undefined
 
   const rivi = 'w-full flex items-center gap-3 p-2 rounded-2xl text-left active:scale-[.99] transition-transform'
-  const riviTyyli = { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.08)' }
+  const riviTyyli = { background: 'rgba(var(--vasta-rgb),.05)', border: '1px solid rgba(var(--vasta-rgb),.08)' }
   const plus = (
     <span aria-hidden className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-[22px] font-black text-white"
-      style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>+</span>
+      style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>+</span>
   )
-  const tila = (teksti: string) => <p className="py-10 text-center text-[16px] font-semibold" style={{ color: 'rgba(255,255,255,.62)' }}>{teksti}</p>
+  const tila = (teksti: string) => <p className="py-10 text-center text-[16px] font-semibold" style={{ color: 'rgba(var(--vasta-rgb),.62)' }}>{teksti}</p>
   const linkki = (teksti: string, osio: 'discover' | 'restaurants') => onSiirryOsioon && (
     <button type="button" onClick={() => { sulje(); onSiirryOsioon(osio) }}
-      className="w-full h-12 mt-1 rounded-2xl text-[15px] font-extrabold" style={{ border: '1px solid rgba(107,118,255,.4)', color: '#c7caff' }}>
+      className="w-full h-12 mt-1 rounded-2xl text-[15px] font-extrabold" style={{ border: '1px solid rgba(var(--kor-rgb),.4)', color: 'var(--kor-vaalea2)' }}>
       {teksti} →
     </button>
   )
@@ -308,7 +308,7 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
             {([['tapahtuma', '🎟', 'plan.pick_event'], ['ravintola', '🍽', 'plan.pick_food'], ['kahvila', '☕', 'plan.pick_cafe'], ['baari', '🍸', 'plan.pick_bar'], ['oma', '✏️', 'plan.pick_own']] as const).map(([v, emoji, avain]) => (
               <button key={v} type="button" onClick={() => avaa(v)}
                 className={`flex flex-col items-center justify-center gap-2 min-h-[96px] rounded-[18px] active:scale-95 transition-transform ${v === 'oma' ? 'col-span-2 min-h-[72px] !flex-row' : ''}`}
-                style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+                style={{ background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.1)' }}>
                 <span aria-hidden className="text-[30px] leading-none">{emoji}</span>
                 <span className="text-[16px] font-extrabold text-white">{t(avain)}</span>
               </button>
@@ -331,11 +331,11 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
                       {kuva
                         /* eslint-disable-next-line @next/next/no-img-element */
                         ? <img src={kuva} alt="" loading="lazy" decoding="async" className="w-16 h-16 rounded-xl object-cover shrink-0" />
-                        : <span aria-hidden className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-[26px]" style={{ background: 'rgba(107,118,255,.14)' }}>🎟</span>}
+                        : <span aria-hidden className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-[26px]" style={{ background: 'rgba(var(--kor-rgb),.14)' }}>🎟</span>}
                       <span className="min-w-0 flex-1">
                         {aika && <span className="inline-block px-2 py-0.5 rounded-md text-[14px] font-black" style={{ background: '#fff', color: '#0a0a0f' }}>{aika}</span>}
                         <span className="block text-[16px] font-extrabold text-white leading-tight mt-1 line-clamp-2">{e.title}</span>
-                        <span className="block text-[14px] font-medium truncate" style={{ color: 'rgba(255,255,255,.6)' }}>📍 {e.location?.name}</span>
+                        <span className="block text-[14px] font-medium truncate" style={{ color: 'rgba(var(--vasta-rgb),.6)' }}>📍 {e.location?.name}</span>
                       </span>
                       {jo ? <span className="shrink-0 px-2 text-[14px] font-extrabold" style={{ color: '#7fe8bc' }}>✓ {t('plan.added_short')}</span> : plus}
                     </button>
@@ -361,11 +361,11 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
                       {kuva
                         /* eslint-disable-next-line @next/next/no-img-element */
                         ? <img src={kuva} alt="" loading="lazy" decoding="async" className="w-16 h-16 rounded-xl object-cover shrink-0" />
-                        : <span aria-hidden className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-[26px]" style={{ background: 'rgba(107,118,255,.14)' }}>{vaihe === 'baari' ? '🍸' : vaihe === 'kahvila' ? '☕' : '🍽'}</span>}
+                        : <span aria-hidden className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-[26px]" style={{ background: 'rgba(var(--kor-rgb),.14)' }}>{vaihe === 'baari' ? '🍸' : vaihe === 'kahvila' ? '☕' : '🍽'}</span>}
                       <span className="min-w-0 flex-1">
                         <span className="block text-[16px] font-extrabold text-white leading-tight line-clamp-2">{r.name}</span>
-                        <span className="block text-[14px] font-medium truncate mt-0.5" style={{ color: 'rgba(255,255,255,.6)' }}>{[arvosana, matka].filter(Boolean).join(' · ')}</span>
-                        {r.address && <span className="block text-[14px] font-medium truncate" style={{ color: 'rgba(255,255,255,.45)' }}>📍 {r.address}</span>}
+                        <span className="block text-[14px] font-medium truncate mt-0.5" style={{ color: 'rgba(var(--vasta-rgb),.6)' }}>{[arvosana, matka].filter(Boolean).join(' · ')}</span>
+                        {r.address && <span className="block text-[14px] font-medium truncate" style={{ color: 'rgba(var(--vasta-rgb),.45)' }}>📍 {r.address}</span>}
                       </span>
                       {plus}
                     </button>
@@ -393,10 +393,10 @@ function OmaLomake({ onLisaa }: { onLisaa: (nimi: string) => void }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (kelpaa) onLisaa(nimi) }} className="space-y-3">
       <input value={nimi} onChange={(e) => setNimi(e.target.value)} maxLength={80} autoFocus placeholder={t('plan.own_ph')}
-        className="w-full h-14 px-4 rounded-2xl bg-white/6 border border-white/12 text-white text-[17px] font-bold placeholder:text-white/30 focus:outline-none focus:border-[#6b76ff]" />
+        className="w-full h-14 px-4 rounded-2xl bg-white/6 border border-white/12 text-white text-[17px] font-bold placeholder:text-white/30 focus:outline-none focus:border-[color:var(--kor)]" />
       <button type="submit" disabled={!kelpaa}
         className="w-full h-14 rounded-2xl font-black text-white text-[16px] disabled:opacity-40"
-        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
         {t('plan.own_add')} →
       </button>
     </form>

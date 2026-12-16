@@ -102,12 +102,12 @@ export default function KulkutapaValitsin({ otsikko, mista, minne, paiva, lahtoK
                   onClick={() => kaytettavissa && onValitse(r.tapa, r.min!)}
                   className="w-full flex items-center gap-3 rounded-2xl p-3.5 text-left transition-all active:scale-[.98] disabled:opacity-40"
                   style={{
-                    background: aktiivinen ? 'rgba(107,118,255,.14)' : 'rgba(255,255,255,.05)',
-                    border: `1px solid ${aktiivinen ? 'rgba(107,118,255,.5)' : 'rgba(255,255,255,.09)'}`,
+                    background: aktiivinen ? 'rgba(var(--kor-rgb),.14)' : 'rgba(255,255,255,.05)',
+                    border: `1px solid ${aktiivinen ? 'rgba(var(--kor-rgb),.5)' : 'rgba(255,255,255,.09)'}`,
                   }}>
                   <span className="text-[20px]" aria-hidden>{r.emoji}</span>
                   <span className="flex-1 font-bold text-white/90 text-[14.5px]">{r.nimi}</span>
-                  <span className="font-black text-[15px] tabular-nums" style={{ color: kaytettavissa ? '#a3abff' : 'rgba(255,255,255,.35)' }}>
+                  <span className="font-black text-[15px] tabular-nums" style={{ color: kaytettavissa ? 'var(--kor-vaalea)' : 'rgba(255,255,255,.35)' }}>
                     {kaytettavissa ? `${r.min} min` : t('plan.mode_ei_reittia')}
                   </span>
                 </button>

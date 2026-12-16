@@ -14,7 +14,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Heart } from 'lucide-react'
+import { Heart, Send } from 'lucide-react'
 import type { Event } from '@/lib/types'
 import { VIBES } from '@/lib/types'
 import type { TranslationKey } from '@/lib/i18n'
@@ -24,6 +24,7 @@ import { formatTime, tuntematonAika, httpsKuva, affiliateUrl } from '@/lib/utils
 import { formatEventDateNumeric } from '@/lib/helsinki-time'
 import { canBuyTickets } from '@/lib/tickets'
 import { track } from '@/lib/track'
+import { jaaTapahtuma } from '@/lib/jaa-tapahtuma'
 import { recordClick } from '@/lib/preferences'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import { useLanguage } from '@/contexts/LanguageContext'
@@ -55,11 +56,17 @@ interface Props {
   kuvatOdottavat?: boolean
 }
 
-export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmainen, naytaPaiva, kuvatOdottavat }: Props) {
+export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensimmainen, naytaPaiva, kuvatOdottavat }: Props) {
   const { t, lang } = useLanguage()
   const { toggle, isFavorite } = useFavorites()
   const fav = isFavorite(e.id)
-  const src = httpsKuva(e.image)
+  // Tapahtuman oma kuva, muuten paikan kuva (lib/paikkakuvat). Paikan kuva
+  // näytetään aina pienessä kehyksessä: se toistuu saman paikan jokaisessa
+  // kuvattomassa tapahtumassa, ja bändin oma kuva erottuu siitä isona.
+  const omaKuva = httpsKuva(e.image)
+  const paikanKuva = omaKuva ? null : httpsKuva(e.paikanKuva)
+  const src = omaKuva ?? paikanKuva
+  const alkuKuva: SyoteKuva = paikanKuva ? 'pieni' : annettuKuva
   // Kuvan koko selviää osasta lähteitä vasta ladatessa: kapea kuva vaihtuu
   // matalaan alueeseen, rikkinäinen lajin merkkiin. Tila on sidottu kuvan
   // osoitteeseen: kun sama tapahtuma saa koko datan mukana toisen kuvan
@@ -120,8 +127,7 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
     <article className="pb-7">
       {/* Paikka ja laji */}
       <div onClick={avaa} className="flex items-center gap-2.5 py-2.5 cursor-pointer">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[17px] font-black text-white"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[17px] font-black tarinarengas">
           {(paikka.trim()[0] || '✦').toUpperCase()}
         </div>
         <div className="min-w-0">
@@ -133,7 +139,7 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
       {/* Kuva-alue, reunasta reunaan */}
       <div ref={kuvaAlue} onClick={kuvanNapautus}
         className={`relative -mx-4 overflow-hidden cursor-pointer select-none ${kuva === 'iso' ? 'aspect-[4/3]' : 'aspect-[2/1] flex items-center justify-center'}`}
-        style={{ background: kuva === 'ei' ? 'linear-gradient(135deg,#2a2f6b,#141633)' : '#16161d', touchAction: 'manipulation' }}>
+        style={{ background: kuva === 'ei' ? 'linear-gradient(135deg,var(--kor-tumma1),var(--kor-tumma2))' : '#16161d', touchAction: 'manipulation' }}>
         {src && lahella && kuva === 'iso' && (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover"
@@ -168,12 +174,17 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
         )}
       </div>
 
-      {/* Sydän ja pääpainike */}
-      <div className="flex items-center justify-between pt-1.5">
+      {/* Sydän, jako ja pääpainike: sydän ja jakonuoli vasemmalla kuvan alla
+          kuten Instagramissa (omistaja 16.12.2026), pääpainike oikealla. */}
+      <div className="flex items-center pt-1.5">
         <button type="button" onClick={() => toggle(e)} aria-label={t('detail.save_fav')} aria-pressed={fav}
           className="w-12 h-12 -ml-2.5 flex items-center justify-center rounded-[14px] transition-transform active:scale-90"
           style={{ color: fav ? '#ff5a7a' : '#fff' }}>
           <Heart size={27} fill={fav ? 'currentColor' : 'none'} />
+        </button>
+        <button type="button" onClick={() => { void jaaTapahtuma(e, lang === 'en' ? 'en' : 'fi', t, 'feed') }} aria-label={t('share.aria_label')}
+          className="w-12 h-12 mr-auto flex items-center justify-center rounded-[14px] text-white transition-transform active:scale-90">
+          <Send size={25} />
         </button>
         {liput ? (
           <a href={liput} target="_blank" rel="noopener noreferrer"
@@ -183,13 +194,13 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
               track('ticket_click', { surface: 'feed', eventId: e.id, label: e.title, meta: domain })
             }}
             className="h-[46px] px-5 rounded-full flex items-center text-[16px] font-extrabold text-white"
-            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
             {t('detail.buy_tickets')} →
           </a>
         ) : (
           <button type="button" onClick={avaa}
             className="h-[46px] px-5 rounded-full flex items-center text-[16px] font-extrabold"
-            style={{ background: 'rgba(107,118,255,.1)', border: '1.5px solid rgba(107,118,255,.5)', color: '#c9cdff' }}>
+            style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.5)', color: 'var(--kor-vaalea2)' }}>
             {t('detail.read_more')} →
           </button>
         )}

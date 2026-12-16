@@ -122,7 +122,7 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
             <div key="huomenna" className="pt-1 pb-5">
               {seuraavaksi?.tanaan.length === 0 && <p className="text-[17px] font-semibold pb-4" style={{ color: 'rgba(255,255,255,.62)' }}>{tyhjaTeksti ?? t('feed.next_empty')}</p>}
               <h2 className="text-[22px] font-black text-white" style={{ letterSpacing: '-0.01em' }}>
-                <span aria-hidden style={{ color: '#6b76ff' }}>✦ </span>{t('date.tomorrow')}
+                <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{t('date.tomorrow')}
               </h2>
               <p className="text-[16px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{paivaOtsikkoLyhyt(k.paiva, lang === 'en' ? 'en' : 'fi')}</p>
             </div>
@@ -148,7 +148,7 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
       {!osittainen && kaikkiNakyvissa && events.length > 0 && (
         <button type="button" onClick={onNaytaKaikki}
           className="w-full h-14 rounded-[18px] text-[17px] font-extrabold mb-2"
-          style={{ background: 'rgba(107,118,255,.1)', border: '1.5px solid rgba(107,118,255,.55)', color: '#c9cdff' }}>
+          style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.55)', color: 'var(--kor-vaalea2)' }}>
           {t('feed.show_all').replace('{n}', String(events.length))} →
         </button>
       )}
@@ -182,8 +182,7 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
   return (
     <article className="pb-7">
       <div className="flex items-center gap-2.5 py-2.5">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px]"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{kooste.emoji}</div>
+        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{kooste.emoji}</div>
         <div className="min-w-0">
           <p className="text-[16px] font-extrabold text-white leading-tight">{t('feed.collection')}</p>
           <p className="text-[15px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.events_n').replace('{n}', String(n))}</p>
@@ -192,7 +191,7 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
 
       <button type="button" onClick={onAvaa} aria-label={otsikko}
         className={`relative block w-[calc(100%+2rem)] -mx-4 overflow-hidden ${kuvat.length >= 4 ? 'aspect-[4/3] grid grid-cols-2 grid-rows-2 gap-[3px]' : 'aspect-[2/1] flex items-center justify-center'}`}
-        style={{ background: kuvat.length >= 4 ? '#0a0a0c' : 'linear-gradient(135deg,#2a2f6b,#141633)' }}>
+        style={{ background: kuvat.length >= 4 ? '#0a0a0c' : 'linear-gradient(135deg,var(--kor-tumma1),var(--kor-tumma2))' }}>
         {kuvat.length >= 4
           ? kuvat.map((u) => (
             /* eslint-disable-next-line @next/next/no-img-element */
@@ -200,12 +199,12 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
           ))
           : <span aria-hidden className="text-[84px] leading-none" style={{ filter: 'drop-shadow(0 6px 18px rgba(0,0,0,.45))' }}>{kooste.emoji}</span>}
         <span aria-hidden className="absolute right-3 bottom-3 min-w-14 h-14 px-3.5 rounded-full flex items-center justify-center text-[26px] font-black text-white"
-          style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>{n}</span>
+          style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>{n}</span>
       </button>
 
       <button type="button" onClick={onAvaa}
         className="mt-2.5 w-full h-[52px] rounded-2xl text-[17px] font-extrabold text-white"
-        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
         {t('feed.show_group').replace('{n}', String(n))} →
       </button>
 

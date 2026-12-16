@@ -53,7 +53,7 @@ export function OmatSuunnitelmatPalkki({ maara, onAvaa, onUusi, uusiEstetty = fa
     <div className="flex items-center gap-2 flex-wrap">
       <button type="button" onClick={onAvaa}
         className="flex items-center gap-1.5 h-10 pl-3 pr-2.5 rounded-full text-[13px] font-black text-white/85 transition-all active:scale-95"
-        style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.13)' }}>
+        style={{ background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.13)' }}>
         <span aria-hidden>🗂</span>
         <span>{t('plan.list_title')}</span>
         <span className="text-white/45">· {maara}</span>
@@ -62,7 +62,7 @@ export function OmatSuunnitelmatPalkki({ maara, onAvaa, onUusi, uusiEstetty = fa
       {onUusi && (
         <button type="button" onClick={onUusi} disabled={uusiEstetty}
           className="flex items-center gap-1 h-10 pl-2.5 pr-3.5 rounded-full text-[13px] font-black transition-all active:scale-95 disabled:opacity-40"
-          style={{ border: '1px solid rgba(107,118,255,.45)', background: 'rgba(107,118,255,.08)', color: '#a3abff' }}>
+          style={{ border: '1px solid rgba(var(--kor-rgb),.45)', background: 'rgba(var(--kor-rgb),.08)', color: 'var(--kor-vaalea)' }}>
           <Plus size={15} /> {t('plan.new_short')}
         </button>
       )}
@@ -74,8 +74,8 @@ function Merkki({ teksti, himmea = false }: { teksti: string; himmea?: boolean }
   return (
     <span className="shrink-0 text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full"
       style={himmea
-        ? { background: 'rgba(255,255,255,.08)', color: 'rgba(255,255,255,.55)', letterSpacing: '.06em' }
-        : { background: 'rgba(107,118,255,.18)', color: '#c7caff', letterSpacing: '.06em' }}>
+        ? { background: 'rgba(var(--vasta-rgb),.08)', color: 'rgba(var(--vasta-rgb),.55)', letterSpacing: '.06em' }
+        : { background: 'rgba(var(--kor-rgb),.18)', color: 'var(--kor-vaalea2)', letterSpacing: '.06em' }}>
       {teksti}
     </span>
   )
@@ -86,10 +86,10 @@ function PaivaMerkki({ paiva, lang }: { paiva: string; lang: 'fi' | 'en' }) {
   const kelpo = PAIVA_RE.test(paiva)
   const d = kelpo ? new Date(`${paiva}T12:00:00`) : null
   return (
-    <span className="shrink-0 w-11 h-11 rounded-xl flex flex-col items-center justify-center leading-none" style={{ background: 'rgba(107,118,255,.12)' }} aria-hidden>
+    <span className="shrink-0 w-11 h-11 rounded-xl flex flex-col items-center justify-center leading-none" style={{ background: 'rgba(var(--kor-rgb),.12)' }} aria-hidden>
       {d ? (
         <>
-          <span className="text-[10px] font-black uppercase" style={{ color: '#a3abff', letterSpacing: '.04em' }}>
+          <span className="text-[10px] font-black uppercase" style={{ color: 'var(--kor-vaalea)', letterSpacing: '.04em' }}>
             {new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'en-GB', { weekday: 'short' }).format(d).replace('.', '')}
           </span>
           <span className="text-[16px] font-black text-white mt-0.5">{d.getDate()}</span>
@@ -120,7 +120,7 @@ export function OmatSuunnitelmatSheet({ open, onClose, suunnitelmat, aktiivinenI
         <div className="space-y-2">
           <button type="button" onClick={onUusi} disabled={taynna}
             className="flex items-center justify-center gap-2 w-full h-[52px] rounded-[16px] font-black text-white text-[15px] transition-all active:scale-[.99] disabled:opacity-40"
-            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 12px 32px -8px rgba(91,101,230,.55)' }}>
+            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.55)' }}>
             <Plus size={18} /> {t('plan.new')}
           </button>
           {taynna && <p className="text-center text-[12px] font-bold" style={{ color: '#ff9f43' }}>{t('plan.list_full')}</p>}
@@ -133,20 +133,20 @@ export function OmatSuunnitelmatSheet({ open, onClose, suunnitelmat, aktiivinenI
           const paiva = suunnitelmanPaivaTeksti(s.paiva, lang)
           const meta = `${paiva || t('plan.no_date')} · ${s.askeleet.length} ${t('plan.steps')}`
           return (
-            <div key={s.id} className="flex items-center gap-1 rounded-[14px] pr-1" style={aktiivinen ? { background: 'rgba(107,118,255,.12)' } : undefined}>
+            <div key={s.id} className="flex items-center gap-1 rounded-[14px] pr-1" style={aktiivinen ? { background: 'rgba(var(--kor-rgb),.12)' } : undefined}>
               <button type="button" onClick={() => onValitse(s.id)}
                 className="flex-1 min-w-0 text-left flex items-center gap-3.5 min-h-[60px] px-3 py-2.5 rounded-[14px] text-white transition-colors active:bg-white/6"
                 style={{ opacity: mennyt && !aktiivinen ? 0.6 : 1 }}>
                 <PaivaMerkki paiva={s.paiva} lang={lang} />
                 <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                   <span className="flex items-center gap-2 min-w-0">
-                    <span className="text-[16px] font-extrabold truncate" style={{ letterSpacing: '-0.01em', color: aktiivinen ? '#c7caff' : '#fff' }}>
+                    <span className="text-[16px] font-extrabold truncate" style={{ letterSpacing: '-0.01em', color: aktiivinen ? 'var(--kor-vaalea2)' : '#fff' }}>
                       {suunnitelmanNimi(s, t, lang)}
                     </span>
                     {aktiivinen && <Merkki teksti={t('plan.open_tag')} />}
                     {mennyt && <Merkki teksti={t('plan.past_tag')} himmea />}
                   </span>
-                  <span className="text-[13px] font-medium truncate" style={{ color: 'rgba(255,255,255,.5)' }}>{meta}</span>
+                  <span className="text-[13px] font-medium truncate" style={{ color: 'rgba(var(--vasta-rgb),.5)' }}>{meta}</span>
                 </span>
               </button>
               <button type="button" onClick={() => onPoista(s.id)} aria-label={`${t('plan.delete')}: ${suunnitelmanNimi(s, t, lang)}`}

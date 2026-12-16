@@ -1002,8 +1002,14 @@ export default function HomeClient({
   // Kartta/Suosikit avataan yläpalkin pyöreistä napeista TAI discover-näkymän
   // Lista⇄Kartta-kytkimestä; muistetaan mistä tultiin niin ‹-paluunappi vie
   // takaisin oikealle sivulle. src kertoo mittauksessa sisäänkäynnin.
+  /** Kartta avattiin alavalikosta: se näyttää AINA tapahtumat, myös
+   *  Ravintolat-välilehdeltä tultaessa (omistaja 16.12.2026: "haluan että
+   *  siinä on aina tapahtuma ekana"). Ravintolat saa kartalle kartan omasta
+   *  valikosta (Näytä myös) tai ravintolan infokortin Kartalla-napista. */
+  const [karttaNavista, setKarttaNavista] = useState(false)
   const openOverlayMode = useCallback((m: 'map' | 'favorites', src?: string) => {
     track(m === 'map' ? 'map_open' : 'section', { label: m, meta: src })
+    setKarttaNavista(m === 'map' && src === 'nav')
     setMode((prev) => {
       if (prev !== 'map' && prev !== 'favorites') setPageBack(prev)
       return m
@@ -1041,6 +1047,20 @@ export default function HomeClient({
   useTaaksepain(mobileTab !== 'discover', () => { setMode('discover'); setMobileTab('discover'); setKoCat(null) })
   useTaaksepain(mode === 'map', goBack)
   useTaaksepain(mode === 'uutta' && uuttaLahde !== null, suljeUutta)
+
+  // Fonttikokeilu (app/globals.css): osoitteen ?fontti=a|b|0 valitsee
+  // vaihtoehdon ja jää voimaan istunnon ajaksi, jotta sovellusta voi selata.
+  useEffect(() => {
+    const t0 = setTimeout(() => {
+      try {
+        const p = new URLSearchParams(window.location.search).get('fontti')
+        if (p === 'a' || p === 'b' || p === '0') sessionStorage.setItem('mt-fontti', p)
+        const valinta = sessionStorage.getItem('mt-fontti')
+        if (valinta) document.documentElement.dataset.fontti = valinta
+      } catch { /* privaattitila */ }
+    }, 0)
+    return () => clearTimeout(t0)
+  }, [])
 
   // Jaetun suunnitelman "Avaa sovelluksessa" (components/JaettuSuunnitelma)
   // jättää kertakäyttöisen merkin: sovellus aukeaa suoraan Suunnitelma-
@@ -1306,7 +1326,7 @@ export default function HomeClient({
   } => {
     if (mapTarget) return {}
 
-    if (pageBack === 'restaurants') {
+    if (pageBack === 'restaurants' && !karttaNavista) {
       return {
         initialLayers: { events: false, restaurants: true, activities: false },
         initialRestType: REST_VALILEHTI_KARTALLE[restSuodatin.restType] ?? 'ravintola',
@@ -1341,7 +1361,7 @@ export default function HomeClient({
       ?? (priceFilter === 'free' ? 'ilmainen' : null)
     const ryhma = valinta ? (VIBE_KARTAN_RYHMAKSI[valinta] ?? valinta) : null
     return ryhma && KARTAN_RYHMAT.includes(ryhma) ? { initialEventGroup: ryhma } : {}
-  }, [mapTarget, pageBack, guideView, restSuodatin, koCat, activeVibes, priceFilter])
+  }, [mapTarget, pageBack, karttaNavista, guideView, restSuodatin, koCat, activeVibes, priceFilter])
 
   // Kartalle menevä tapahtumadata. Kun listan aihepiiriä EI voi ilmaista
   // kartan suodattimella (standup, museo, työpaja, festivaali, underground,
@@ -1524,7 +1544,7 @@ export default function HomeClient({
   )
 
   return (
-    <div className="min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0" style={{ background: '#0a0a0c' }}>
+    <div className={`min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0 ${syote ? 'teema-mv' : ''}`} style={{ background: '#0a0a0c' }}>
       {/* ── HEADER ── */}
       {/* Karttanäkymässä yläpalkki on puhelimella piilossa: kartta täyttää
           ruudun (16.12.2026). Pois pääsee alavalikosta tai paluueleellä. */}
@@ -1551,7 +1571,7 @@ export default function HomeClient({
                 aria-expanded={hakuAuki || !!keyword}
                 className="w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all"
                 style={hakuAuki || keyword
-                  ? { borderColor: 'rgba(107,118,255,.45)', background: 'rgba(107,118,255,.15)', color: '#c9cdff' }
+                  ? { borderColor: 'rgba(var(--kor-rgb),.45)', background: 'rgba(var(--kor-rgb),.15)', color: 'var(--kor-vaalea2)' }
                   : { borderColor: 'rgba(255,255,255,.08)', background: 'rgba(255,255,255,.04)', color: 'rgba(255,255,255,.7)' }}
               >
                 <Search size={20} />
@@ -1563,14 +1583,14 @@ export default function HomeClient({
               aria-label={t('fav.title')}
               className="relative w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all"
               style={{
-                borderColor: mode === 'favorites' || favCount > 0 ? 'rgba(107,118,255,.45)' : 'rgba(255,255,255,.08)',
-                background: mode === 'favorites' ? 'rgba(107,118,255,.15)' : favCount > 0 ? 'rgba(107,118,255,.08)' : 'rgba(255,255,255,.04)',
-                color: '#6b76ff',
+                borderColor: mode === 'favorites' || favCount > 0 ? 'rgba(var(--kor-rgb),.45)' : 'rgba(255,255,255,.08)',
+                background: mode === 'favorites' ? 'rgba(var(--kor-rgb),.15)' : favCount > 0 ? 'rgba(var(--kor-rgb),.08)' : 'rgba(255,255,255,.04)',
+                color: 'var(--kor)',
               }}
             >
-              <Heart size={20} fill={favCount > 0 ? '#6b76ff' : 'none'} />
+              <Heart size={20} fill={favCount > 0 ? 'var(--kor)' : 'none'} />
               {favCount > 0 && (
-                <span className="absolute -top-[5px] -right-[5px] min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white" style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{favCount}</span>
+                <span className="absolute -top-[5px] -right-[5px] min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white" style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>{favCount}</span>
               )}
             </button>
             <button
@@ -1607,7 +1627,7 @@ export default function HomeClient({
               const paivaValittu = !!customDate || dateFilter !== 'today' || alkaenKlo !== null
               const lajiValittu = !!koCat
               const tyyli = (on: boolean) => on
-                ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff' }
+                ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
                 : { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.1)', color: '#fff' }
               const luokka = 'min-w-0 h-11 px-2.5 rounded-full text-[15px] font-black flex items-center justify-center gap-1'
               const vibe = VIBES.find((x) => x.id === koCat)
@@ -1647,7 +1667,7 @@ export default function HomeClient({
             {(['discover', 'restaurants', 'uutta', 'suunnitelma'] as AppMode[]).map((m) => (
               <button key={m} onClick={() => handleTab(m as typeof mobileTab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${mode === m ? 'text-white' : 'text-white/35 hover:text-white/65'}`}
-                style={mode === m ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)' } : {}}>
+                style={mode === m ? { background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' } : {}}>
                 <span className="hidden xl:inline">{m === 'discover' ? '🏠' : m === 'idea' ? '🎲' : m === 'restaurants' ? '🍽' : m === 'uutta' ? '🆕' : '🗓'} </span>
                 {m === 'discover' ? t('nav.home') : m === 'idea' ? t('nav.idea') : m === 'restaurants' ? t('nav.restaurants') : m === 'uutta' ? t('nav.uutta') : t('nav.suunnitelma')}
               </button>
@@ -1671,7 +1691,7 @@ export default function HomeClient({
           <button
             onClick={handleBellClick}
             title={pushEnabled ? t('nav.notif_off') : t('nav.notif_on')}
-            className={`shrink-0 p-2 rounded-xl border transition-all ${pushEnabled ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15 text-[#a3abff]' : 'border-white/8 text-white/40 bg-white/4 hover:text-white/70'}`}
+            className={`shrink-0 p-2 rounded-xl border transition-all ${pushEnabled ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15 text-[color:var(--kor-vaalea)]' : 'border-white/8 text-white/40 bg-white/4 hover:text-white/70'}`}
           >
             <Bell size={15} />
           </button>
@@ -1680,7 +1700,7 @@ export default function HomeClient({
           <button
             onClick={() => openOverlayMode('map')}
             title={t('nav.map')}
-            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'map' ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
+            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'map' ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
           >
             <span className="text-[15px] leading-none">🗺</span>
           </button>
@@ -1688,11 +1708,11 @@ export default function HomeClient({
           <button
             onClick={() => openOverlayMode('favorites')}
             title={t('fav.title')}
-            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'favorites' ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
+            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'favorites' ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
           >
-            <Heart size={15} fill={favCount > 0 ? '#6b76ff' : 'none'} style={{ color: '#6b76ff' }} />
+            <Heart size={15} fill={favCount > 0 ? 'var(--kor)' : 'none'} style={{ color: 'var(--kor)' }} />
             {favCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center text-white" style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{favCount}</span>
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center text-white" style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>{favCount}</span>
             )}
           </button>
 
@@ -1703,7 +1723,7 @@ export default function HomeClient({
           <button onClick={() => setShowJarjestajaForm((p) => !p)}
             title={t('form.add_event_cta')}
             aria-label={t('form.add_event_cta')}
-            className={`relative shrink-0 flex items-center gap-1.5 p-2 xl:pl-2.5 xl:pr-3 rounded-xl border text-[12.5px] font-bold transition-all ${showJarjestajaForm ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15 text-[#a3abff]' : 'border-white/8 text-white/55 bg-white/4 hover:text-white/85'}`}>
+            className={`relative shrink-0 flex items-center gap-1.5 p-2 xl:pl-2.5 xl:pr-3 rounded-xl border text-[12.5px] font-bold transition-all ${showJarjestajaForm ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15 text-[color:var(--kor-vaalea)]' : 'border-white/8 text-white/55 bg-white/4 hover:text-white/85'}`}>
             <Plus size={15} strokeWidth={2.5} />
             {/* Teksti vasta xl:stä (1280 px) ylöspäin. Mitattu 768 px:llä (25.8.):
                 teksti kasvatti yläpalkin 877 px:iin ja sivu sai vaakavierityksen;
@@ -1726,7 +1746,7 @@ export default function HomeClient({
               className="shrink-0 w-11 h-11 md:w-[34px] md:h-[34px] rounded-full flex items-center justify-center border transition-all border-white/10 bg-white/8 hover:bg-white/14">
               <ChevronLeft size={18} className="text-white" />
             </button>
-            <Heart size={22} fill="#6b76ff" style={{ color: '#6b76ff' }} />
+            <Heart size={22} fill="currentColor" style={{ color: 'var(--kor)' }} />
             <h1 className="font-black text-white leading-none" style={{ fontSize: 'clamp(1.6rem,5vw,2.4rem)', letterSpacing: '-0.03em' }}>
               {t('fav.title')}
             </h1>
@@ -1740,7 +1760,7 @@ export default function HomeClient({
               <p className="text-white/15 text-sm">{t('fav.hint')}</p>
               <button onClick={() => { setMode('discover'); setMobileTab('discover'); setKoCat(null) }}
                 className="px-5 py-2.5 rounded-full text-sm font-black text-white"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                 {t('fav.browse')}
               </button>
             </div>
@@ -1768,7 +1788,7 @@ export default function HomeClient({
                       )}
                       <div className="flex-1 p-4 space-y-1.5 min-w-0">
                         <div className="flex items-start gap-2 justify-between">
-                          <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: 'rgba(107,118,255,.12)', color: '#a3abff' }}>
+                          <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: 'rgba(var(--kor-rgb),.12)', color: 'var(--kor-vaalea)' }}>
                             {dateStr} {timeStr}
                           </span>
                           {e.isFree && (
@@ -1790,7 +1810,7 @@ export default function HomeClient({
                                 { surface: 'venue', eventId: e.id, label: e.title })
                             }}
                             className="inline-block text-[11px] font-black px-3 py-1 rounded-full text-white"
-                            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                             {canBuyTickets(e) ? `${t('detail.buy_tickets')} →` : `${t('common.more_info')} →`}
                           </a>
                         )}
@@ -1913,7 +1933,7 @@ export default function HomeClient({
                   onClick={() => { setDateFilter(d); setCustomDate(''); setCustomDateEnd('') }}
                   className={`shrink-0 h-11 px-[18px] rounded-full text-[14px] font-black whitespace-nowrap transition-all ${on ? 'text-white' : 'text-white/70'}`}
                   style={on
-                    ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 4px 16px -4px rgba(91,101,230,.4)' }
+                    ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),.4)' }
                     : { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.1)' }}>
                   {label}
                 </button>
@@ -1922,7 +1942,7 @@ export default function HomeClient({
             {/* 📅-chip avaa nykyisen kalenterin; valittu päivä näkyy chipin tekstinä.
                 Kuukausi-ikkuna (laskeutumissivuilta) näytetään omana aktiivisena chippinä. */}
             {dateFilter === 'month' && !customDate && (
-              <span className="shrink-0 h-11 px-[18px] rounded-full text-[14px] font-black text-white flex items-center" style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>📅 {t('date.month')}</span>
+              <span className="shrink-0 h-11 px-[18px] rounded-full text-[14px] font-black text-white flex items-center" style={{ background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }}>📅 {t('date.month')}</span>
             )}
             <DatePicker chip size="md" value={customDate} valueEnd={customDateEnd} onChangeRange={handleRangeChange} onChange={(v) => { setCustomDate(v); setCustomDateEnd(''); setDateFilter(v ? 'custom' : 'today') }} />
           </div>
@@ -1941,7 +1961,7 @@ export default function HomeClient({
                   className={`shrink-0 px-4 py-2 rounded-full text-sm font-black transition-all ${
                     isActive ? 'text-white' : 'text-white/35 bg-white/5 hover:bg-white/8 hover:text-white/65'
                   }`}
-                  style={isActive ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 4px 16px -4px rgba(91,101,230,.4)' } : {}}>
+                  style={isActive ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),.4)' } : {}}>
                   {label}
                 </button>
               )
@@ -1960,9 +1980,9 @@ export default function HomeClient({
           {/* Aktiivinen filtteripalkki — ilmestyy kun kategoria valittu */}
           {(activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && (
             <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl"
-              style={{ background: 'rgba(107,118,255,.08)', border: '1px solid rgba(107,118,255,.2)' }}>
+              style={{ background: 'rgba(var(--kor-rgb),.08)', border: '1px solid rgba(var(--kor-rgb),.2)' }}>
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-black text-[13px]" style={{ color: '#a3abff' }}>
+                <span className="font-black text-[13px]" style={{ color: 'var(--kor-vaalea)' }}>
                   {activeFilterLabel}
                 </span>
                 {/* Osittaisella datalla (siemen/pikatulos) lukumäärä on väärä:
@@ -1991,7 +2011,7 @@ export default function HomeClient({
           {loading && baseEvents.length === 0 && (
             <div className="space-y-5">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+                <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
                 <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)', letterSpacing: '-0.01em' }}>{t('discover.loading_events')}</span>
               </div>
               {[0, 1, 2].map(i => (
@@ -2044,7 +2064,7 @@ export default function HomeClient({
                    ennenaikainen "Ei tuloksia" */
                 <div className="space-y-4">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+                    <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)', letterSpacing: '-0.01em' }}>{t('discover.loading_events')}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -2186,7 +2206,7 @@ export default function HomeClient({
                     return (
                       <div className="pb-1">
                         <SyoteTag className="text-[22px] font-black text-white" style={{ letterSpacing: '-0.01em' }}>
-                          <span aria-hidden style={{ color: '#6b76ff' }}>✦ </span>{picksHeading}
+                          <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{picksHeading}
                           {heroAsHeading && <span className="sr-only"> – {t('feed.h1_place')} – {t('seo.h1_suffix')}</span>}
                         </SyoteTag>
                         <p className="text-[16px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
@@ -2202,7 +2222,7 @@ export default function HomeClient({
                         {alkaenKlo !== null && (
                           <button type="button" onClick={() => valitseAlkaen(null)} aria-label={`${alkaenTeksti}. ${t('feed.time_clear')}`}
                             className="mt-3 h-11 pl-4 pr-3 rounded-full text-[16px] font-black text-white inline-flex items-center gap-2"
-                            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                            style={{ background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }}>
                             <span>⏰ {alkaenTeksti}</span><X size={18} className="shrink-0 opacity-80" aria-hidden />
                           </button>
                         )}
@@ -2286,10 +2306,10 @@ export default function HomeClient({
                     <button onClick={() => setShowVibePanel(true)}
                       aria-label={t('discover.all_vibes')}
                       className="flex md:hidden flex-col items-center justify-center gap-2 min-h-[84px] rounded-[16px] py-4 px-1 transition-transform active:scale-95"
-                      style={{ background: 'rgba(107,118,255,.08)', border: '1.5px dashed rgba(107,118,255,.45)' }}>
+                      style={{ background: 'rgba(var(--kor-rgb),.08)', border: '1.5px dashed rgba(var(--kor-rgb),.45)' }}>
                       {/* +N = aihepiiripaneelin laatat (VIBES + Ilmaiseksi) miinus näkyvät 7 */}
-                      <span className="text-[24px] leading-none font-black" style={{ color: '#a3abff' }}>+{VIBES.length + 1 - (HOME_GRID_TILES.length - 1)}</span>
-                      <span className="text-[12px] font-black text-center leading-tight" style={{ color: '#a3abff' }}>{t('discover.more_tiles')}</span>
+                      <span className="text-[24px] leading-none font-black" style={{ color: 'var(--kor-vaalea)' }}>+{VIBES.length + 1 - (HOME_GRID_TILES.length - 1)}</span>
+                      <span className="text-[12px] font-black text-center leading-tight" style={{ color: 'var(--kor-vaalea)' }}>{t('discover.more_tiles')}</span>
                     </button>
                   </div>
                   {/* "Kaikki tapahtumat"- ja "Ilmaiseksi"-leveät napit POISTETTU
@@ -2393,14 +2413,14 @@ export default function HomeClient({
                     <h2 className="font-black text-white text-[19px] md:text-[18px]" style={{ letterSpacing: '-0.02em' }}>
                       {picksHeading}
                     </h2>
-                    <span className="text-[14px]" style={{ color: '#a3abff' }}>✦</span>
+                    <span className="text-[14px]" style={{ color: 'var(--kor-vaalea)' }}>✦</span>
                     {osittainen && <HakuKesken />}
                     {/* Seuraavaksi — pieni linkki otsikon oikealla (omistaja
                         6.9.2026): ei saa sekoittua ▾-valikkopillereihin.
                         Mobiilissa 44 px napautusalue (HANDOFF-mobiili §2). */}
                     <button onClick={() => { setShowHoodMenu(false); setShowGuideMenu(false); setKoCat('seuraavaksi'); window.scrollTo(0, 0) }}
                       className="ml-auto shrink-0 min-h-11 md:min-h-0 py-2.5 md:py-0 text-[14px] md:text-[13px] font-black transition-colors hover:brightness-125"
-                      style={{ color: '#a3abff' }}>
+                      style={{ color: 'var(--kor-vaalea)' }}>
                       ⏰ {t('next.pill')} →
                     </button>
                   </div>
@@ -2474,7 +2494,7 @@ export default function HomeClient({
               paikkahaku ("Paikan kaikki tapahtumat") näytti 2–3 s tyhjää. */}
           {(haku || hoodFilter || activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && discoverEvents.length === 0 && (loading || fetchingFull || hakuKesken || osittainen) && (
             <div className="flex items-center justify-center gap-2 py-10">
-              <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+              <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)' }}>{t('discover.loading_events')}</span>
             </div>
           )}
@@ -2541,7 +2561,7 @@ export default function HomeClient({
               <p className="text-white/50 text-sm font-semibold">{error}</p>
               <button onClick={() => window.location.reload()}
                 className="rounded-xl px-5 py-3 font-black text-white"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                 {t('common.retry')}
               </button>
             </div>
@@ -2672,8 +2692,8 @@ export default function HomeClient({
             1 400:sta, eikä kukaan palannut toisena päivänä). Se avataan nyt
             valikoista: Lajit (tapahtumat) ja Selaa (ravintolat); syötteen
             kortti kokeiltiin ja hylättiin. Kartan sisältö vaihtuu joka päivä,
-            ja alavalikosta se aukeaa joka välilehdeltä sen välilehden
-            sisällöllä (openOverlayMode muistaa lähtönäkymän). */}
+            ja alavalikosta se aukeaa joka välilehdeltä tapahtumilla
+            (karttaNavista); paluuele vie takaisin lähtövälilehdelle. */}
         <div className="grid grid-cols-4 h-full">
           {([
             { tab: 'discover' as const,     emoji: '🏠', labelKey: 'nav.home'        },
@@ -2686,12 +2706,12 @@ export default function HomeClient({
             return (
               <button key={tab} onClick={() => { if (tab !== 'map') handleTab(tab); else if (mode !== 'map') openOverlayMode('map', 'nav') }}
                 className="relative flex flex-col items-center justify-center gap-[5px] transition-all"
-                style={{ color: isActive ? '#6b76ff' : 'rgba(255,255,255,0.55)' }}>
-                <span className="relative text-[22px] leading-none" style={isActive ? { filter: 'drop-shadow(0 0 8px rgba(91,101,230,.5))' } : {}}>
+                style={{ color: isActive ? 'var(--kor)' : 'rgba(255,255,255,0.55)' }}>
+                <span className="relative text-[22px] leading-none" style={isActive ? { filter: 'drop-shadow(0 0 8px rgba(var(--kor-hehku-rgb),.5))' } : {}}>
                   {emoji}
                   {tab === 'suunnitelma' && suunnitelmaAskeleita > 0 && (
                     <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white"
-                      style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', filter: 'none' }}>
+                      style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', filter: 'none' }}>
                       {suunnitelmaAskeleita}
                     </span>
                   )}
@@ -2880,7 +2900,7 @@ function HakuKesken() {
   // Lyhyt sana: otsikkorivillä ("← Takaisin · 🎸 Keikka · …") pitkä teksti
   // rivittyi 390 px:ssä kahdelle riville (mitattu 24.9.2026).
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] font-bold whitespace-nowrap" style={{ color: '#a3abff' }} aria-live="polite">
+    <span className="inline-flex items-center gap-1.5 text-[12px] font-bold whitespace-nowrap" style={{ color: 'var(--kor-vaalea)' }} aria-live="polite">
       <Loader2 size={12} className="animate-spin" />
       {t('discover.fetching_short')}
     </span>
@@ -2916,7 +2936,7 @@ function ListMapToggle({ view, onList, onMap }: {
         <button key={v}
           onClick={v === 'list' ? onList : onMap}
           className={`flex-1 md:flex-none h-[42px] md:h-auto px-3 md:py-1.5 rounded-full text-[14px] md:text-xs font-black transition-all whitespace-nowrap ${view === v ? 'text-white' : 'text-white/55 md:text-white/40 hover:text-white/70'}`}
-          style={view === v ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 2px 10px -2px rgba(91,101,230,.5)' } : {}}>
+          style={view === v ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 2px 10px -2px rgba(var(--kor-hehku-rgb),.5)' } : {}}>
           {emoji} {t(key)}
         </button>
       ))}

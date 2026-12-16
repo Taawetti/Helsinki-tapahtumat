@@ -63,7 +63,7 @@ export default function SearchBar({
         onBlur={() => setTimeout(() => setFocused(false), 150)}
         placeholder={t('search.placeholder')}
         aria-label={t('search.placeholder')}
-        className={`w-full border border-white/10 placeholder:text-white/30 focus:outline-none focus:border-[#6b76ff]/60 transition-all ${
+        className={`w-full border border-white/10 placeholder:text-white/30 focus:outline-none focus:border-[color:var(--kor)]/60 transition-all ${
           lg ? 'rounded-[14px] h-12 pl-11 pr-11 text-[15px]' : 'rounded-xl pl-9 pr-9 py-2.5 text-sm'
         }`}
         style={{
@@ -103,7 +103,7 @@ export default function SearchBar({
                     <Search size={12} className="text-white/20 shrink-0" />
                     <span className="truncate">{h.name}</span>
                   </span>
-                  <span className="text-[10px] shrink-0" style={{ color: '#a3abff' }}>{h.sub}</span>
+                  <span className="text-[10px] shrink-0" style={{ color: 'var(--kor-vaalea)' }}>{h.sub}</span>
                 </button>
               ))}
             </>

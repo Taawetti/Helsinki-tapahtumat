@@ -55,7 +55,7 @@ function Rulla({ arvot, valittu, onValinta }: {
         ))}
       </div>
       {/* Keskirivin korostus + häivytys ylä/ala — iOS-rullan ilme */}
-      <div className="pointer-events-none absolute inset-x-0" style={{ top: RIVI * 2, height: RIVI, borderTop: '1px solid rgba(107,118,255,.4)', borderBottom: '1px solid rgba(107,118,255,.4)', background: 'rgba(107,118,255,.08)', borderRadius: 10 }} />
+      <div className="pointer-events-none absolute inset-x-0" style={{ top: RIVI * 2, height: RIVI, borderTop: '1px solid rgba(var(--kor-rgb),.4)', borderBottom: '1px solid rgba(var(--kor-rgb),.4)', background: 'rgba(var(--kor-rgb),.08)', borderRadius: 10 }} />
       <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: RIVI * 1.5, background: 'linear-gradient(#111118, transparent)' }} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ height: RIVI * 1.5, background: 'linear-gradient(transparent, #111118)' }} />
     </div>
@@ -106,7 +106,7 @@ export default function AikaValitsin({ otsikko, arvo, onValmis, onAuto, onSulje 
         <div className="flex flex-col gap-2 mt-5">
           <button onClick={() => onValmis(`${tunti.current}:${minuutti.current}`)}
             className="w-full py-3 rounded-xl font-black text-white text-[14px] active:scale-[.99] transition-all"
-            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
             {t('picker.done')}
           </button>
           {onAuto && (
