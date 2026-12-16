@@ -379,7 +379,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
                   try { domain = new URL(www).hostname.replace(/^www\./, '') } catch { /* ei osoite */ }
                   track('external_click', { surface: 'guide', label: paikka.name, meta: domain })
                 }}
-                className="flex items-center justify-center gap-2 bg-[color:var(--info)] hover:bg-[color:var(--info2)] text-[color:var(--info-teksti)] font-bold text-sm py-3.5 rounded-xl transition-colors">
+                className="flex items-center justify-center gap-2 bg-[color:var(--info-nappi)] hover:bg-[color:var(--info-nappi2)] text-[color:var(--info-teksti)] font-bold text-sm py-3.5 rounded-xl transition-colors">
                 <Globe size={15} />
                 <span className="truncate">{t('common.website')}</span>
                 <ExternalLink size={13} className="opacity-70 shrink-0" />

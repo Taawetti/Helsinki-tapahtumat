@@ -250,8 +250,8 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
   // kaskadi (ctaKohde) pysyvät yhdessä paikassa.
   const paaNappi = (mobiili: boolean) => {
     const kuori = mobiili
-      ? 'flex items-center justify-center gap-2 h-[52px] rounded-[14px] bg-[color:var(--info)] hover:bg-[color:var(--info2)] text-[color:var(--info-teksti)] font-extrabold text-[15px] transition-colors'
-      : 'flex items-center justify-center gap-2 bg-[color:var(--info)] hover:bg-[color:var(--info2)] text-[color:var(--info-teksti)] font-bold text-sm py-3.5 rounded-xl transition-colors'
+      ? 'flex items-center justify-center gap-2 h-[52px] rounded-[14px] bg-[color:var(--info-nappi)] hover:bg-[color:var(--info-nappi2)] text-[color:var(--info-teksti)] font-extrabold text-[15px] transition-colors'
+      : 'flex items-center justify-center gap-2 bg-[color:var(--info-nappi)] hover:bg-[color:var(--info-nappi2)] text-[color:var(--info-teksti)] font-bold text-sm py-3.5 rounded-xl transition-colors'
     if (ctaTyyppi === 'paikan_tapahtumat') {
       /* Kun tapahtumasta ei tiedetä linkkiä eikä paikan sivua, päänappi on
          SOVELLUKSEN OMA toiminto eikä hakukone (ks. lib/event-links ctaKohde).

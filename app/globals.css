@@ -43,6 +43,10 @@
   --info-teksti: #fff;
   --info-vaalea: #4da6e8;
   --info-vaalea2: #7dc0f2;
+  /* Infokortin päänapin täyttö erikseen, jotta teema voi pitää napin
+     valkoisena ja kuvakkeet sinisinä. */
+  --info-nappi: var(--info);
+  --info-nappi2: var(--info2);
 }
 
 /* PUHELIMEN TEEMA: MUSTAVALKOINEN POHJA, SININEN OHUENA VIIVANA.
@@ -64,8 +68,8 @@
    - Paikan ympyrä kortin yläreunassa saa tarinarenkaan (.tarinarengas).
    - Logon kysymysmerkki pysyy valkoisena (--logo), koska sovelluskuvake on
      mustavalkoinen.
-   - Infokortit (--info) ovat vielä kokonaan valkoisia: niissä sama muuttuja
-     on sekä napin täyttö että kuvakkeiden väri.
+   - Infokortit: Osta liput -nappi on valkoinen (--info-nappi), kuvakkeet ja
+     linkit sinisiä (--info, --info-vaalea).
    Vihreä (Ilmainen, Auki) ja punainen (sydän, Loppuunmyyty) kertovat tilan
    eivätkä kuulu teemaan.
 
@@ -88,11 +92,15 @@
     --valittu-kehys: 1.5px solid transparent;
     --askel-pohja: rgba(107,118,255,.08);   /* sinertävä, ei harmaa */
     --askel-reuna: rgba(107,118,255,.22);
-    --info: #fff;
-    --info2: #e4e4ea;
+    /* Infokortti: päänappi valkoinen, kuvakkeet ja linkit sovelluksen omaa
+       sinistä (ei infokorttien vanhaa #0072c6:ta, joka on eri sävy). */
+    --info-nappi: #fff;
+    --info-nappi2: #e4e4ea;
     --info-teksti: #0a0a0c;
-    --info-vaalea: #fff;
-    --info-vaalea2: #fff;
+    --info: #6b76ff;
+    --info2: #5059e6;
+    --info-vaalea: #a3abff;
+    --info-vaalea2: #c7caff;
   }
 
   /* TARINARENGAS: ohut sininen liukurengas, tumma väli ja tumma kiekko,
