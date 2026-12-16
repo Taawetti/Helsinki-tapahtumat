@@ -107,6 +107,8 @@ import { parseLepakkomiesEvents } from '../lib/lepakkomies-parse'
 import { parseTavastiaAikataulut, tavastianAlku } from '../lib/tavastia-parse'
 import { parseOopperaSivu, oopperaJatkuu, oopperanKuva, oopperanAika } from '../lib/ooppera-parse'
 import { rakennaRavintolasyote, ravintolanKuva, kortinEsittely, RAVINTOLASYOTE_ENINTAAN } from '../lib/ravintolasyote'
+import { onPikkukuva, parempiKuva } from '../lib/kuvakoko'
+import { parseHktOhjelmisto, hktKuvaehdokkaat, parseOgKuva, paivitaHktKuvat, otsikkoAvain } from '../lib/teatterikuvat'
 import { buildDeterministicArc } from '../lib/group-arc'
 import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti, lapsiSignaali } from '../lib/audience'
 import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPaikka, heroJarjestys, onKlubi, onIsoStandupTaiUrheilu, paikkaporras } from '../lib/picks'
@@ -2477,6 +2479,45 @@ for (const c of varastoChecks) {
   for (const c of ravChecks) {
     if (c.ok) pass++
     else failures.push(`✗ ravintolasyöte: ${c.name}${c.got !== undefined ? ` → ${JSON.stringify(c.got)}` : ''}`)
+  }
+}
+
+// Paremmat kuvat: pikkukuvan tunnistus ja teattereiden omat kuvat (lib/kuvakoko, lib/teatterikuvat).
+{
+  const LIPPU222 = 'https://www.lippu.fi/obj/mam/finland/d0/44/lady-t-tickets_476944_3807191_222x222.jpg'
+  const ISO = 'https://kulttuuritalo.fi/wp-content/uploads/2026/05/Maija-Vilkkumaa-1920-x1080-1024x576.jpeg'
+  const HKT_FIXTURE = `
+<article class="show--list-item"> <div class="container">
+  <a href="https://hkt.fi/esitykset/kotijoukot/" class="show--list-item-image"> <img src="https://cdn.hkt.fi/wp-content/uploads/2026/03/Kotijoukot_1600x1100-360x248.jpg" alt="Kotijoukot" loading="lazy"> </a>
+  <div class="show--list--item-content"> <strong>Niina Lahtinen</strong> <h2><a href="https://hkt.fi/esitykset/kotijoukot/">Kotijoukot</a></h2> </div> </div> </article>
+<article class="show--list-item"> <div class="container">
+  <a href="https://hkt.fi/esitykset/12-lahjaa-joulupukille/" class="show--list-item-image"> <img fetchpriority="high" src="https://cdn.hkt.fi/wp-content/uploads/2018/08/12_lahjaa_1600x1100-360x248.jpg" alt="Kaksitoista lahjaa Joulupukille"> </a>
+  <div class="show--list--item-content"> <h2><a href="https://hkt.fi/esitykset/12-lahjaa-joulupukille/">Kaksitoista lahjaa Joulupukille</a></h2> </div> </div> </article>
+<article class="show--list-item"> <div class="container"> <h2><a href="https://hkt.fi/esitykset/kuvaton/">Kuvaton</a></h2> </div> </article>`
+  const hkt = parseHktOhjelmisto(HKT_FIXTURE)
+  const kartta = new Map(hkt.map((x) => [otsikkoAvain(x.otsikko), x.kuvat[0]]))
+  const tap = (title: string, image: string | null, paikka: string, infoUrl = '') => ({ title, image, infoUrl, location: { name: paikka } })
+  const hktRivit = [
+    tap('Kaksitoista Lahjaa Joulupukille', LIPPU222, 'Helsingin Kaupunginteatteri'),
+    tap('Kotijoukot', null, 'Arena-näyttämö - Helsingin kaupunginteatteri'),
+    tap('Kotijoukot', ISO, 'Helsingin Kaupunginteatteri'),
+    tap('Kotijoukot', LIPPU222, 'Jokin muu teatteri'),
+    tap('KOTIJOUKOT', LIPPU222, 'Suuri näyttämö', 'https://www.lippu.fi/artist/helsingin-kaupunginteatteri/kotijoukot-1/'),
+  ]
+  const vaihdettu = paivitaHktKuvat(hktRivit, kartta)
+  const OG = '<meta property="og:image" content="https://www.kansallisteatteri.fi/sites/default/files/styles/og_image/public/2026-12/Lady_T2-NOSTO.jpg?itok=3dC4&amp;x=1" />\n<meta property="og:image" content="https://www.kansallisteatteri.fi/sites/default/themes/kansallisteatteri/images/og-image.jpg" />'
+  const kuvaChecks: { name: string; ok: boolean; got?: unknown }[] = [
+    { name: 'lippukaupan 222 px:n listakuva on pikkukuva, WordPressin 1024 px:n kuva ei', ok: onPikkukuva(LIPPU222) && !onPikkukuva(ISO) && !onPikkukuva(null) },
+    { name: 'isompi kuva voittaa pikkukuvan ja puuttuvan, iso ei vaihdu, pikkukuva ei korvaa mitään olemassa olevaa', ok: parempiKuva(LIPPU222, ISO) && parempiKuva(null, LIPPU222) && !parempiKuva(ISO, 'https://x.fi/toinen-iso.jpg') && !parempiKuva(LIPPU222, LIPPU222) && !parempiKuva(ISO, null) },
+    { name: 'HKT:n ohjelmistosivu: otsikko ja kuva joka esityksestä, kuvaton lohko pois', ok: hkt.length === 2 && hkt[0].otsikko === 'Kotijoukot' && hkt[1].otsikko === 'Kaksitoista lahjaa Joulupukille', got: hkt },
+    { name: 'kuvaehdokkaat: 1024 px:n versio ensin, alkuperäinen varalla', ok: JSON.stringify(hktKuvaehdokkaat('https://c/a/Kotijoukot_1600x1100-360x248.jpg')) === JSON.stringify(['https://c/a/Kotijoukot_1600x1100-1024x704.jpg', 'https://c/a/Kotijoukot_1600x1100-1024x705.jpg', 'https://c/a/Kotijoukot_1600x1100.jpg']), got: hktKuvaehdokkaat('https://c/a/Kotijoukot_1600x1100-360x248.jpg') },
+    { name: 'HKT-kuva vaihtuu pikkukuvan ja puuttuvan tilalle, kirjainkoosta välittämättä', ok: hktRivit[0].image === kartta.get('kaksitoista lahjaa joulupukille') && hktRivit[1].image === kartta.get('kotijoukot') && hktRivit[4].image === kartta.get('kotijoukot') },
+    { name: 'HKT-kuva ei korvaa isoa kuvaa eikä osu samannimiseen esitykseen muualla', ok: hktRivit[2].image === ISO && hktRivit[3].image === LIPPU222 && vaihdettu === 3, got: vaihdettu },
+    { name: 'esityssivun og:image: ensimmäinen oma kuva, entiteetti purettu, teeman oletuskuva ohitettu', ok: parseOgKuva(OG) === 'https://www.kansallisteatteri.fi/sites/default/files/styles/og_image/public/2026-12/Lady_T2-NOSTO.jpg?itok=3dC4&x=1' && parseOgKuva('<meta property="og:image" content="https://x.fi/sites/default/themes/t/og.jpg" />') === null },
+  ]
+  for (const c of kuvaChecks) {
+    if (c.ok) pass++
+    else failures.push(`✗ paremmat kuvat: ${c.name}${c.got !== undefined ? ` → ${JSON.stringify(c.got)}` : ''}`)
   }
 }
 
@@ -5637,6 +5678,8 @@ odotettavat.push((async () => {
     { name: 'sarjan nimi edessä: "pearl: Quelza (FR)" = "Quelza (FR)"', ok: onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku'), e('Quelza (FR)', 'Club Kaiku')) },
     { name: 'esiintyjiä välissä: INTERLINK-illat Post Barissa', ok: onSamaEsitys(e('INTERLINK: Marcal, Paula Koski, CEB', 'Post Bar'), e('INTERLINK: PAULA KOSKI', 'Post Bar')) },
     { name: '"Kaiku presents: Mia Koden (UK)" = "Mia Koden (UK)"', ok: onSamaEsitys(e('Kaiku presents: Mia Koden (UK)', 'Kaiku'), e('Mia Koden (UK)', 'Kaiku')) },
+    { name: 'lähteen katkaisema otsikko ("…tulemi...") = paikan oma koko otsikko (G Livelab 18.12.2026)', ok: onSamaEsitys(e('Silmien Takana: Asla Jo – Tavoittelu, yhteisö ja nähdyksi tulemi...', 'G Livelab Helsinki'), e('Silmien Takana: Asla Jo – Tavoittelu, yhteisö ja nähdyksi tuleminen', 'G Livelab Helsinki')) },
+    { name: 'katkaisematon sanan alku ei yhdisty: "Jazz Ni" ei ole "Jazz Night Special", eikä lyhyt katkaistu', ok: !onSamaEsitys(e('Suuri joulukonsertti Helsin', 'Savoy-teatteri'), e('Suuri joulukonsertti Helsingissä', 'Savoy-teatteri')) && !onSamaEsitys(e('Jazz Ni...', 'Storyville'), e('Jazz Night Special', 'Storyville')) },
     { name: '"Savoyn uusivuosi: Vilma Jää" = "Vilma Jää"', ok: onSamaEsitys(e('Savoyn uusivuosi: Vilma Jää', 'Savoy-teatteri'), e('Vilma Jää', 'Savoy-teatteri')) },
     { name: 'yhden sanan otsikko ei yhdisty ("Satutunti" vs "Venäjänkielinen satutunti")', ok: !onSamaEsitys(e('Satutunti', 'Oodi', '10:00'), e('Venäjänkielinen satutunti', 'Oodi', '10:00')) },
     { name: 'eri alkuminuutti ei yhdisty sanajoukolla', ok: !onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku', '22:00'), e('Quelza (FR)', 'Kaiku', '23:00')) },

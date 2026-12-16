@@ -35,7 +35,9 @@ function parseDDMMYYYY(s: string): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-async function scrape(): Promise<{ title: string; date: string; ticketUrl: string }[]> {
+interface Keikka { title: string; date: string; ticketUrl: string; image: string | null }
+
+async function scrape(): Promise<Keikka[]> {
   const res = await fetch('https://kulttuuritalo.fi/tapahtumat/', {
     next: { revalidate: 3600, tags: ['events'] },
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Helsinki-Tapahtumat/1.0)' },
@@ -44,7 +46,7 @@ async function scrape(): Promise<{ title: string; date: string; ticketUrl: strin
   if (!res.ok) throw new Error('HTTP ' + res.status)
 
   const html = await res.text()
-  const results: { title: string; date: string; ticketUrl: string }[] = []
+  const results: Keikka[] = []
 
   // Numeeriset (&#8211; &#x2013;) ja tavallisimmat nimetyt entiteetit.
   const NAMED: Record<string, string> = {
@@ -92,7 +94,11 @@ async function scrape(): Promise<{ title: string; date: string; ticketUrl: strin
     const date = parseDDMMYYYY(dateM[1])
     if (!date) continue
 
-    results.push({ title, date, ticketUrl: href })
+    // Kuva on listassa (data-bg, WordPressin 1024 px:n versio, 55–220 kt):
+    // ei erillistä hakua tapahtuman sivulta.
+    const kuva = inner.match(/data-bg="(https:\/\/kulttuuritalo\.fi\/[^"]+)"/)?.[1] ?? null
+
+    results.push({ title, date, ticketUrl: href, image: kuva })
   }
   return results
 }
@@ -104,7 +110,7 @@ export async function GET(req: NextRequest) {
   const startTs = new Date(start).getTime()
   const endTs = new Date(end).getTime() + 86400000
 
-  let lineup: { title: string; date: string; ticketUrl: string }[] = []
+  let lineup: Keikka[] = []
   let scrapeError: string | null = null
   try {
     lineup = await scrape()
@@ -130,7 +136,7 @@ export async function GET(req: NextRequest) {
       startTimeApprox: true, // vain päivä skrapattu — klo 19 on oletus
       endTime: null,
       location: { name: VENUE.name, streetAddress: VENUE.address, city: VENUE.city, lat: VENUE.lat, lon: VENUE.lon },
-      image: null,
+      image: e.image,
       isFree: false,
       price: null,
       ticketUrl: e.ticketUrl,

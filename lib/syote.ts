@@ -32,6 +32,7 @@ import { isOutsideTargetAudience } from './audience'
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
 import { helsinkiMinutesOfDay } from './helsinki-time'
 import { tuntematonAika } from './utils'
+import { PIKKUKUVA } from './kuvakoko'
 
 /** Kortin kuva-alue: 'iso' täyttää leveyden, 'pieni' näytetään omassa
  *  koossaan matalammalla alueella, 'ei' saa lajin värin ja merkin. */
@@ -42,14 +43,7 @@ export type KoosteId = 'visat' | 'ilmaiset' | 'nayttelyt'
 export interface SyoteKooste { tyyppi: 'kooste'; id: KoosteId; emoji: string; tapahtumat: Event[] }
 export type SyoteKohde = SyoteTapahtuma | SyoteKooste
 
-// Lähteiden pikkukuvat, jotka tunnistaa osoitteesta. Lippu.fi antaa
-// tapahtumalistaan 222×222 px:n kuvan; koko leveydelle venytettynä se on
-// sumea (omistaja hylkäsi 15.12.2026 pehmeän kuvan saman tien). Muiden
-// lähteiden koko selviää vasta ladatessa: kortti korjaa itsensä pieneksi, jos
-// kuva osoittautuu kapeaksi (components/SyoteKortti onLoad).
-// ('/thumb/' EI ole merkki pienestä: Wikimedian iso areenakuva on polussa
-// …/thumb/…/3840px-….)
-const PIKKUKUVA = /222x222|[-_]1[05]0x1[05]0|[-_]300x300|[?&]w(?:idth)?=(?:1\d\d|2\d\d)\b/i
+// Lähteiden pikkukuvat tunnistetaan osoitteesta: lib/kuvakoko.
 
 export function syoteKuva(e: Pick<Event, 'image'>): SyoteKuva {
   if (!e.image) return 'ei'

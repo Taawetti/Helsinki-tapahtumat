@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Event } from '@/lib/types'
+import { parseOgKuva } from '@/lib/teatterikuvat'
 
 // Kansallisteatteri (Finnish National Theatre)
 // Server-rendered Drupal calendar — no API key needed
@@ -68,6 +69,24 @@ async function scrapeKansallisteatteri(): Promise<TheatreEvent[]> {
   return results
 }
 
+/** Esityksen oma kuva sen sivulta (og:image, 1200×630). Kalenterisivulla ei
+ *  ole kuvia, joten esitykset saivat kuvansa lainaamalla lippukaupan 222 px:n
+ *  listakuvan samannimiseltä riviltä. Sivu haetaan kerran vuorokaudessa per
+ *  esitys; virheessä kuva jää tyhjäksi ja lainaus toimii kuten ennen. */
+async function haeEsityksenKuva(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      next: { revalidate: 86400, tags: ['events'] },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Helsinki-Tapahtumat/1.0)' },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!res.ok) return null
+    return parseOgKuva(await res.text())
+  } catch {
+    return null
+  }
+}
+
 function stageAddress(stage: string): string {
   if (stage.toLowerCase().includes('suuri')) return 'Läntinen Teatterikuja 1'
   if (stage.toLowerCase().includes('pieni')) return 'Läntinen Teatterikuja 1'
@@ -88,13 +107,21 @@ export async function GET(req: NextRequest) {
     const startTs = new Date(start).getTime()
     const endTs = new Date(end).getTime() + 24 * 60 * 60 * 1000
 
-    let events: Event[] = shows
-      .filter((s) => {
-        const ts = new Date(`${s.date}T${s.time}:00`).getTime()
-        return ts >= startTs && ts <= endTs
-      })
-      .map((s, i): Event => ({
-        id: `theatre-kt-${s.date}-${i}`,
+    const valilla = shows.filter((s) => {
+      const ts = new Date(`${s.date}T${s.time}:00`).getTime()
+      return ts >= startTs && ts <= endTs
+    })
+    // Kuvat vain välin esityksille (10 päivän palassa noin kymmenen eri sivua).
+    const sivut = [...new Set(valilla.map((s) => s.url))]
+    const kuvat = new Map(await Promise.all(sivut.map(async (u) => [u, await haeEsityksenKuva(u)] as const)))
+
+    let events: Event[] = valilla
+      .map((s): Event => ({
+        // Tunniste päivästä, kellonajasta ja esityksen osoitteesta. Aiempi
+        // `…-${i}` oli järjestysnumero HAETUN VÄLIN sisällä, joten saman
+        // näytöksen tunniste vaihtui sen mukaan, mistä päivästä haku alkoi:
+        // suosikki ja jaettu linkki osoittivat toisella kerralla eri näytökseen.
+        id: `theatre-kt-${s.date}-${s.time.replace(':', '')}-${s.url.split('/').pop()!.replace(/[^a-z0-9-]/gi, '').slice(0, 60)}`,
         title: s.title,
         shortDescription: `Kansallisteatteri${s.stage ? ' · ' + s.stage : ''}`,
         description: s.soldOut ? 'Tämä esitys on loppuunmyyty.' : '',
@@ -106,7 +133,7 @@ export async function GET(req: NextRequest) {
           streetAddress: stageAddress(s.stage),
           city: 'Helsinki',
         },
-        image: null,
+        image: kuvat.get(s.url) ?? null,
         isFree: false,
         price: null,
         ticketUrl: s.url,

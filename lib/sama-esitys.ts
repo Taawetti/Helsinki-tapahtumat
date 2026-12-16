@@ -181,9 +181,17 @@ export function onSamaEsitys(a: EsitysVertailtava, b: EsitysVertailtava): boolea
   const tb = normalisoiOtsikkoAvain(riisuTarkkeet(b.title))
   if (!ta || !tb || ta === tb) return false // täsmälleen sama hoidetaan dedup-avaimella
   const [lyhyt, pitka] = ta.length <= tb.length ? [ta, tb] : [tb, ta]
+  // KATKAISTU OTSIKKO. Stadissa-lähde katkaisee pitkän otsikon kolmeen
+  // pisteeseen kesken sanan ("… yhteisö ja nähdyksi tulemi..."), jolloin
+  // viimeinen sana ei ole kokonainen eikä sana-alkusääntö osu: sama G Livelabin
+  // ilta näkyi kahtena korttina (stadissa + paikan oma rivi, 18.12.2026).
+  // Katkaistu otsikko on sama esitys, kun sen alku on merkilleen toisen
+  // otsikon alku ja sitä on vähintään 20 merkkiä.
+  const lyhyenRaaka = (ta.length <= tb.length ? a : b).title
+  const katkaistuAlku = /(?:\.{3}|…)\s*$/.test(lyhyenRaaka) && lyhyt.length >= 20 && pitka.startsWith(lyhyt)
   // Sanajoukko-osuma on löysempi kuin sana-alku, joten sille tiukemmat ehdot
   // alempana: täsmälleen sama paikka ja sama alkuminuutti.
-  const vainSanajoukko = !onSanaAlku(lyhyt, pitka)
+  const vainSanajoukko = !katkaistuAlku && !onSanaAlku(lyhyt, pitka)
   if (vainSanajoukko && !sanatSisaltyvat(lyhyt, pitka)) return false
   if (sanat(lyhyt).length < 2 && lyhyt.length < 8) return false
   const lyhyenTapahtuma = ta.length <= tb.length ? a : b
