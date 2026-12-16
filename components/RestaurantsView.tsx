@@ -1114,7 +1114,7 @@ const TYYPIN_NIMI: Record<Restaurant['type'], TranslationKey> = {
   yokerho: 'rest.type.yokerho', pikaruoka: 'rest.type.pikaruoka', muu: 'rest.type.muu',
 }
 
-export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSuodatinMuutos, alkuValinta, otsikkoH2, syote }: {
+export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSuodatinMuutos, alkuValinta, otsikkoH2, syote, onAvaaUutta }: {
   onShowOnMap?: (lat: number, lon: number, name: string) => void
   jumpToId?: string
   jumpToKey?: object
@@ -1135,6 +1135,8 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
    *  laskeutumissivut (esim. /yokerhot) näyttävät vanhan näkymän. Jako on
    *  CSS:llä (md:hidden / hidden md:block), kuten tapahtumien etusivulla. */
   syote?: boolean
+  /** Avaa Uutta Helsingissä -näkymän (rivi Selaa-arkin lopussa). */
+  onAvaaUutta?: () => void
 }) {
   const { t, lang } = useLanguage()
   const Otsikko = otsikkoH2 ? 'h2' : 'h1'
@@ -1760,6 +1762,18 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                 <span className="text-[15px] font-extrabold text-white/90 text-center leading-tight">{t('common.all')}</span>
               </button>
             </div>
+            {/* Uudet ravintolat ja baarit: oma rivi eikä ruutu kategorioiden
+                joukossa, koska se avaa toisen näkymän eikä rajaa tätä listaa
+                (omistaja 16.12.2026: Uutta pois alavalikosta, valikoiden alle).
+                Näkymä on täältä avattuna rajattu ruokapaikkoihin. */}
+            {onAvaaUutta && (
+              <button type="button" onClick={() => { setSelausAuki(false); onAvaaUutta() }}
+                className="w-full h-14 px-4 rounded-2xl flex items-center gap-2.5 text-[16px] font-extrabold text-white"
+                style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
+                <span aria-hidden className="text-[20px] leading-none">🆕</span>{t('uutta.title_food')}
+                <span aria-hidden className="ml-auto opacity-60">→</span>
+              </button>
+            )}
           </div>
         </BottomSheet>
       )}

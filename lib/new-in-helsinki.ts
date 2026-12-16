@@ -134,6 +134,45 @@ const MONTH_NAME_KEYS: TranslationKey[] = [
  *  'avajais' avajaiset/avajaisiaan. Tiukka mieluummin kuin arvaileva. */
 export const OPENING_HEADLINE = /avautu|avataan|aukeaa|avaa ovensa|avasi ovensa|avajais/i
 
+/** UUTISKAISTAN JUTTU: avautumisotsikko, jossa avautuva asia on PAIKKA.
+ *
+ *  Pelkkä OPENING_HEADLINE ei riitä kaistalle. Mitattu 16.12.2026: kaistan
+ *  11 jutusta kaksi ei liittynyt uusiin paikkoihin lainkaan:
+ *    "Helsinki-Vantaalta avautuu suora lentoyhteys Zagrebiin"
+ *    "Helsinki-Vantaan parkkitalot saavat suomalaiset aivan juntturaan – Kansa avautuu"
+ *  "Avautuu" tarkoittaa suomessa myös reitin avautumista ja ihmisen
+ *  avautumista. Kaistalle pääsee siksi vain otsikko, jossa on myös paikan
+ *  tyyppi (ravintola, hotelli, museo, kauppa...), eikä kyse ole yhteydestä tai
+ *  reitistä. Sanalista on tahallaan suppea: mieluummin yksi oikea juttu jää
+ *  pois kuin väärä pääsee mukaan. Riveihin kiinnittyvät jutut (ravintolan
+ *  nimi otsikossa) eivät kulje tämän kautta. */
+const PAIKAN_TYYPPI = /ravintola|bistro|pizzeria|kahvila|leipomo|baari|panimo|klubi|yökerho|terassi|hotelli|hostelli|kauppakeskus|kauppahalli|kirjakauppa|myymälä|market|museo|näyttely|galleria|keikkapaikka|teatteri|sauna|uimahalli|kylpylä|tori(?:n|lle|lla)?(?![a-zåäö])/i
+const EI_PAIKKA = /yhtey|reitti|reitin|kansa avautu/i
+export function onPaikanAvautumisjuttu(otsikko: string): boolean {
+  return OPENING_HEADLINE.test(otsikko) && PAIKAN_TYYPPI.test(otsikko) && !EI_PAIKKA.test(otsikko)
+}
+
+/** Ruokapaikkojen lajit: ravintolasivulta avattu Uutta näyttää vain nämä. */
+export const RUOKALAJIT: readonly NewKind[] = ['ravintola', 'baari', 'kahvila']
+
+/** Uutta rajattuna ruokapaikkoihin (omistaja 16.12.2026: ravintolasivun
+ *  "Uutta" on vain ravintoloita, kahviloita ja baareja; näyttelyt kuuluvat
+ *  tapahtumien puolelle). Uutiskaista jää pois, koska sen jutut ovat mitä
+ *  tahansa avautuvaa (hotelli, museo, kauppa). Tyhjät kuukaudet putoavat. */
+export function rajaaRuokapaikkoihin(data: NewInHelsinki): NewInHelsinki {
+  const on = (i: NewItem) => RUOKALAJIT.includes(i.kind)
+  const months = data.months.map((m) => ({ ...m, items: m.items.filter(on) })).filter((m) => m.items.length > 0)
+  const upcoming = data.upcoming.filter(on)
+  return { upcoming, months, newsRail: [], total: upcoming.length + months.reduce((n, m) => n + m.items.length, 0) }
+}
+
+/** Montako kohdetta on kuluvalta kuulta (avain "VVVV-KK"). Näkymän alaotsikko
+ *  luki ennen ensimmäisen kuukausiryhmän koon "tässä kuussa", vaikka ryhmä
+ *  olisi ollut edellinen kuukausi (kuun alussa tai rajatussa näkymässä). */
+export function tamanKuunMaara(data: NewInHelsinki, kuukausi: string): number {
+  return data.months.find((m) => m.key === kuukausi)?.items.length ?? 0
+}
+
 // ── LUOKITTELU ──────────────────────────────────────────────────────────────
 
 /** OSM:n päätagi → sivun suodatinluokka. */
@@ -368,7 +407,7 @@ export function buildNewInHelsinki(input: BuildInput): NewInHelsinki {
   const newsRail: NewsRailItem[] = []
   for (const n of input.news) {
     if (usedLinks.has(n.link)) continue
-    if (!OPENING_HEADLINE.test(n.title)) continue
+    if (!onPaikanAvautumisjuttu(n.title)) continue
     const ageDays = (today.getTime() - Date.parse(n.pubDate)) / 86_400_000
     if (Number.isNaN(ageDays) || ageDays > 30) continue
     newsRail.push({ title: n.title, url: n.link, source: n.source, date: n.pubDate })

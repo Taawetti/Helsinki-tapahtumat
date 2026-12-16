@@ -27,7 +27,7 @@ const KIND_META: Record<NewKind, { emoji: string; labelKey: TranslationKey; grad
 /** 'uutiset' on pseudokategoria: avautumisjutut joille ei (vielä) ole omaa
  *  riviä rekistereissä — oma välilehti Kaupat-napin vieressä (omistajan
  *  pyyntö; lista keskellä sivua rikkoi korttien visuaalisen ilmeen). */
-type FilterKind = NewKind | 'all' | 'uutiset'
+export type FilterKind = NewKind | 'all' | 'uutiset'
 const FILTERS: FilterKind[] = ['all', 'ravintola', 'baari', 'kahvila', 'nayttely', 'tekeminen', 'kauppa', 'uutiset']
 
 const MONTHS_INESSIVE: TranslationKey[] = [
@@ -476,7 +476,12 @@ function NewsPosterCard({ item }: { item: { title: string; url: string; source: 
 
 // ── NÄKYMÄ ──────────────────────────────────────────────────────────────────
 
-export default function NewInHelsinkiView({ data }: { data: NewInHelsinki }) {
+export default function NewInHelsinkiView({ data, lajit = FILTERS }: {
+  data: NewInHelsinki
+  /** Näytettävät rajausnapit. Ravintolasivulta avattu näkymä antaa vain
+   *  ruokapaikkojen lajit (components/UuttaView rajaus). */
+  lajit?: readonly FilterKind[]
+}) {
   const { t } = useLanguage()
   const [kind, setKind] = useState<FilterKind>('all')
   // Infopaneeli — kortit avaavat tämän kuten tapahtumakortit tapahtumapaneelin.
@@ -509,7 +514,7 @@ export default function NewInHelsinkiView({ data }: { data: NewInHelsinki }) {
     <div className="space-y-7">
       {/* Suodattimet */}
       <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => {
+        {lajit.map((f) => {
           const active = kind === f
           const label = f === 'all' ? `✨ ${t('common.all')}` : f === 'uutiset' ? t('uutta.filter_news') : `${KIND_META[f].emoji} ${t(KIND_META[f].labelKey)}`
           return (

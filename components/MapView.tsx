@@ -9,7 +9,6 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import type { TranslationKey } from '@/lib/i18n'
 import { helsinkiDateOf, helsinkiISO, helsinkiToday } from '@/lib/helsinki-time'
 import { osuuPaivaan, paivaPlus, type DateFilterKey } from '@/lib/map-date-filter'
-import { ChevronLeft } from 'lucide-react'
 import BottomSheet from '@/components/BottomSheet'
 import DatePicker from '@/components/DatePicker'
 import RestaurantDetailPanel from '@/components/RestaurantDetailPanel'
@@ -135,8 +134,6 @@ interface Props {
   /** Sijaintiluvan antama paikka ylöspäin (HANDOFF-kartta-v2 §7): tapahtuma-
    *  paneeli näyttää etäisyyden "650 m sinusta". */
   onUserPos?: (pos: [number, number] | null) => void
-  /** Puhelimen ←-nappi kartan yläkulmassa: paluu näkymään, josta kartalle tultiin. */
-  onTakaisin?: () => void
 }
 
 /** Opasaiheet joilla on aikaan sidottua sisältöä. Avain = kartan
@@ -559,7 +556,7 @@ function LayerNappi({ on, bg, onClick, children }: { on: boolean; bg: string; on
   )
 }
 
-export default function MapView({ events, eventsLoading, onEventClick, mapTarget, onTargetConsumed, initialDateFilter, initialCustomDate, initialLayers, initialEventGroup, initialRestType, initialRestCuisine, initialActCat, opasSlug, onKarttaValinta, onUserPos, onTakaisin }: Props) {
+export default function MapView({ events, eventsLoading, onEventClick, mapTarget, onTargetConsumed, initialDateFilter, initialCustomDate, initialLayers, initialEventGroup, initialRestType, initialRestCuisine, initialActCat, opasSlug, onKarttaValinta, onUserPos }: Props) {
   const { t, lang } = useLanguage()
   // Mobiilivalikoista auki enintään yksi kerrallaan; kartan/taustan napautus sulkee.
   const [openMenu, setOpenMenu] = useState<string | null>(null)
@@ -1406,7 +1403,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
         päällä sijaintivihje, 📍, "Näytä myös" ja kaksi riviä lähdetekstiä;
         näkyvää karttaa jäi alle kolmannes ruudusta. Nyt kartta alkaa ruudun
         yläreunasta ja päättyy alanaviin (80 px + safe-area), ja sen päällä on
-        yksi rivi: ← takaisin, kontekstichip ja 📍. Sijaintivihje poistui (📍
+        yksi rivi: kontekstichip ja 📍. Sijaintivihje poistui (📍
         tekee saman) ja tasot siirtyivät suodatinpaneeliin (§5).
         isolation: Leaflet-tasot (z 400–1000) pysyvät kartan sisällä, jotta
         kiinteät sheetit ja paneelit (z 40–50) piirtyvät kartan PÄÄLLE. */}
@@ -1565,20 +1562,14 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
         <span className="hidden sm:inline">{userPos ? t('common.update_loc') : t('common.locate_me')}</span>
       </button>
 
-      {/* ── Kartan päällä puhelimella YKSI RIVI: ← takaisin, kontekstichip
-          (perii listan valinnan, avaa suodatinpaneelin §5) ja 📍 Paikanna.
+      {/* ── Kartan päällä puhelimella YKSI RIVI: kontekstichip (perii listan
+          valinnan, avaa suodatinpaneelin §5) ja 📍 Paikanna. Takaisin-nappia
+          ei ole: kartta on alavalikon välilehti (16.12.2026).
           Tasonapit, pudotusvalikot, minikalenteri, legenda, lukumäärämerkki
           ja esikatselukortti ovat puhelimella piilossa: chip, suodatinpaneeli
           ja korttinauha (§4) korvaavat ne. ── */}
       <div className="md:hidden absolute z-[1000] flex items-center gap-2 pointer-events-none"
         style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))', left: 12, right: 12 }}>
-        {onTakaisin && (
-          <button type="button" onClick={onTakaisin} aria-label={t('common.back')}
-            className="pointer-events-auto shrink-0 w-11 h-11 flex items-center justify-center text-white shadow-lg"
-            style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)' }}>
-            <ChevronLeft size={22} aria-hidden />
-          </button>
-        )}
         <button type="button" onClick={() => setSuodatinAuki(true)} aria-haspopup="dialog" aria-expanded={suodatinAuki}
           className="pointer-events-auto h-11 px-3.5 text-[15px] font-black text-white flex items-center gap-1.5 min-w-0 shadow-lg"
           style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(107,118,255,.55)' }}>

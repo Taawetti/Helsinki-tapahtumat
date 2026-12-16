@@ -62,6 +62,9 @@ import {
   kindFromGoogleCategory,
   neighborhoodOf,
   OPENING_HEADLINE,
+  onPaikanAvautumisjuttu,
+  rajaaRuokapaikkoihin,
+  tamanKuunMaara,
   type OpeningInput,
 } from '../lib/new-in-helsinki'
 import enrichedFile from '../data/new-places-enriched.json'
@@ -3363,6 +3366,16 @@ for (const c of ideaChecks) {
     rChecks.push({ name: 'uutta: kiinnittynyt juttu ei toistu kaistalla', ok: !built.newsRail.some((n) => n.url === 'https://x/pizzeria') })
     rChecks.push({ name: 'uutta: rivittömän avautumisjuttu nousee kaistalle', ok: built.newsRail.some((n) => n.url === 'https://x/hotelli') })
     rChecks.push({ name: 'uutta: ei-avautumisjuttu ei nouse kaistalle', ok: !built.newsRail.some((n) => n.url === 'https://x/menu') })
+    // Uutiskaista: avautuva asia on paikka (16.12.2026 kaistalla oli lentoreitti ja "Kansa avautuu").
+    rChecks.push({ name: 'uutta: lentoyhteyden avautuminen ei ole paikan avautumisjuttu', ok: !onPaikanAvautumisjuttu('Helsinki-Vantaalta avautuu suora lentoyhteys Zagrebiin | Paikalliset') })
+    rChecks.push({ name: 'uutta: "Kansa avautuu" ei ole paikan avautumisjuttu', ok: !onPaikanAvautumisjuttu('Helsinki-Vantaan parkkitalot saavat suomalaiset aivan juntturaan – Kansa avautuu') })
+    rChecks.push({ name: 'uutta: "historia avautuu" ei osu sanaan tori', ok: !onPaikanAvautumisjuttu('Kaupungin historia avautuu uudessa kirjassa') })
+    rChecks.push({ name: 'uutta: oikeat avautumisjutut tunnistuvat (baari, museo, market, ravintola, joulutori, keikkapaikka, hotelli)', ok: ['Helsingin puukkobulevardille avautui uusi baari – haastaa juttelemaan', 'Kansallismuseo avautuu – tätä kaikkea on luvassa', 'Kesko vahvistaa Itä-Helsingin palveluita – uusi K-Supermarket Itis avaa ovensa', 'Triplan ikoniseen "sieneen" avautuu uusi Böle\'52 -ravintola', 'Helsinkiin aukeaa uusi joulutori', 'Helsinkiin aukeaa uusi keikkapaikka – tämä on Apulannan live-kunto', 'Pääkaupunkiseudulle avautuu uusi Clarion-hotelli'].every(onPaikanAvautumisjuttu) })
+    // Ravintolasivulta avattu Uutta: vain ruokapaikat, ei uutiskaistaa.
+    const ruoka = rajaaRuokapaikkoihin(built)
+    const ruokaKaikki = [...ruoka.upcoming, ...ruoka.months.flatMap((m) => m.items)]
+    rChecks.push({ name: 'uutta: ruokarajaus jättää vain ravintolat, kahvilat ja baarit, ei näyttelyitä eikä uutiskaistaa', ok: ruokaKaikki.length > 0 && ruokaKaikki.every((i) => ['ravintola', 'baari', 'kahvila'].includes(i.kind)) && all.some((i) => i.kind === 'nayttely') && ruoka.newsRail.length === 0 && ruoka.total === ruokaKaikki.length && ruoka.months.every((m) => m.items.length > 0), got: `${ruokaKaikki.length}/${all.length}` })
+    rChecks.push({ name: 'uutta: "tässä kuussa" lasketaan kuluvan kuun ryhmästä, ei ensimmäisestä ryhmästä', ok: built.months.length > 0 && tamanKuunMaara(built, built.months[0].key) === built.months[0].items.length && tamanKuunMaara(built, '2031-01') === 0 })
     rChecks.push({ name: 'uutta: kuukausiryhmä nimetään suomeksi', ok: built.months[0]?.label === 'Elokuu', got: built.months[0]?.label })
     rChecks.push({ name: 'uutta: näyttelyrivillä museo ja ajanjakso', ok: built.upcoming.find((i) => i.kind === 'nayttely')?.note === 'Testimuseo · 24.9.2026 – 10.1.2027', got: built.upcoming.find((i) => i.kind === 'nayttely')?.note })
 

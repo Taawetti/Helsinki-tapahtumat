@@ -974,10 +974,14 @@ export default function HomeClient({
   // mitään, joten osiotilasto oli tosiasiassa vain mobiilikäyttäjien tilasto
   // (havaittu 28.8.2026). Yksi funktio molemmille, jotta ne eivät voi ajautua
   // erilleen uudestaan.
+  /** Mistä syötteestä Uutta Helsingissä avattiin kortilla; null = näkymä
+   *  avattiin välilehdestä tai omalta sivultaan (ks. avaaUutta alla). */
+  const [uuttaLahde, setUuttaLahde] = useState<'discover' | 'restaurants' | null>(null)
   const handleTab = useCallback((tab: typeof mobileTab) => {
     // Osiot ovat React-tilaa, eivät osoitteita, joten sivulatausmittaus ei näe
     // niitä lainkaan. Tämä on ainoa tapa tietää mitä osiota käytetään.
     track('section', { label: tab })
+    setUuttaLahde(null)
     setMobileTab(tab)
     if (tab === 'discover') {
       setMode('discover'); setKoCat(null)
@@ -1011,12 +1015,31 @@ export default function HomeClient({
     setMobileTab(pageBack as typeof mobileTab)
   }, [pageBack])
 
+  // Uutta Helsingissä avataan puhelimella valikoista (Lajit ja ravintoloiden
+  // Selaa), ei alavalikosta. Muistetaan kummasta näkymästä tultiin,
+  // jotta ←-nappi ja paluuele vievät takaisin sinne ja alavalikko korostaa
+  // sen välilehden. Tila (uuttaLahde) on määritelty handleTabin yllä.
+  const avaaUutta = useCallback((lahde: 'discover' | 'restaurants') => {
+    track('section', { label: 'uutta', meta: lahde === 'discover' ? 'lajit' : 'selaa' })
+    setUuttaLahde(lahde)
+    setMode('uutta')
+    setMobileTab('uutta')
+    window.scrollTo(0, 0)
+  }, [])
+  const suljeUutta = useCallback(() => {
+    const lahde = uuttaLahde ?? 'discover'
+    setUuttaLahde(null)
+    setMode(lahde)
+    setMobileTab(lahde)
+  }, [uuttaLahde])
+
   // Selaimen paluuele / Androidin paluunappi kuorii näkymiä yksi kerrallaan
   // (hooks/useTaaksepain): välilehti → kartta → opas/kategoria → haku.
   // Suodattimet (päivä, aihepiiri, hinta) EIVÄT ole paluuaskelia — vain
   // "ruudulta tuntuvat" tilat. Paneelit ja modaalit rekisteröityvät itse.
   useTaaksepain(mobileTab !== 'discover', () => { setMode('discover'); setMobileTab('discover'); setKoCat(null) })
   useTaaksepain(mode === 'map', goBack)
+  useTaaksepain(mode === 'uutta' && uuttaLahde !== null, suljeUutta)
   useTaaksepain(!!guideView, () => setGuideView(null))
   useTaaksepain(!!koCat, () => setKoCat(null))
   useTaaksepain(hakuIkkuna, () => setKeyword(''))
@@ -1486,7 +1509,7 @@ export default function HomeClient({
     <div className="min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0" style={{ background: '#0a0a0c' }}>
       {/* ── HEADER ── */}
       {/* Karttanäkymässä yläpalkki on puhelimella piilossa: kartta täyttää
-          ruudun ja ←-nappi on kartan päällä (MapView onTakaisin, 16.12.2026). */}
+          ruudun (16.12.2026). Pois pääsee alavalikosta tai paluueleellä. */}
       <header className={`sticky top-0 z-30 border-b border-white/5 ${mode === 'map' ? 'hidden md:block' : ''} ${syote ? 'syote-yla' : ''} ${syote && ylaPiilossa && (mode === 'discover' || mode === 'restaurants') && !hakuAuki && !keyword ? 'piilossa' : ''}`} style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
         {/* ── Mobile header row 1: logo + actions ── */}
         {/* HANDOFF-mobiili §1 (24.9.2026): kuudesta 31 px napista jäi kaksi
@@ -1556,7 +1579,8 @@ export default function HomeClient({
             onSelectRestaurant={handleSelectRestaurant}
           />
         </div>
-        {/* ── Syöte-etusivun nappirivi: päivä · lajit · kartta ──
+        {/* ── Syöte-etusivun nappirivi: päivä · lajit (kartta siirtyi
+            alavalikkoon 16.12.2026) ──
             Korvaa puhelimella viiden päivänapin rivin, Lista/Kartta-kytkimen
             ja lajiruudukon (omistajan valinta 16.12.2026: "yksi nappirivi"). */}
         {syote && mode === 'discover' && !hakuIkkuna && (
@@ -1571,16 +1595,13 @@ export default function HomeClient({
               const vibe = VIBES.find((x) => x.id === koCat)
               return (
                 <>
-                  <button onClick={() => { setNowTs(esikatseluNyt()); setPaivaSheet(true) }} aria-haspopup="dialog" className={`${luokka} flex-[1.35]`} style={tyyli(paivaValittu)}>
+                  <button onClick={() => { setNowTs(esikatseluNyt()); setPaivaSheet(true) }} aria-haspopup="dialog" className={`${luokka} flex-1`} style={tyyli(paivaValittu)}>
                     {/* Kellonaika valittuna nappi näyttää sen: "Tänään 19.00" ei mahdu
                         (katkesi muotoon "Tänään 1…"), ja päivä näkyy otsikosta. */}
                     <span className="truncate">{alkaenKlo === null ? paivaNappi : `⏰ ${alkaenKlo === 'nyt' ? t('feed.time_now') : kloTeksti(alkaenKlo)}`}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
                   </button>
                   <button onClick={() => setShowVibePanel(true)} aria-haspopup="dialog" className={`${luokka} flex-1`} style={tyyli(lajiValittu)}>
                     <span className="truncate">{vibe ? `${vibe.emoji} ${t(vibe.tKey as TranslationKey)}` : koCat === 'ilmainen' ? t('common.free') : t('feed.categories')}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
-                  </button>
-                  <button onClick={() => openOverlayMode('map', 'toggle')} className={`${luokka} flex-1`} style={tyyli(false)}>
-                    <span className="truncate">🗺 {t('map.toggle_map')}</span>
                   </button>
                 </>
               )
@@ -2570,8 +2591,8 @@ export default function HomeClient({
       {/* ══ MAP ══ */}
       {mode === 'map' && (
         <main className="md:px-2 md:pt-2 pb-0">
-          {/* Lista⇄Kartta-rivi vain työpöydällä: puhelimella kartan oma
-              ←-nappi ja paluuele vievät takaisin. */}
+          {/* Lista⇄Kartta-rivi vain työpöydällä: puhelimella kartta on
+              alavalikon välilehti. */}
           <div className="hidden md:flex items-center gap-3 px-2 pb-2">
             {/* Paluunuoli VAIN työpöydällä (omistaja 24.9.2026): mobiilissa se on
                 turha — alanavi ja paluuele (useTaaksepain) hoitavat paluun, ja
@@ -2585,7 +2606,7 @@ export default function HomeClient({
             <ListMapToggle view="map" onList={goBack} />
           </div>
           <MapView events={karttaTapahtumat} eventsLoading={loading || fetchingFull} onEventClick={avaa.map} mapTarget={mapTarget} onTargetConsumed={() => setMapTarget(null)} {...karttaKonteksti} opasSlug={karttaOpasSlug}
-            onKarttaValinta={karttaValinta} onUserPos={setKarttaSijainti} onTakaisin={goBack}
+            onKarttaValinta={karttaValinta} onUserPos={setKarttaSijainti}
             initialDateFilter={
               // Listan päivävalinta tulee mukaan karttaan: kartta näyttää
               // samat tapahtumat. Kartta tuntee nyt myös tonight ja weekend
@@ -2611,11 +2632,12 @@ export default function HomeClient({
       )}
 
       {/* ══ RESTAURANTS ══ */}
-      {mode === 'restaurants' && <RestaurantsView onShowOnMap={(lat, lon, name) => handleShowOnMap(lat, lon, name, 'restaurant')} jumpToId={jumpToRestaurant?.id} jumpToKey={jumpToRestaurant} onSuodatinMuutos={setRestSuodatin} alkuValinta={restSuodatin} otsikkoH2={!heroAsHeading} syote={syote} />}
+      {mode === 'restaurants' && <RestaurantsView onShowOnMap={(lat, lon, name) => handleShowOnMap(lat, lon, name, 'restaurant')} jumpToId={jumpToRestaurant?.id} jumpToKey={jumpToRestaurant} onSuodatinMuutos={setRestSuodatin} alkuValinta={restSuodatin} otsikkoH2={!heroAsHeading} syote={syote}
+        onAvaaUutta={syote ? () => avaaUutta('restaurants') : undefined} />}
 
       {/* ══ ACTIVITIES ══ */}
       {/* ══ UUTTA HELSINGISSÄ ══ */}
-      {mode === 'uutta' && <UuttaView />}
+      {mode === 'uutta' && <UuttaView onTakaisin={uuttaLahde ? suljeUutta : undefined} rajaus={uuttaLahde === 'restaurants' ? 'ruoka' : undefined} />}
 
       {/* ══ SUUNNITELMA ══ */}
       {mode === 'suunnitelma' && <SuunnitelmaView onAvaaTapahtuma={avaa.plan} onSiirryOsioon={handleTab} />}
@@ -2626,16 +2648,25 @@ export default function HomeClient({
           teksti 11 px / 800, Suunnitelma-välilehdessä askelten lukumäärä. */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/7"
         style={{ background: 'rgba(10,10,12,0.94)', backdropFilter: 'blur(18px)', height: 'calc(80px + env(safe-area-inset-bottom, 0px))', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+        {/* KARTTA UUTTA-VÄLILEHDEN TILALLA (omistaja 16.12.2026). Uutta: "se on
+            hyvä mutta siellä ei uusiudu hirveän usein" (noin 10 kohdetta
+            kuukaudessa; 16.11.–16.12.2026 välilehden avasi 22 kävijää noin
+            1 400:sta, eikä kukaan palannut toisena päivänä). Se avataan nyt
+            valikoista: Lajit (tapahtumat) ja Selaa (ravintolat); syötteen
+            kortti kokeiltiin ja hylättiin. Kartan sisältö vaihtuu joka päivä,
+            ja alavalikosta se aukeaa joka välilehdeltä sen välilehden
+            sisällöllä (openOverlayMode muistaa lähtönäkymän). */}
         <div className="grid grid-cols-4 h-full">
           {([
             { tab: 'discover' as const,     emoji: '🏠', labelKey: 'nav.home'        },
             { tab: 'restaurants' as const,   emoji: '🍽', labelKey: 'nav.restaurants' },
-            { tab: 'uutta' as const,         emoji: '🆕', labelKey: 'nav.uutta'       },
+            { tab: 'map' as const,           emoji: '🗺', labelKey: 'map.toggle_map'  },
             { tab: 'suunnitelma' as const,   emoji: '🗓', labelKey: 'nav.suunnitelma' },
           ] as const).map(({ tab, emoji, labelKey }) => {
-            const isActive = mobileTab === tab
+            // Valikosta avattu Uutta korostaa välilehden, josta sinne tultiin.
+            const isActive = (mobileTab === 'uutta' && uuttaLahde ? uuttaLahde : mobileTab) === tab
             return (
-              <button key={tab} onClick={() => handleTab(tab)}
+              <button key={tab} onClick={() => { if (tab !== 'map') handleTab(tab); else if (mode !== 'map') openOverlayMode('map', 'nav') }}
                 className="relative flex flex-col items-center justify-center gap-[5px] transition-all"
                 style={{ color: isActive ? '#6b76ff' : 'rgba(255,255,255,0.55)' }}>
                 <span className="relative text-[22px] leading-none" style={isActive ? { filter: 'drop-shadow(0 0 8px rgba(91,101,230,.5))' } : {}}>
@@ -2684,6 +2715,14 @@ export default function HomeClient({
               className="flex items-center justify-center gap-2 h-[52px] rounded-[16px] text-[15px] font-black text-white"
               style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
               <span className="text-[18px] leading-none">🧭</span>{t('discover.guides')}
+            </button>
+            {/* Uutta Helsingissä: oma rivi eikä lajiruutu, koska se avaa toisen
+                näkymän eikä rajaa päivän tapahtumia (omistaja 16.12.2026). */}
+            <button onClick={() => { setShowVibePanel(false); avaaUutta('discover') }}
+              className="col-span-2 flex items-center gap-2.5 h-[52px] px-4 rounded-[16px] text-[15px] font-black text-white"
+              style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+              <span className="text-[18px] leading-none">🆕</span>{t('uutta.title')}
+              <span aria-hidden className="ml-auto opacity-60">→</span>
             </button>
           </div>
         ) : undefined}
