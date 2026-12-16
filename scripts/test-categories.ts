@@ -106,6 +106,7 @@ import { matchNewsToRestaurants, toNewsReason, type NewsLike } from '../lib/rest
 import { parseLepakkomiesEvents } from '../lib/lepakkomies-parse'
 import { parseTavastiaAikataulut, tavastianAlku } from '../lib/tavastia-parse'
 import { parseOopperaSivu, oopperaJatkuu, oopperanKuva, oopperanAika } from '../lib/ooppera-parse'
+import { rakennaRavintolasyote, ravintolanKuva, kortinEsittely, RAVINTOLASYOTE_ENINTAAN } from '../lib/ravintolasyote'
 import { buildDeterministicArc } from '../lib/group-arc'
 import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti, lapsiSignaali } from '../lib/audience'
 import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPaikka, heroJarjestys, onKlubi, onIsoStandupTaiUrheilu, paikkaporras } from '../lib/picks'
@@ -2446,6 +2447,37 @@ const varastoChecks: { name: string; ok: boolean }[] = [
 for (const c of varastoChecks) {
   if (c.ok) pass++
   else failures.push(`✗ lähdevaraston kirjoitussuoja: ${c.name}`)
+}
+
+// Puhelimen ravintolasyöte (lib/ravintolasyote).
+{
+  const rs = (id: string, o: Partial<Restaurant> = {}): Restaurant => ({
+    id, name: `Paikka ${id}`, description: '', cuisines: [], cuisineCategories: [], address: 'Katu 1', city: 'Helsinki',
+    image: `https://x.fi/${id}.jpg`, www: null, phone: null, type: 'ravintola', ...o,
+  } as Restaurant)
+  const muoto = (k: ReturnType<typeof rakennaRavintolasyote>) => k.map((x) => (x.tyyppi === 'paikka' ? x.r.id : x.tyyppi === 'kooste' ? `[${x.id}:${x.lkm}]` : '|')).join(' ')
+  const poiminnat = ['p1', 'p2', 'p3', 'p4'].map((id) => rs(id))
+  const karki = [rs('p2'), rs('k1'), rs('kuvaton', { image: null }), rs('k2', { name: 'Paikka p1' }), rs('k3'), rs('k4')]
+  const pizza = { id: 'pizza', paikat: [rs('a'), rs('b'), rs('c'), rs('d'), rs('e', { image: null })], auki: 2 }
+  const vajaa = { id: 'vajaa', paikat: [rs('a'), rs('b'), rs('c'), rs('f', { image: null })], auki: 0 }
+  const sushi = { id: 'sushi', paikat: [rs('a'), rs('b'), rs('c'), rs('d')], auki: null }
+  const syote = rakennaRavintolasyote({ poiminnat, suosituimmat: karki, koosteet: [pizza, vajaa, sushi] })
+  const pitka = rakennaRavintolasyote({ poiminnat: [], suosituimmat: Array.from({ length: 50 }, (_, i) => rs(`s${i}`)), koosteet: [] })
+  const ravChecks: { name: string; ok: boolean; got?: unknown }[] = [
+    { name: 'poiminnat ensin, sitten kuratoitu kärki väliotsikon jälkeen; kooste kolmen ja seitsemän kortin jälkeen', ok: muoto(syote) === 'p1 p2 p3 [pizza:5] p4 | k1 k3 k4 [sushi:4]', got: muoto(syote) },
+    { name: 'sama paikka kerran, saman niminen (ketju) kerran, kuvaton ei korttina', ok: !muoto(syote).includes('kuvaton') && !muoto(syote).includes('k2') && muoto(syote).split('p2').length === 2 },
+    { name: 'kooste vaatii neljä kuvallista, määrä lasketaan koko kategoriasta', ok: !muoto(syote).includes('vajaa') && syote.some((k) => k.tyyppi === 'kooste' && k.id === 'pizza' && k.lkm === 5 && k.kuvat.length === 4 && k.auki === 2) },
+    { name: 'ilman poimintoja (yö): ei väliotsikkoa, kortteja enintään raja', ok: !pitka.some((k) => k.tyyppi === 'valiotsikko') && pitka.filter((k) => k.tyyppi === 'paikka').length === RAVINTOLASYOTE_ENINTAAN },
+    { name: 'tyhjä data → tyhjä syöte', ok: rakennaRavintolasyote({ poiminnat: [], suosituimmat: [], koosteet: [] }).length === 0 },
+    { name: 'oman kuvavaraston 408 px:n kuva näytetään pienenä kehyksessä, muu isona, puuttuva merkkinä', ok: ravintolanKuva('https://x.supabase.co/storage/v1/object/public/venue-images/abc.webp') === 'pieni' && ravintolanKuva('https://i0.wp.com/eat/gron.jpg') === 'iso' && ravintolanKuva(null) === 'ei' },
+    { name: 'kortin esittely: suomenkielinen toimituksen teksti näkyy', ok: kortinEsittely({ blurb: 'Kasvipainotteinen fine dining — Toni Kostiainen nosti Grönin kärkeen.' }, 'fi').startsWith('Kasvipainotteinen') },
+    { name: 'kortin esittely: englanninkielinen tiivistelmä ja merkeillä alkava mainos pois suomenkielisestä kortista', ok: kortinEsittely({ blurb: 'Mediterranean family restaurant with a terrace and a large party hall' }, 'fi') === '' && kortinEsittely({ blurb: '🌟🍽️ Welcome to Sherpa Food N Bar!' }, 'fi') === '' },
+    { name: 'kortin esittely englanniksi: oma käännös ensin, muuten englanninkielinen teksti, suomenkielinen ei', ok: kortinEsittely({ blurb: 'Suomea', blurbEn: 'Plant-forward fine dining' }, 'en') === 'Plant-forward fine dining' && kortinEsittely({ blurb: 'Family restaurant with a terrace and a party hall' }, 'en').startsWith('Family') && kortinEsittely({ blurb: 'Tervetuloa herkuttelemaan!' }, 'en') === '' },
+  ]
+  for (const c of ravChecks) {
+    if (c.ok) pass++
+    else failures.push(`✗ ravintolasyöte: ${c.name}${c.got !== undefined ? ` → ${JSON.stringify(c.got)}` : ''}`)
+  }
 }
 
 // Uudet venue-skraperit 8/2026 (Apollo, Maxine, Tanssin talo) — fixturet

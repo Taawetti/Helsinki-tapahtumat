@@ -13,6 +13,10 @@ import { credibilityScore } from '@/lib/credibility'
 import { primaryReason, interleaveReasoned, reasonsWeight } from '@/lib/restaurant-reasons'
 import { ReasonBadge, relativeDate } from '@/components/ReasonBadge'
 import RestaurantDetailPanel from '@/components/RestaurantDetailPanel'
+import BottomSheet from '@/components/BottomSheet'
+import RavintolaSyote from '@/components/RavintolaSyote'
+import { rakennaRavintolasyote } from '@/lib/ravintolasyote'
+import { track } from '@/lib/track'
 import { useDialogiFokus } from '@/hooks/useDialogiFokus'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 
@@ -1098,7 +1102,19 @@ function SortFilterRow({ open, nearby, byReviews, minRating, count, onOpen, onNe
 
 // ── Main view ─────────────────────────────────────────────
 
-export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSuodatinMuutos, alkuValinta, otsikkoH2 }: {
+/** Keittiöt, joille on oma nimi (lib/i18n cuisine.*): ravintolasyötteen kortin ylärivi. */
+const KEITTION_NIMI: Record<string, TranslationKey> = {
+  nordisk: 'cuisine.nordisk', japanese: 'cuisine.japanese', pizza: 'cuisine.pizza', italian: 'cuisine.italian',
+  asian: 'cuisine.asian', burger: 'cuisine.burger', veggie: 'cuisine.veggie', kebab: 'cuisine.kebab',
+  mediterranean: 'cuisine.mediterranean', indian: 'cuisine.indian', seafood: 'cuisine.seafood', steak: 'cuisine.steak',
+  mexican: 'cuisine.mexican', middle_eastern: 'cuisine.middle_eastern', african: 'cuisine.african', french: 'cuisine.french',
+}
+const TYYPIN_NIMI: Record<Restaurant['type'], TranslationKey> = {
+  ravintola: 'rest.type.ravintola', kahvila: 'rest.type.kahvila', baari: 'rest.type.baari',
+  yokerho: 'rest.type.yokerho', pikaruoka: 'rest.type.pikaruoka', muu: 'rest.type.muu',
+}
+
+export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSuodatinMuutos, alkuValinta, otsikkoH2, syote }: {
   onShowOnMap?: (lat: number, lon: number, name: string) => void
   jumpToId?: string
   jumpToKey?: object
@@ -1114,6 +1130,11 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
   /** Laskeutumissivu (esim. /yokerhot) tuo oman h1:nsä, jolloin tämän näkymän
    *  otsikko on h2 — muuten sivulla olisi kaksi h1:tä (mitattu 5.11.2026). */
   otsikkoH2?: boolean
+  /** Puhelimella etusivu on syöte (components/RavintolaSyote): poiminnat isoina
+   *  kortteina, keittiöt koostekortteina, selaus napin takana. Työpöytä ja
+   *  laskeutumissivut (esim. /yokerhot) näyttävät vanhan näkymän. Jako on
+   *  CSS:llä (md:hidden / hidden md:block), kuten tapahtumien etusivulla. */
+  syote?: boolean
 }) {
   const { t, lang } = useLanguage()
   const Otsikko = otsikkoH2 ? 'h2' : 'h1'
@@ -1150,6 +1171,8 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
   const [topNearby, setTopNearby] = useState(false)
 
   const [loadError, setLoadError] = useState(false)
+  /** Ravintolasyötteen "Selaa"-arkki: kategoriat ja pikasuodattimet. */
+  const [selausAuki, setSelausAuki] = useState(false)
 
   useEffect(() => {
     fetch('/api/restaurants')
@@ -1416,13 +1439,64 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
   }, [groupedSortedPool, filterNearby, browseByReviews, aikajarjestys, subCat])
 
 
+  // ── Ravintolasyöte (puhelin) ─────────────────────────────────────────────
+  // Kootaan samoista listoista kuin vanha näkymä: poiminnat, hero ja
+  // kuratoitu kärki. Sääntö: lib/ravintolasyote.
+  const syoteKohteet = useMemo(() => {
+    if (!syote || subCat !== 'all' || restaurants.length === 0) return []
+    const karki = suosituimmatNaytto.map((item) => ('_isChain' in item ? item.representative : item))
+    // Hero on jätetty pois sekä poiminnoista että kärjestä (ei kahdesti
+    // peräkkäin vanhassa näkymässä): syötteessä se on kärjen ensimmäinen.
+    const suosituimmat = heroRest ? [heroRest, ...karki] : karki
+    const koosteet = SUB_CATS[restType]
+      .filter((c) => c.id !== 'suosituimmat')
+      .map((c) => {
+        const jasenet = typePool.filter((r) => matchesSubCat(r, restType, c.id))
+        const kuvalliset = jasenet.filter((r) => r.image).sort((a, b) => restaurantQualityScore(b) - restaurantQualityScore(a))
+        return {
+          id: c.id,
+          // Kuvalliset ensin (kuvakooste), määrä koko kategoriasta.
+          paikat: [...kuvalliset, ...jasenet.filter((r) => !r.image)],
+          auki: jasenet.filter((r) => avoinRyhma.get(r.id) === 0).length,
+        }
+      })
+    return rakennaRavintolasyote({ poiminnat: poiminta.poiminnat, suosituimmat, koosteet })
+  }, [syote, subCat, restaurants.length, suosituimmatNaytto, heroRest, restType, typePool, avoinRyhma, poiminta])
+
+  const syoteLaji = useCallback((r: Restaurant) => {
+    const tyyli = getCuisineStyle(r)
+    const emoji = r.type === 'yokerho' ? '🌃' : String.fromCodePoint(parseInt(tyyli.cp, 16))
+    const keittio = r.type === 'ravintola' || r.type === 'pikaruoka' ? r.cuisineCategories?.find((c) => KEITTION_NIMI[c]) : undefined
+    return { emoji, nimi: t(keittio ? KEITTION_NIMI[keittio] : TYYPIN_NIMI[r.type] ?? 'rest.type.place') }
+  }, [t])
+  const syoteKategoria = useCallback((id: string) => {
+    const c = SUB_CATS[restType].find((x) => x.id === id)
+    return { emoji: c?.emoji ?? '🍽', nimi: c ? t(c.tKey) : '' }
+  }, [restType, t])
+  const syoteEtaisyys = useCallback((r: Restaurant) => {
+    const km = distMap.get(r.id)
+    return km === undefined ? null : fmtDist(km)
+  }, [distMap])
+  const avaaKategoria = useCallback((id: string, pinta: 'kooste' | 'arkki') => {
+    track('category', { surface: pinta === 'kooste' ? 'ravintolasyote' : 'ravintolasyote-selaa', label: `${restType}:${id}` })
+    setSelausAuki(false)
+    setSubCat(id)
+  }, [restType])
+  const valilehdenNimi = (() => {
+    const tab = TYPE_TABS.find((tt) => tt.id === restType)
+    return tab ? t(tab.tKey).toLowerCase() : ''
+  })()
+  const syoteOtsikko = poiminta.poiminnat.length > 0
+    ? `${SLOT_OTSIKKO[restType][poiminta.slot].emoji} ${t(SLOT_OTSIKKO[restType][poiminta.slot].tKey)}`
+    : `⭐ ${t('restaurants.most_popular')} ${valilehdenNimi}`
+
   const clearFilter = useCallback(() => { setSubCat('all'); setFilterOpen(false); setFilterNearby(false); setBrowseMinRating(null); setBrowseByReviews(false); setTopOpenNow(false); setTopByReviews(false); setTopMinRating(null); setTopNearby(false) }, [])
 
   return (
     <main className="max-w-6xl mx-auto px-4 pt-4 pb-24 space-y-4">
 
-      {/* Heading */}
-      <div>
+      {/* Heading — puhelimen syötteessä otsikkona on kellonajan rivi alempana */}
+      <div className={syote && subCat === 'all' ? 'hidden md:block' : undefined}>
         <p className="text-white/30 text-[11px] font-black uppercase tracking-[.2em] mb-0.5">HELSINKI</p>
         <Otsikko className="font-black text-white leading-none" style={{ fontSize: 'clamp(1.8rem,6vw,3rem)', letterSpacing: '-0.03em' }}>
           {t('restaurants.heading')}
@@ -1478,8 +1552,44 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                (tähtiraja liukusäätimellä, avoinna nyt, eniten arvosteluja) —
                omistajan pyyntö: "nämä ovat tärkeitä mitä ihmiset varmasti
                käyttävät". ═══ */}
+          {/* ═══ PUHELIMEN SYÖTE (subCat 'all') ═══ */}
+          {subCat === 'all' && syote && (
+            <div className="md:hidden">
+              <div className="flex items-center justify-between gap-3 pb-1">
+                <div className="min-w-0">
+                  <Otsikko className="text-[23px] font-black text-white" style={{ lineHeight: 1.15, letterSpacing: '-0.02em' }}>{syoteOtsikko}</Otsikko>
+                  {poiminta.poiminnat.length > 0 && (
+                    <p className="text-[15px] font-semibold mt-1" style={{ color: 'rgba(255,255,255,.62)' }}>{t('poiminnat.subtitle')}</p>
+                  )}
+                </div>
+                <button type="button" onClick={() => setSelausAuki(true)}
+                  className="shrink-0 h-12 px-5 rounded-full flex items-center gap-1.5 text-[16px] font-extrabold text-white"
+                  style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.14)' }}>
+                  {t('rfeed.browse')} <span aria-hidden className="text-white/50">▾</span>
+                </button>
+              </div>
+              <RavintolaSyote
+                kohteet={syoteKohteet} nyt={nyt}
+                onOpen={setSelectedRest}
+                onKooste={(id) => avaaKategoria(id, 'kooste')}
+                laji={syoteLaji} kategoria={syoteKategoria} etaisyys={syoteEtaisyys}
+                suosituimmatOtsikko={`${t('restaurants.most_popular')} ${valilehdenNimi}`}
+                loppu={
+                  <div className="space-y-5 pt-1">
+                    <SubCatGrid restType={restType} onSelect={(id) => avaaKategoria(id, 'arkki')} />
+                    <button type="button" onClick={() => setSubCat('kaikki')}
+                      className="w-full h-14 rounded-[18px] text-[17px] font-extrabold"
+                      style={{ background: 'rgba(107,118,255,.1)', border: '1.5px solid rgba(107,118,255,.55)', color: '#c9cdff' }}>
+                      {t('rfeed.all_places').replace('{n}', String(typePool.length))} →
+                    </button>
+                  </div>
+                }
+              />
+            </div>
+          )}
+
           {subCat === 'all' && (
-            <>
+            <div className={`space-y-4 ${syote ? 'hidden md:block' : ''}`}>
               {heroRest && (
                 <HeroCard r={heroRest} distance={distMap.get(heroRest.id)} onShowOnMap={onShowOnMap} />
               )}
@@ -1547,7 +1657,7 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
               </section>
               )}
 
-            </>
+            </div>
           )}
 
           {/* ═══ ALAKATEGORIAN PYSTYLISTA — alleviivatabit + yksipalstainen lista ═══ */}
@@ -1613,6 +1723,45 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
             </>
           )}
         </>
+      )}
+
+      {/* Ravintolasyötteen Selaa-arkki: kategoriat ja pikasuodattimet. Vanhan
+          näkymän kategoriaruudukko ja suodatinrivi yhden napin takana. */}
+      {syote && (
+        <BottomSheet open={selausAuki} onClose={() => setSelausAuki(false)} title={t('rfeed.sheet_title')} maxHeight="90vh">
+          <div className="px-4 pb-6 space-y-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button"
+                onClick={() => { setSelausAuki(false); setSubCat('kaikki'); setFilterNearby(true); locateMe() }}
+                className="h-14 rounded-2xl text-[16px] font-extrabold text-white"
+                style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
+                📍 {t('rfeed.near_me')}
+              </button>
+              <button type="button"
+                onClick={() => { setSelausAuki(false); setSubCat('kaikki'); setFilterOpen(true) }}
+                className="h-14 rounded-2xl text-[16px] font-extrabold text-white"
+                style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
+                🟢 {t('rfeed.open_now')}
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {SUB_CATS[restType].map((cat) => (
+                <button key={cat.id} type="button" onClick={() => avaaKategoria(cat.id, 'arkki')}
+                  className="flex flex-col items-center justify-center gap-2 min-h-[92px] rounded-[16px] py-3 px-1 active:scale-95 transition-transform"
+                  style={{ background: `radial-gradient(120% 100% at 50% 0%, rgba(${GRID_TINTS[cat.id] ?? '120,130,200'},.16), rgba(255,255,255,.03) 70%)`, border: '1px solid rgba(255,255,255,.07)' }}>
+                  <span aria-hidden className="text-[30px] leading-none">{cat.emoji}</span>
+                  <span className="text-[15px] font-extrabold text-white/90 text-center leading-tight">{t(cat.tKey)}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => { setSelausAuki(false); setSubCat('kaikki') }}
+                className="flex flex-col items-center justify-center gap-2 min-h-[92px] rounded-[16px] py-3 px-1 active:scale-95 transition-transform"
+                style={{ background: 'radial-gradient(120% 100% at 50% 0%, rgba(107,118,255,.22), rgba(255,255,255,.03) 70%)', border: '1px solid rgba(107,118,255,.28)' }}>
+                <span aria-hidden className="text-[30px] leading-none">🍽</span>
+                <span className="text-[15px] font-extrabold text-white/90 text-center leading-tight">{t('common.all')}</span>
+              </button>
+            </div>
+          </div>
+        </BottomSheet>
       )}
 
       {/* Chain detail sheet */}

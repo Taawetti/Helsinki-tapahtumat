@@ -1426,7 +1426,7 @@ export default function HomeClient({
   return (
     <div className="min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0" style={{ background: '#0a0a0c' }}>
       {/* ── HEADER ── */}
-      <header className={`sticky top-0 z-30 border-b border-white/5 ${syote ? 'syote-yla' : ''} ${syote && ylaPiilossa && mode === 'discover' && !hakuAuki && !keyword ? 'piilossa' : ''}`} style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
+      <header className={`sticky top-0 z-30 border-b border-white/5 ${syote ? 'syote-yla' : ''} ${syote && ylaPiilossa && (mode === 'discover' || mode === 'restaurants') && !hakuAuki && !keyword ? 'piilossa' : ''}`} style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
         {/* ── Mobile header row 1: logo + actions ── */}
         {/* HANDOFF-mobiili §1 (24.9.2026): kuudesta 31 px napista jäi kaksi
             44 px nappia — ♥ Suosikit ja ⋯. Kieli, Lisää tapahtuma,
@@ -2533,7 +2533,7 @@ export default function HomeClient({
       )}
 
       {/* ══ RESTAURANTS ══ */}
-      {mode === 'restaurants' && <RestaurantsView onShowOnMap={(lat, lon, name) => handleShowOnMap(lat, lon, name, 'restaurant')} jumpToId={jumpToRestaurant?.id} jumpToKey={jumpToRestaurant} onSuodatinMuutos={setRestSuodatin} alkuValinta={restSuodatin} otsikkoH2={!heroAsHeading} />}
+      {mode === 'restaurants' && <RestaurantsView onShowOnMap={(lat, lon, name) => handleShowOnMap(lat, lon, name, 'restaurant')} jumpToId={jumpToRestaurant?.id} jumpToKey={jumpToRestaurant} onSuodatinMuutos={setRestSuodatin} alkuValinta={restSuodatin} otsikkoH2={!heroAsHeading} syote={syote} />}
 
       {/* ══ ACTIVITIES ══ */}
       {/* ══ UUTTA HELSINGISSÄ ══ */}
