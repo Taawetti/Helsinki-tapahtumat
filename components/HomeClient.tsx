@@ -39,6 +39,7 @@ import InstallBanner from '@/components/InstallBanner'
 import InstallSheet from '@/components/InstallSheet'
 import VibePanel from '@/components/VibePanel'
 import Syote from '@/components/Syote'
+import { AVAA_VALILEHTI_AVAIN } from '@/lib/avaa-valilehti'
 import { rakennaSeuraavaksi, alkaenHetki, valittavatTunnit, type AlkaenKlo } from '@/lib/syote'
 import { esikatseluNyt } from '@/lib/esikatselukello'
 import PaivaSheet from '@/components/PaivaSheet'
@@ -1040,6 +1041,23 @@ export default function HomeClient({
   useTaaksepain(mobileTab !== 'discover', () => { setMode('discover'); setMobileTab('discover'); setKoCat(null) })
   useTaaksepain(mode === 'map', goBack)
   useTaaksepain(mode === 'uutta' && uuttaLahde !== null, suljeUutta)
+
+  // Jaetun suunnitelman "Avaa sovelluksessa" (components/JaettuSuunnitelma)
+  // jättää kertakäyttöisen merkin: sovellus aukeaa suoraan Suunnitelma-
+  // välilehdelle, jossa kaverin kopio jo odottaa. Luetaan timeout-callbackissa
+  // mountin jälkeen: ensimmäinen piirto on sama kuin palvelimella.
+  useEffect(() => {
+    const t0 = setTimeout(() => {
+      try {
+        if (sessionStorage.getItem(AVAA_VALILEHTI_AVAIN) !== 'suunnitelma') return
+        sessionStorage.removeItem(AVAA_VALILEHTI_AVAIN)
+        setMode('suunnitelma')
+        setMobileTab('suunnitelma')
+        track('section', { label: 'suunnitelma', meta: 'jaettu' })
+      } catch { /* privaattitila */ }
+    }, 0)
+    return () => clearTimeout(t0)
+  }, [])
   useTaaksepain(!!guideView, () => setGuideView(null))
   useTaaksepain(!!koCat, () => setKoCat(null))
   useTaaksepain(hakuIkkuna, () => setKeyword(''))

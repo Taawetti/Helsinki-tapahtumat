@@ -1,22 +1,26 @@
 'use client'
 
-// Jaetun suunnitelman klienttiosat: kartta, "Kopioi omaksi pohjaksi" ja
-// tekijän oma poistonappi (poistoavain selaimen localStoragessa).
+// Jaetun suunnitelman klienttiosat: askellista, yksi nappi "Avaa
+// sovelluksessa" ja tekijän oma poistolinkki (poistoavain selaimen
+// localStoragessa).
+//
+// SIVU ON YKSI KORTTI JA YKSI NAPPI (omistaja 16.12.2026: "selkeä
+// korttimainen ... yksi nappi joka vie sovellukseen"). Ennen sivulla oli
+// tunnuslukumerkit, kartta, Reittiohjeet, kaksi nappia, kaksi selitystekstiä
+// ja sivuston 25 linkin alatunniste. Kartan ja reittiohjeet kaveri saa
+// sovelluksesta, jonne nappi vie hänet tämän saman suunnitelman kanssa.
 
 import { useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { Navigation, X } from 'lucide-react'
-import { tuoSuunnitelma, reittiohjeUrl, tunnitKloksi, KULKUTAPA_META, type SuunnitelmaAskel, type AskelRooli, type Kulkutapa } from '@/lib/suunnitelma'
+import { X } from 'lucide-react'
+import { tuoSuunnitelma, lueSuunnitelma, lueSuunnitelmat, vaihdaSuunnitelma, tunnitKloksi, KULKUTAPA_META, type SuunnitelmaAskel, type AskelRooli, type Kulkutapa } from '@/lib/suunnitelma'
 import { openIntervalsForDate } from '@/lib/opening-hours'
 import { formatDateRange } from '@/lib/utils'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { useDialogiFokus } from '@/hooks/useDialogiFokus'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { track } from '@/lib/track'
-
-const PlannerMap = dynamic(() => import('@/components/PlannerMap'), { ssr: false })
+import { AVAA_VALILEHTI_AVAIN } from '@/lib/avaa-valilehti'
 
 export interface JaettuAskelDTO {
   tyyppi: string
@@ -28,6 +32,7 @@ export interface JaettuAskelDTO {
   klo?: string
   kavelyMin?: number
   rooli?: string
+  kestoH?: number
   kulkutapa?: string
   ankkuriISO?: string
   loppuISO?: string
@@ -187,99 +192,51 @@ function JaettuAskelPaneeli({ askel, paiva, onClose }: { askel: JaettuAskelDTO |
   )
 }
 
-/** Askellista aikajanakiskolla — napautus avaa kunnollisen infopaneelin
- *  (JaettuAskelPaneeli). Numeropallot lasketaan SAMALLA säännöllä kuin
- *  kartan pinnit (PlannerMap numeroi koordinaatilliset askeleet
- *  järjestyksessä) — kortin ② on siis aina kartan ②. Koordinaatiton
- *  askel saa numerottoman pisteen. */
+/** Askellista: kellonaika, kuva, nimi ja paikka. Napautus avaa infopaneelin
+ *  (JaettuAskelPaneeli): osoite, aukiolo, kuvaus ja lisätietolinkki. Numeroitu
+ *  aikajanakisko poistui kartan mukana (numerot viittasivat kartan pinneihin). */
 export function JaettuAskeleet({ askeleet, paiva }: { askeleet: JaettuAskelDTO[]; paiva?: string | null }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const [valittu, setValittu] = useState<JaettuAskelDTO | null>(null)
-  let pinNro = 0
-  const nrot = askeleet.map((a) => (a.lat != null && a.lon != null ? ++pinNro : null))
+  const klo = (k?: string) => (k ? (lang === 'en' ? k : k.replace(':', '.')) : '')
   return (
-    <div className="relative">
-      {/* Kisko numeropallojen takana — pallot peittävät sen omalla taustallaan */}
-      <div className="absolute left-[13px] top-8 bottom-8 w-px" style={{ background: 'rgba(255,255,255,.12)' }} />
-      <div className="space-y-2">
-        {askeleet.map((a, i) => (
-          <div key={i}>
-            {a.kavelyMin !== undefined && a.kavelyMin !== null && (
-              <div className="flex items-center gap-3 py-0.5">
-                <span className="w-7 shrink-0" />
-                <span className="text-white/30 text-[11px] font-bold">
-                  {KULKUTAPA_META[(a.kulkutapa as Kulkutapa) ?? 'kavely']?.emoji ?? '🚶'} {a.kavelyMin} min{' '}
-                  {t(KULKUTAPA_META[(a.kulkutapa as Kulkutapa) ?? 'kavely']?.riviAvain as Parameters<typeof t>[0] ?? 'plan.walk')}
-                </span>
-              </div>
-            )}
-            <div className="flex gap-3 items-stretch">
-              <span className="relative shrink-0 w-7 flex flex-col items-center pt-3">
-                {nrot[i] !== null ? (
-                  <span className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] font-black text-white"
-                    style={{ background: '#6b76ff', border: '2px solid rgba(255,255,255,.28)', boxShadow: '0 2px 10px rgba(0,0,0,.55)' }}>
-                    {nrot[i]}
-                  </span>
-                ) : (
-                  <span className="w-2.5 h-2.5 mt-2 shrink-0 rounded-full"
-                    style={{ background: 'rgba(255,255,255,.3)', boxShadow: '0 0 0 5px #0a0a0c' }} />
-                )}
-                {/* Viimeinen askel peittää kiskon pallon alapuolelta — muuten
-                    kisko jatkuisi avatun infokortin ohi tyhjään. */}
-                {i === askeleet.length - 1 && (
-                  <span className="absolute left-0 right-0 bottom-0" style={{ top: 44, background: '#0a0a0c' }} />
-                )}
+    <div>
+      {askeleet.map((a, i) => (
+        <div key={i}>
+          {a.kavelyMin !== undefined && a.kavelyMin !== null && (
+            <p className="pl-[68px] py-1.5 text-[14px] font-semibold" style={{ color: 'rgba(255,255,255,.5)' }}>
+              {KULKUTAPA_META[(a.kulkutapa as Kulkutapa) ?? 'kavely']?.emoji ?? '🚶'} {a.kavelyMin} min{' '}
+              {t(KULKUTAPA_META[(a.kulkutapa as Kulkutapa) ?? 'kavely']?.riviAvain as Parameters<typeof t>[0] ?? 'plan.walk')}
+            </p>
+          )}
+          <button type="button" onClick={() => setValittu(a)}
+            className={`w-full text-left flex items-center gap-3 py-2.5 ${i > 0 && (a.kavelyMin === undefined || a.kavelyMin === null) ? 'mt-1.5' : ''}`}>
+            <span className="shrink-0 w-14 text-[18px] font-black" style={{ color: '#a3abff' }}>{klo(a.klo)}</span>
+            {a.kuva ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={a.kuva} alt="" loading="lazy" decoding="async" className="w-[68px] h-[68px] rounded-2xl object-cover shrink-0" />
+            ) : (
+              <span aria-hidden className="w-[68px] h-[68px] rounded-2xl shrink-0 flex items-center justify-center text-[28px]" style={{ background: 'rgba(107,118,255,.16)' }}>
+                {ROOLI_EMOJI[a.rooli ?? ''] ?? '📍'}
               </span>
-              <button onClick={() => setValittu(a)}
-                className="min-w-0 flex-1 text-left flex gap-3 rounded-2xl p-3 items-start"
-                style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' }}>
-                <span className="shrink-0 w-[46px] text-center text-[#a3abff] font-black text-[14px] pt-0.5">{a.klo ?? ''}</span>
-                {a.kuva && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={a.kuva} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block font-bold text-white text-[15px] leading-snug">{ROOLI_EMOJI[a.rooli ?? ''] ?? '📍'} {a.nimi}</span>
-                  {a.osoite && <span className="block text-white/40 text-[12.5px] truncate">{a.osoite}</span>}
-                </span>
-                <span className="shrink-0 self-center text-white/25 text-[18px] font-bold pr-0.5">›</span>
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold text-white text-[17px] leading-snug line-clamp-2">{a.nimi}</span>
+              {(a.paikkaNimi || a.osoite) && (
+                <span className="block text-[14px] font-medium truncate mt-0.5" style={{ color: 'rgba(255,255,255,.55)' }}>{a.paikkaNimi || a.osoite}</span>
+              )}
+            </span>
+            <span aria-hidden className="shrink-0 text-white/25 text-[20px] font-bold">›</span>
+          </button>
+        </div>
+      ))}
       <JaettuAskelPaneeli askel={valittu} paiva={paiva} onClose={() => setValittu(null)} />
     </div>
   )
 }
 
-export function JaettuKartta({ askeleet }: { askeleet: JaettuAskelDTO[] }) {
-  const { t } = useLanguage()
-  const itemit = useMemo(
-    () => askeleet
-      .filter((a) => a.lat != null && a.lon != null)
-      .map((a) => ({ title: `${a.klo ?? ''} ${a.nimi}`.trim(), location: a.osoite ?? '', coords: [a.lat!, a.lon!] as [number, number] })),
-    [askeleet],
-  )
-  // Sama Google Maps -kävelyreitti kuin omassa suunnitelmassa — myös linkin
-  // saanut kaveri pääsee suoraan navigoimaan.
-  const reittiUrl = useMemo(() => reittiohjeUrl(askeleet), [askeleet])
-  if (itemit.length === 0) return null
-  return (
-    <div className="space-y-2">
-      <div className="rounded-2xl overflow-hidden border border-white/10" style={{ height: 260 }}>
-        <PlannerMap items={itemit} korkeus={260} />
-      </div>
-      {reittiUrl && (
-        <a href={reittiUrl} target="_blank" rel="noopener noreferrer"
-          onClick={() => track('external_click', { surface: 'jaettu', label: 'reittiohjeet' })}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-[13px] border border-white/10 text-white/70 hover:text-white transition-colors">
-          <Navigation size={14} /> {t('plan.directions')} ↗
-        </a>
-      )}
-    </div>
-  )
-}
+/** Mihin omaan suunnitelmaan jaettu linkki on jo kopioitu tällä laitteella. */
+const KOPIOT_AVAIN = 'kopioidut-suunnitelmat'
 
 export function JaettuToiminnot({ token, otsikko, paiva, alkuKlo, askeleet }: {
   token: string
@@ -290,9 +247,9 @@ export function JaettuToiminnot({ token, otsikko, paiva, alkuKlo, askeleet }: {
 }) {
   const { t } = useLanguage()
   const router = useRouter()
-  const [kopioitu, setKopioitu] = useState(false)
+  const [avataan, setAvataan] = useState(false)
   const [poistettu, setPoistettu] = useState(false)
-  // Poistonappi näkyy vain tekijälle: avain tallentui jakohetkellä.
+  // Poistolinkki näkyy vain tekijälle: avain tallentui jakohetkellä.
   const poistoAvain = useMemo(() => {
     try {
       return (JSON.parse(localStorage.getItem('jaetut-suunnitelmat') ?? '{}') as Record<string, string>)[token] ?? null
@@ -319,6 +276,7 @@ export function JaettuToiminnot({ token, otsikko, paiva, alkuKlo, askeleet }: {
         // Jaetut ajat säilyvät kopiossa käsin asetettuina — muokattavissa.
         kasinKlo: a.ankkuriISO ? undefined : a.klo,
         rooli: roolit.includes(a.rooli as AskelRooli) ? (a.rooli as AskelRooli) : 'tekeminen',
+        kestoH: a.kestoH,
         // Koko tilannekuva mukaan: kopioitu suunnitelma säilyttää infokortit,
         // aukiolovaroitukset ja uudelleenjaossa samat tiedot.
         kulkutapa: ['kavely', 'julkinen', 'pyora'].includes(a.kulkutapa ?? '') ? (a.kulkutapa as Kulkutapa) : undefined,
@@ -335,9 +293,33 @@ export function JaettuToiminnot({ token, otsikko, paiva, alkuKlo, askeleet }: {
         arvosteluja: a.arvosteluja,
       })),
     })
-    setKopioitu(true)
     track('plan_copy', { label: otsikko || 'nimetön', meta: `${askeleet.length} askelta` })
-    setTimeout(() => router.push('/'), 900)
+  }
+
+  /** AINOA NAPPI: avaa sovelluksen Suunnitelma-välilehden tämän suunnitelman
+   *  kanssa. Kaveri saa oman muokattavan kopion (alkuperäinen ei muutu), ja
+   *  sovelluksessa on kartta ja reittiohjeet.
+   *  - Tekijä itse: suunnitelma on jo hänen omansa, ei kopioida toista.
+   *  - Sama linkki avattu aiemmin tällä laitteella: avataan se kopio, ei
+   *    tehdä uutta joka painalluksella. */
+  function avaaSovelluksessa() {
+    if (avataan) return
+    setAvataan(true)
+    try {
+      if (!poistoAvain) {
+        const kopiot = JSON.parse(localStorage.getItem(KOPIOT_AVAIN) ?? '{}') as Record<string, string>
+        const aiempi = kopiot[token]
+        if (aiempi && lueSuunnitelmat().some((s) => s.id === aiempi)) {
+          vaihdaSuunnitelma(aiempi)
+        } else {
+          kopioi()
+          kopiot[token] = lueSuunnitelma().id
+          localStorage.setItem(KOPIOT_AVAIN, JSON.stringify(kopiot))
+        }
+      }
+      sessionStorage.setItem(AVAA_VALILEHTI_AVAIN, 'suunnitelma')
+    } catch { /* privaattitila: sovellus aukeaa etusivulle */ }
+    router.push('/')
   }
 
   async function poista() {
@@ -350,30 +332,20 @@ export function JaettuToiminnot({ token, otsikko, paiva, alkuKlo, askeleet }: {
     if (res.ok) setPoistettu(true)
   }
 
-  if (poistettu) return <p className="text-emerald-400 font-bold text-[14px]">✓ {t('plan.deleted')}</p>
+  if (poistettu) return <p className="text-emerald-400 font-bold text-[15px] text-center">✓ {t('plan.deleted')}</p>
 
   return (
-    <div className="space-y-2">
-    <div className="flex items-center gap-2 flex-wrap">
-      <button onClick={kopioi}
-        className="px-5 py-3 rounded-xl font-black text-white text-[14px] transition-all active:scale-95"
-        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 8px 20px -6px rgba(91,101,230,.6)' }}>
-        {kopioitu ? `✓ ${t('plan.copied')}` : `🗓 ${t('plan.copy_template')}`}
+    <div className="space-y-4">
+      <button type="button" onClick={avaaSovelluksessa} disabled={avataan}
+        className="w-full h-14 rounded-2xl font-black text-white text-[17px] transition-all active:scale-[.99] disabled:opacity-70"
+        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 12px 32px -8px rgba(91,101,230,.6)' }}>
+        {avataan ? t('plan.opening') : `${t('plan.open_in_app')} →`}
       </button>
-      <Link href="/" className="px-4 py-3 rounded-xl font-bold text-white/60 hover:text-white text-[13px] border border-white/10 transition-colors">
-        {t('plan.open_app')}
-      </Link>
       {poistoAvain && (
-        <button onClick={poista}
-          className="px-4 py-3 rounded-xl font-bold text-[13px] border transition-colors"
-          style={{ color: '#ff9f43', borderColor: 'rgba(255,159,67,.35)' }}>
+        <button type="button" onClick={poista} className="block mx-auto text-[14px] font-bold underline decoration-white/20" style={{ color: 'rgba(255,255,255,.5)' }}>
           {t('plan.delete_shared')}
         </button>
       )}
-    </div>
-    {/* Vastaanottajan kaksi luontevaa huolta ("mitä minulle tapahtuu?" ja
-        "sotkenko kaverin suunnitelman?") kuitataan ennen painallusta. */}
-    <p className="text-white/35 text-[12px] font-bold">{t('plan.copy_hint')}</p>
     </div>
   )
 }

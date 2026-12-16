@@ -29,6 +29,10 @@ export default function Footer() {
   // footerin ja selaimessa kevyen → hydraatiovirhe joka latauksella.
   const pathname = usePolku()
   const { t, lang } = useLanguage()
+  // Jaettu suunnitelma (/s/…) on yksi kortti ja yksi nappi: kaveri tulee
+  // WhatsApp-linkistä, eikä 25 linkin alatunniste kuulu siihen (omistaja
+  // 16.12.2026: "selkeä korttimainen ... yksi nappi joka vie sovellukseen").
+  if (pathname.startsWith('/s/')) return null
   // '/en' on sama SOVELLUSNÄKYMÄ kuin '/', vain eri kielellä — sen on saatava
   // sama kevyt footer. Ilman tätä englanninkielinen etusivu sai laskeutumis-
   // sivujen 26 linkin valikon, jonka jokainen linkki vie suomenkieliselle

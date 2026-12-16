@@ -152,6 +152,7 @@ import { valitsePoiminnat } from '../lib/picks'
 import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
 import { rakennaSyote, rakennaSeuraavaksi, alkaenHetki, valittavatTunnit, syoteKuva, vuorotteleLajit, syotteenLaji, valitseKarki, syotteenSiemen, onKestotapahtuma, SYOTE_ENINTAAN, SEURAAVAKSI_TAYTTO } from '../lib/syote'
 import { kellonSiirto } from '../lib/esikatselukello'
+import { tapahtumanKohta, ruokaAikaEnnen, aikaEnnen, KAHVILAN_KESTO_H, ehdotaPaikat, kuuluuPaivaan, paaTapahtuma, vieraanPaivanTapahtumat, EHDOTUS_KAVELY_MAX } from '../lib/suunnitelma-rakennin'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
@@ -4037,8 +4038,10 @@ for (const c of kwChecks) {
       ok: nakyvaKetju[1].klo === '19:00' && !nakyvaKetju[1].varoitus },
     { name: 'auto-ehdotus lasketaan näkyvästä käsiajasta (17:00 → 18:45)',
       ok: nakyvaEhdotus[1].klo === '18:45' },
-    { name: 'kulkutapavalinta korvaa kävelyarvion (julkiset 28 min → 20:13)',
-      ok: kulkutavalla[1].kavelyMin === 28 && kulkutavalla[1].klo === '20:13' },
+    // 16.12.2026: automaattinen aika pyöristetään tasaviiteen ylöspäin
+    // (ennen 20:13; suunnitelmassa näkyi kellonaikoja kuten 22.48).
+    { name: 'kulkutapavalinta korvaa kävelyarvion (julkiset 28 min → 20:13, näytetään 20:15)',
+      ok: kulkutavalla[1].kavelyMin === 28 && kulkutavalla[1].klo === '20:15' },
   ]
   for (const c of sCases) {
     if (c.ok) pass++
@@ -5788,6 +5791,32 @@ odotettavat.push((async () => {
     { name: 'kellonaikavalinta: tasatunti on mukana (klo 19 alkaen näyttää klo 19.00 alkavat), mennyttä tuntia ei näytetä, Nyt = tämä hetki', ok: alkaenHetki(19, '2026-12-03', NYT) === Date.parse('2026-12-03T19:00:00+02:00') - 1 && alkaenHetki(9, '2026-12-03', NYT) === NYT && alkaenHetki('nyt', '2026-12-03', NYT) === NYT },
     { name: 'kellonaikavalinta: klo 19 alkaen näyttää klo 19.00 alkavan keikan, klo 20 alkaen ei enää', ok: (() => { const ilta19 = [loppuE('k19', 'Yhtye keikka')]; const idt = (h: number) => seurKortit(rakennaSeuraavaksi(ilta19, null, alkaenHetki(h, '2026-12-03', NYT)).tanaan).map((e) => e.id).join(); return idt(19) === 'k19' && idt(18) === 'k19' && idt(20) === '' })() },
     { name: 'kellonaikavalinta: tänään tunnit seuraavasta tasatunnista, Illalla aikaisintaan 17, muina päivinä kymmenestä', ok: valittavatTunnit({ tanaan: true, nytMinuutit: 18 * 60 + 30 }).join() === '19,20,21,22,23' && valittavatTunnit({ tanaan: true, ilta: true, nytMinuutit: 12 * 60 }).join() === '17,18,19,20,21,22,23' && valittavatTunnit({ tanaan: false, nytMinuutit: 22 * 60 })[0] === 10 && valittavatTunnit({ tanaan: true, nytMinuutit: 23 * 60 + 15 }).length === 0 },
+    // SUUNNITELMAN RAKENNIN (lib/suunnitelma-rakennin, 16.12.2026)
+    { name: 'rakennin: uusi tapahtuma asettuu kellonaikansa kohdalle, ajaton loppuun', ok: (() => { const as = [{ ankkuriISO: '2026-12-03T19:00:00+02:00' }, {}, { ankkuriISO: '2026-12-03T21:00:00+02:00' }]; return tapahtumanKohta(as, '2026-12-03T20:00:00+02:00') === 2 && tapahtumanKohta(as, '2026-12-03T18:00:00+02:00') === 0 && tapahtumanKohta(as, '2026-12-03T22:00:00+02:00') === 3 && tapahtumanKohta(as, '2026-12-03T00:00:00+02:00') === 3 })() },
+    { name: 'rakennin: ruoka ennen klo 20.30 keikkaa 8 min kävelyn päässä alkaa 18.30 (1,5 h ruokailu + kävely + puskuri, varttiin alaspäin)', ok: ruokaAikaEnnen(20.5, 8) === 18.5 && ruokaAikaEnnen(19, undefined) === 17.25, got: `${ruokaAikaEnnen(20.5, 8)} ${ruokaAikaEnnen(19, undefined)}` },
+    { name: 'rakennin: kahvila ennen klo 18.45 ravintolaa 5 min kävelyn päässä alkaa 17.15 (tunnin käynti + kävely + puskuri)', ok: aikaEnnen(18.75, KAHVILAN_KESTO_H, 5) === 17.25, got: String(aikaEnnen(18.75, KAHVILAN_KESTO_H, 5)) },
+    { name: 'rakennin: aamuyön klubi-ilta kuuluu edellisen päivän suunnitelmaan, seuraavan illan keikka ei', ok: kuuluuPaivaan('2026-12-04T00:30:00+02:00', '2026-12-03') && kuuluuPaivaan('2026-12-03T19:00:00+02:00', '2026-12-03') && !kuuluuPaivaan('2026-12-04T19:00:00+02:00', '2026-12-03') },
+    { name: 'rakennin: päivän vaihto tunnistaa toisen päivän tapahtumat, ei ravintoloita', ok: (() => { const as = [{ tyyppi: 'tapahtuma' as const, ankkuriISO: '2026-12-03T19:00:00+02:00' }, { tyyppi: 'ravintola' as const }, { tyyppi: 'tapahtuma' as const, ankkuriISO: '2026-12-05T19:00:00+02:00' }]; return vieraanPaivanTapahtumat(as, '2026-12-05').length === 1 && vieraanPaivanTapahtumat(as, '2026-12-03').length === 1 && paaTapahtuma(as)?.indeksi === 0 && paaTapahtuma([{ tyyppi: 'ravintola' as const }]) === null })() },
+    { name: 'rakennin: paikkaehdotukset = oikea laji, auki, lähellä, riittävästi arvosteltu, paras ensin', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [
+        r('lahella-hyva', {}),
+        r('lahella-parempi', { googleRating: 4.8 }),
+        r('kaukana', { lat: 60.2100, lon: 25.0800 }),
+        r('kiinni', { openingHours: 'Mo-Su 11:00-15:00' }),
+        r('vahan-arvosteluja', { googleRating: 5, reviewCount: 4 }),
+        r('heikko', { googleRating: 3.6 }),
+        r('baari', { type: 'baari' }),
+        r('kahvila', { type: 'kahvila' }),
+        r('jo-mukana', {}),
+      ]
+      const hetki = new Date('2026-12-03T18:30:00')
+      const ruoka = ehdotaPaikat(lista, { laji: 'ruoka', hetki, lahella: { lat: 60.1702, lon: 24.9402 }, ohita: new Set(['jo-mukana']) }).map((e) => e.r.id).join()
+      const juoma = ehdotaPaikat(lista, { laji: 'drinkit', hetki, lahella: { lat: 60.1702, lon: 24.9402 } }).map((e) => e.r.id).join()
+      const ilman = ehdotaPaikat(lista, { laji: 'ruoka', hetki }).map((e) => e.r.id)
+      const kahvi = ehdotaPaikat(lista, { laji: 'kahvi', hetki, lahella: { lat: 60.1702, lon: 24.9402 } }).map((e) => e.r.id).join()
+      return ruoka === 'lahella-parempi,lahella-hyva' && juoma === 'baari' && kahvi === 'kahvila' && ilman.includes('kaukana') && EHDOTUS_KAVELY_MAX === 15
+    })() },
     { name: 'esikatselun kello: ?kello=18:30 siirtää nyt-hetken saman päivän kellonaikaan, kelvoton arvo ei siirrä', ok: kellonSiirto('?kello=18:30', Date.parse('2026-12-16T12:00:00+02:00'), '2026-12-16') === 6.5 * 3600_000 && kellonSiirto('?kello=25:00', 0, '2026-12-16') === 0 && kellonSiirto('', 0, '2026-12-16') === 0 && kellonSiirto('?kello=abc', 0, '2026-12-16') === 0 },
     { name: 'siemen on osajoukko eikä koko lista', ok: siemen.length < taysi.length && siemen.length >= SIEMENEN_KOKO, got: String(siemen.length) },
     { name: 'nostot siemenestä = nostot koko datasta', ok: hT.length > 0 && samat(hT, hS), got: `${hT.map((e) => e.id)} vs ${hS.map((e) => e.id)}` },

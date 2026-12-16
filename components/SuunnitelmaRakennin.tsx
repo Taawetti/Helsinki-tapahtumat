@@ -1,0 +1,404 @@
+'use client'
+
+// Suunnitelma-välilehden rakennin (puhelin): päivän valinta ja askeleen
+// lisääminen SAMALLA SIVULLA. Säännöt ja mittaus: lib/suunnitelma-rakennin.
+//
+// - PaivaRivi: Tänään, Huomenna, seuraava lauantai ja Muu päivä (kalenteri).
+//   Suunnitelma voidaan tehdä mille tahansa päivälle (omistaja 16.12.2026).
+// - LisaaAskelSheet: neljä vaihtoehtoa (tapahtuma, ravintola, baari, oma
+//   askel) ja niiden listat. Lisäys sulkee arkin, ja käyttäjä on edelleen
+//   suunnitelmassaan.
+//
+// Tapahtumalista on sama valikoima kuin etusivun syötteessä kellon mukaan
+// (lib/syote rakennaSeuraavaksi): ei kirjastojen kielikahviloita. Ravintolat
+// ovat lähellä illan tapahtumaa ja auki silloin, kun sinne ehtisi syömään.
+
+import { useEffect, useMemo, useState } from 'react'
+import type { Event, Restaurant } from '@/lib/types'
+import {
+  lisaaAskelKohtaan, tapahtumaAskel, ravintolaAskel, omaAskel, askeleenKesto, kloTunneiksi, tunnitKloksi,
+  type Suunnitelma, type SovitettuAskel,
+} from '@/lib/suunnitelma'
+import {
+  alkuTunti, tapahtumanKohta, aikaEnnen, ehdotaPaikat, paaTapahtuma, paivanTapahtumat, KAHVILAN_KESTO_H,
+} from '@/lib/suunnitelma-rakennin'
+import { rakennaSeuraavaksi } from '@/lib/syote'
+import { tapahtumaHakuParams } from '@/lib/events-fetch'
+import { onTulossa } from '@/lib/tulevat'
+import { walkMinutesBetween } from '@/lib/group'
+import { DUR_H } from '@/lib/group-scheduler'
+import { helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt } from '@/lib/helsinki-time'
+import { addDays } from '@/lib/arvo-ilta'
+import { formatTime, httpsKuva } from '@/lib/utils'
+import { track } from '@/lib/track'
+import { useLanguage } from '@/contexts/LanguageContext'
+import BottomSheet from '@/components/BottomSheet'
+import { Kalenteri } from '@/components/PaivaSheet'
+import { ChevronDown } from 'lucide-react'
+
+export type LisaaVaihe = 'valinta' | 'tapahtuma' | 'ravintola' | 'kahvila' | 'baari' | 'oma'
+
+const PINTA = 'suunnitelma'
+
+// ── Päivän valinta ──────────────────────────────────────────────────────────
+
+/** Seuraava lauantai, joka ei ole tänään eikä huomenna (muuten se olisi
+ *  rivillä kahdesti). */
+function seuraavaLauantai(tanaan: string): string {
+  for (let i = 2; i <= 8; i++) {
+    const p = addDays(tanaan, i)
+    if (new Date(`${p}T12:00:00Z`).getUTCDay() === 6) return p
+  }
+  return addDays(tanaan, 7)
+}
+
+const lyhytPaiva = (iso: string, lang: 'fi' | 'en') => {
+  const [, k, p] = iso.split('-').map(Number)
+  const vp = new Date(`${iso}T12:00:00Z`).getUTCDay()
+  const nimi = (lang === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'])[vp]
+  return lang === 'en' ? `${nimi} ${p}/${k}` : `${nimi} ${p}.${k}.`
+}
+
+/** @param tiivis  true = yksi nappi, joka avaa valinnat (täytetty suunnitelma:
+ *    askeleet pysyvät ylhäällä). false = pikavalinnat näkyvissä (tyhjä sivu).
+ *    Neljä nappia yhdellä rivillä katkaisi tekstin ("Huomen…"), joten
+ *    pikavalinnat ovat kahdella rivillä. */
+export function PaivaRivi({ paiva, onValitse, tiivis = false }: { paiva: string; onValitse: (paiva: string) => void; tiivis?: boolean }) {
+  const { t, lang } = useLanguage()
+  const kieli = lang === 'en' ? 'en' : 'fi'
+  const [arkki, setArkki] = useState(false)
+  const tanaan = helsinkiToday()
+  const lauantai = seuraavaLauantai(tanaan)
+  const pikat = [
+    { p: tanaan, nimi: t('date.today') },
+    { p: addDays(tanaan, 1), nimi: t('date.tomorrow') },
+    { p: lauantai, nimi: lyhytPaiva(lauantai, kieli) },
+  ]
+  const pika = pikat.find((x) => x.p === paiva)
+  const tyyli = (on: boolean) => on
+    ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff' }
+    : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: '#fff' }
+  const luokka = 'h-12 px-2 rounded-2xl text-[16px] font-extrabold whitespace-nowrap'
+  const valitse = (p: string) => { setArkki(false); onValitse(p) }
+  const napit = (
+    <>
+      {pikat.map((x) => (
+        <button key={x.p} type="button" onClick={() => valitse(x.p)} aria-pressed={x.p === paiva} className={luokka} style={tyyli(x.p === paiva)}>
+          {x.nimi}
+        </button>
+      ))}
+    </>
+  )
+  // Tänään ja Huomenna näyttävät myös päivämäärän: "Tänään · ke 16.12.".
+  const valittuTeksti = pika && pika.p !== lauantai ? `${pika.nimi} · ${lyhytPaiva(paiva, kieli)}` : lyhytPaiva(paiva, kieli)
+  return (
+    <div>
+      {tiivis ? (
+        <button type="button" onClick={() => setArkki(true)} aria-haspopup="dialog"
+          className="w-full h-12 px-4 rounded-2xl flex items-center gap-2.5 text-[16px] font-extrabold text-white"
+          style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+          <span aria-hidden>📅</span>
+          <span className="truncate">{valittuTeksti}</span>
+          <ChevronDown size={18} className="ml-auto shrink-0 opacity-70" aria-hidden />
+        </button>
+      ) : (
+        <>
+          <p className="text-white font-black text-[20px] mb-3" style={{ letterSpacing: '-0.01em' }}>{t('plan.when')}</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {napit}
+            <button type="button" onClick={() => setArkki(true)} aria-pressed={!pika} aria-haspopup="dialog" className={luokka} style={tyyli(!pika)}>
+              {pika ? t('plan.other_day') : lyhytPaiva(paiva, kieli)}
+            </button>
+          </div>
+        </>
+      )}
+      <BottomSheet open={arkki} onClose={() => setArkki(false)} title={t('plan.when')} maxHeight="90vh">
+        <div className="px-4 pb-7 pt-1 space-y-4">
+          {tiivis && <div className="grid grid-cols-3 gap-2">{napit}</div>}
+          {arkki && <Kalenteri lang={kieli} valittu={paiva} onValitse={valitse} />}
+        </div>
+      </BottomSheet>
+    </div>
+  )
+}
+
+// ── Datan haku: yksi haku päivää kohden istunnossa ──────────────────────────
+
+const tapahtumaHaut = new Map<string, Promise<Event[]>>()
+function haeTapahtumat(paiva: string): Promise<Event[]> {
+  let h = tapahtumaHaut.get(paiva)
+  if (!h) {
+    // Sama osoite kuin etusivun päivähaulla → osuu samaan välimuistiin.
+    const params = paiva === helsinkiToday()
+      ? tapahtumaHakuParams({ dateFilter: 'today', page: 1, municipality: 'helsinki' })
+      : tapahtumaHakuParams({ dateFilter: 'custom', customDate: paiva, page: 1, municipality: 'helsinki' })
+    h = fetch(`/api/events?${params}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { events?: Event[] }) => d.events ?? [])
+      .catch((e) => { tapahtumaHaut.delete(paiva); throw e })
+    tapahtumaHaut.set(paiva, h)
+  }
+  return h
+}
+let ravintolaHaku: Promise<Restaurant[]> | null = null
+const haeRavintolat = () => (ravintolaHaku ??= fetch('/api/restaurants')
+  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+  .then((d: { restaurants?: Restaurant[] }) => d.restaurants ?? [])
+  .catch((e) => { ravintolaHaku = null; throw e }))
+
+type Haku<T> = { tila: 'haussa' } | { tila: 'virhe' } | { tila: 'valmis'; data: T }
+
+/** Hakee kun `avain` on annettu; avaimen vaihtuessa näyttää latauksen. */
+function useHaku<T>(avain: string | null, hae: () => Promise<T>): Haku<T> {
+  const [tulos, setTulos] = useState<{ avain: string; haku: Haku<T> } | null>(null)
+  useEffect(() => {
+    if (!avain) return
+    let peruttu = false
+    hae()
+      .then((data) => { if (!peruttu) setTulos({ avain, haku: { tila: 'valmis', data } }) })
+      .catch(() => { if (!peruttu) setTulos({ avain, haku: { tila: 'virhe' } }) })
+    return () => { peruttu = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hae on avaimen funktio
+  }, [avain])
+  return tulos && tulos.avain === avain ? tulos.haku : { tila: 'haussa' }
+}
+
+// ── Lisäysarkki ─────────────────────────────────────────────────────────────
+
+interface SheetProps {
+  vaihe: LisaaVaihe | null
+  onVaihe: (v: LisaaVaihe | null) => void
+  suunnitelma: Suunnitelma
+  sovitetut: readonly SovitettuAskel[]
+  /** Suunnitelman päivä VVVV-KK-PP (valitsematon = tämä päivä). */
+  paiva: string
+  /** Arkin avaushetki (ms): arkki on auki hetken, joten yksi lukema riittää.
+   *  Annetaan ulkoa, koska kello luetaan napin painalluksessa. */
+  nyt: number
+  /** Oma askel lisätty: näkymä avaa sille kellonaikavalitsimen. */
+  onOmaLisatty: (id: string) => void
+  /** Listan lopun linkki koko valikoimaan. */
+  onSiirryOsioon?: (osio: 'discover' | 'restaurants') => void
+}
+
+const kelloksi = (paiva: string, h: number) => {
+  const d = new Date(`${paiva}T12:00:00`)
+  d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0)
+  return d
+}
+
+export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva, nyt, onOmaLisatty, onSiirryOsioon }: SheetProps) {
+  const { t, lang } = useLanguage()
+  const kieli = lang === 'en' ? 'en' : 'fi'
+  const tanaan = paiva === helsinkiToday()
+  const nytTunti = nyt ? helsinkiMinutesOfDay(new Date(nyt).toISOString()) / 60 : 0
+
+  const tapahtumat = useHaku(vaihe === 'tapahtuma' ? paiva : null, () => haeTapahtumat(paiva))
+  const paikkaVaihe = vaihe === 'ravintola' || vaihe === 'kahvila' || vaihe === 'baari'
+  const ravintolat = useHaku(paikkaVaihe ? 'ravintolat' : null, haeRavintolat)
+
+  const mukana = useMemo(() => new Set(suunnitelma.askeleet.flatMap((a) => (a.viiteId ? [a.viiteId] : []))), [suunnitelma.askeleet])
+
+  // TAPAHTUMAT: syötteen oma valikoima kellon mukaan, tältä päivältä vain
+  // vielä alkamattomat.
+  const tapahtumaRivit = useMemo(() => {
+    if (tapahtumat.tila !== 'valmis' || !nyt) return []
+    const paivan = paivanTapahtumat(tapahtumat.data, paiva)
+    const pohja = tanaan ? paivan.filter((e) => onTulossa(e, nyt)) : paivan
+    return rakennaSeuraavaksi(pohja, null, tanaan ? nyt : 0, { jatka: false, koosteet: false }).tanaan
+      .flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+  }, [tapahtumat, paiva, tanaan, nyt])
+
+  // PAIKAT: mihin kohtaan ja mille kellonajalle ravintola, kahvila tai baari
+  // tulisi. `ennen` = askel, jonka eteen paikka menee (ruoka ennen illan
+  // tapahtumaa, kahvila ennen päivän ensimmäistä askelta); null = loppuun.
+  const paikkaSuunta = useMemo(() => {
+    const askeleet = suunnitelma.askeleet
+    const viimeinen = sovitetut[sovitetut.length - 1]
+    const viimeisenLoppu = viimeinen ? (kloTunneiksi(viimeinen.klo) ?? 18) + askeleenKesto(viimeinen.askel) : null
+    const sijainnillinen = [...askeleet].reverse().find((a) => a.lat != null && a.lon != null) ?? null
+    const nimi = (a: typeof sijainnillinen) => (a ? (a.paikkaNimi ?? a.nimi) : null)
+    const seuraavaTasavartti = Math.ceil((nytTunti + 0.5) * 4) / 4
+    const ehtii = (klo: number, aikaisintaan: number) => klo >= aikaisintaan && (!tanaan || klo >= nytTunti + 0.25)
+    const loppuun = (oletus: number, kestoH: number) => ({ ennen: null, klo: viimeisenLoppu ?? oletus, lahella: sijainnillinen, nimi: nimi(sijainnillinen), kestoH })
+
+    if (vaihe === 'ravintola') {
+      const paa = paaTapahtuma(askeleet)
+      const alku = paa ? alkuTunti(paa.askel.ankkuriISO) : null
+      if (paa && alku !== null) {
+        const klo = aikaEnnen(alku, DUR_H.food, 8)
+        const edessaRuoka = askeleet.slice(0, paa.indeksi).some((a) => a.rooli === 'ruoka' && (a.kestoH ?? DUR_H.food) >= DUR_H.food)
+        if (ehtii(klo, 11) && !edessaRuoka) return { ennen: { indeksi: paa.indeksi, alku, sijainti: paa.askel }, klo, lahella: paa.askel, nimi: nimi(paa.askel), kestoH: DUR_H.food }
+      }
+      return loppuun(tanaan ? Math.max(seuraavaTasavartti, 12) : 18, DUR_H.food)
+    }
+    if (vaihe === 'kahvila') {
+      // Kahvit ennen päivän ensimmäistä askelta, jos sinne ehtii.
+      const eka = sovitetut[0]
+      const alku = eka ? kloTunneiksi(eka.klo) : null
+      if (eka && alku !== null) {
+        const klo = aikaEnnen(alku, KAHVILAN_KESTO_H, 8)
+        if (ehtii(klo, 8)) return { ennen: { indeksi: 0, alku, sijainti: eka.askel }, klo, lahella: eka.askel.lat != null ? eka.askel : sijainnillinen, nimi: nimi(eka.askel.lat != null ? eka.askel : sijainnillinen), kestoH: KAHVILAN_KESTO_H }
+      }
+      return loppuun(tanaan ? Math.max(seuraavaTasavartti, 10) : 14, KAHVILAN_KESTO_H)
+    }
+    return loppuun(tanaan ? Math.max(seuraavaTasavartti, 17) : 21, DUR_H.drinks)
+  }, [vaihe, suunnitelma.askeleet, sovitetut, tanaan, nytTunti])
+
+  const paikkaRivit = useMemo(() => {
+    if (!paikkaVaihe || ravintolat.tila !== 'valmis') return []
+    return ehdotaPaikat(ravintolat.data, {
+      laji: vaihe === 'baari' ? 'drinkit' : vaihe === 'kahvila' ? 'kahvi' : 'ruoka',
+      hetki: kelloksi(paiva, paikkaSuunta.klo),
+      lahella: paikkaSuunta.lahella,
+      ohita: mukana,
+    })
+  }, [paikkaVaihe, ravintolat, vaihe, paiva, paikkaSuunta, mukana])
+
+  const avaa = (v: LisaaVaihe) => { track('category', { surface: PINTA, label: `lisaa:${v}` }); onVaihe(v) }
+  const sulje = () => onVaihe(null)
+
+  function lisaaTapahtuma(e: Event) {
+    lisaaAskelKohtaan(tapahtumaAskel(e), tapahtumanKohta(suunnitelma.askeleet, e.startTime), { paiva, pinta: PINTA })
+    sulje()
+  }
+  function lisaaPaikka(r: Restaurant) {
+    const askel = ravintolaAskel(r)
+    if (vaihe === 'kahvila') askel.kestoH = KAHVILAN_KESTO_H
+    if (paikkaSuunta.ennen) {
+      // Paikka seuraavan askeleen eteen: aika lasketaan tämän paikan omasta
+      // kävelymatkasta, jotta seuraavaan ehtii.
+      const { indeksi, alku, sijainti } = paikkaSuunta.ennen
+      askel.oletusKlo = tunnitKloksi(aikaEnnen(alku, paikkaSuunta.kestoH, walkMinutesBetween(r, sijainti)))
+      lisaaAskelKohtaan(askel, indeksi, { paiva, pinta: PINTA })
+    } else {
+      lisaaAskelKohtaan(askel, undefined, { paiva, pinta: PINTA })
+    }
+    sulje()
+  }
+
+  const kloTeksti = (h: number) => { const k = tunnitKloksi(h); return kieli === 'en' ? k : k.replace(':', '.') }
+  const otsikko = vaihe === 'tapahtuma' ? `${t('plan.sheet_events')} · ${paivaOtsikkoLyhyt(`${paiva}T12:00:00Z`, kieli)}`
+    : vaihe === 'ravintola' ? (paikkaSuunta.nimi ? t('plan.sheet_food_near').replace('{paikka}', paikkaSuunta.nimi) : t('plan.sheet_food'))
+    : vaihe === 'kahvila' ? (paikkaSuunta.nimi ? t('plan.sheet_cafes_near').replace('{paikka}', paikkaSuunta.nimi) : t('plan.sheet_cafes'))
+    : vaihe === 'baari' ? (paikkaSuunta.nimi ? t('plan.sheet_bars_near').replace('{paikka}', paikkaSuunta.nimi) : t('plan.sheet_bars'))
+    : vaihe === 'oma' ? t('plan.pick_own')
+    : t('plan.sheet_add_title')
+  const alaotsikko = paikkaVaihe ? t('plan.open_at').replace('{klo}', kloTeksti(paikkaSuunta.klo)) : undefined
+
+  const rivi = 'w-full flex items-center gap-3 p-2 rounded-2xl text-left active:scale-[.99] transition-transform'
+  const riviTyyli = { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.08)' }
+  const plus = (
+    <span aria-hidden className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-[22px] font-black text-white"
+      style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>+</span>
+  )
+  const tila = (teksti: string) => <p className="py-10 text-center text-[16px] font-semibold" style={{ color: 'rgba(255,255,255,.62)' }}>{teksti}</p>
+  const linkki = (teksti: string, osio: 'discover' | 'restaurants') => onSiirryOsioon && (
+    <button type="button" onClick={() => { sulje(); onSiirryOsioon(osio) }}
+      className="w-full h-12 mt-1 rounded-2xl text-[15px] font-extrabold" style={{ border: '1px solid rgba(107,118,255,.4)', color: '#c7caff' }}>
+      {teksti} →
+    </button>
+  )
+
+  return (
+    <BottomSheet open={vaihe !== null} onClose={sulje} title={otsikko} subtitle={alaotsikko} maxHeight="88vh">
+      <div className="px-4 pb-7 pt-1 space-y-2">
+        {vaihe === 'valinta' && (
+          <div className="grid grid-cols-2 gap-2.5">
+            {([['tapahtuma', '🎟', 'plan.pick_event'], ['ravintola', '🍽', 'plan.pick_food'], ['kahvila', '☕', 'plan.pick_cafe'], ['baari', '🍸', 'plan.pick_bar'], ['oma', '✏️', 'plan.pick_own']] as const).map(([v, emoji, avain]) => (
+              <button key={v} type="button" onClick={() => avaa(v)}
+                className={`flex flex-col items-center justify-center gap-2 min-h-[96px] rounded-[18px] active:scale-95 transition-transform ${v === 'oma' ? 'col-span-2 min-h-[72px] !flex-row' : ''}`}
+                style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+                <span aria-hidden className="text-[30px] leading-none">{emoji}</span>
+                <span className="text-[16px] font-extrabold text-white">{t(avain)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {vaihe === 'tapahtuma' && (
+          tapahtumat.tila === 'haussa' || !nyt ? tila(`${t('discover.fetching_short')}`)
+            : tapahtumat.tila === 'virhe' ? tila(t('plan.list_error'))
+            : (
+              <>
+                {tapahtumaRivit.length === 0 && tila(t('plan.no_events_day'))}
+                {tapahtumaRivit.map((e) => {
+                  const jo = mukana.has(e.id)
+                  const kuva = httpsKuva(e.image)
+                  const aika = alkuTunti(e.startTime) !== null && !e.startTimeApprox ? formatTime(e.startTime, lang) : ''
+                  return (
+                    <button key={e.id} type="button" disabled={jo} onClick={() => lisaaTapahtuma(e)} className={`${rivi} disabled:opacity-55`} style={riviTyyli}>
+                      {kuva
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        ? <img src={kuva} alt="" loading="lazy" decoding="async" className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                        : <span aria-hidden className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-[26px]" style={{ background: 'rgba(107,118,255,.14)' }}>🎟</span>}
+                      <span className="min-w-0 flex-1">
+                        {aika && <span className="inline-block px-2 py-0.5 rounded-md text-[14px] font-black" style={{ background: '#fff', color: '#0a0a0f' }}>{aika}</span>}
+                        <span className="block text-[16px] font-extrabold text-white leading-tight mt-1 line-clamp-2">{e.title}</span>
+                        <span className="block text-[14px] font-medium truncate" style={{ color: 'rgba(255,255,255,.6)' }}>📍 {e.location?.name}</span>
+                      </span>
+                      {jo ? <span className="shrink-0 px-2 text-[14px] font-extrabold" style={{ color: '#7fe8bc' }}>✓ {t('plan.added_short')}</span> : plus}
+                    </button>
+                  )
+                })}
+                {linkki(t('plan.more_events'), 'discover')}
+              </>
+            )
+        )}
+
+        {paikkaVaihe && (
+          ravintolat.tila === 'haussa' ? tila(t('discover.fetching_short'))
+            : ravintolat.tila === 'virhe' ? tila(t('plan.list_error'))
+            : (
+              <>
+                {paikkaRivit.length === 0 && tila(t('plan.no_places'))}
+                {paikkaRivit.map(({ r, kavelyMin }) => {
+                  const kuva = httpsKuva(r.image)
+                  const arvosana = r.googleRating ? `⭐ ${r.googleRating.toFixed(1).replace('.', kieli === 'en' ? '.' : ',')}` : ''
+                  const matka = paikkaSuunta.lahella ? (kavelyMin !== undefined ? t('plan.walk_min').replace('{n}', String(kavelyMin)) : t('plan.walk_next')) : ''
+                  return (
+                    <button key={r.id} type="button" onClick={() => lisaaPaikka(r)} className={rivi} style={riviTyyli}>
+                      {kuva
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        ? <img src={kuva} alt="" loading="lazy" decoding="async" className="w-16 h-16 rounded-xl object-cover shrink-0" />
+                        : <span aria-hidden className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-[26px]" style={{ background: 'rgba(107,118,255,.14)' }}>{vaihe === 'baari' ? '🍸' : vaihe === 'kahvila' ? '☕' : '🍽'}</span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[16px] font-extrabold text-white leading-tight line-clamp-2">{r.name}</span>
+                        <span className="block text-[14px] font-medium truncate mt-0.5" style={{ color: 'rgba(255,255,255,.6)' }}>{[arvosana, matka].filter(Boolean).join(' · ')}</span>
+                        {r.address && <span className="block text-[14px] font-medium truncate" style={{ color: 'rgba(255,255,255,.45)' }}>📍 {r.address}</span>}
+                      </span>
+                      {plus}
+                    </button>
+                  )
+                })}
+                {linkki(t('plan.more_places'), 'restaurants')}
+              </>
+            )
+        )}
+
+        {vaihe === 'oma' && <OmaLomake onLisaa={(nimi) => {
+          const id = lisaaAskelKohtaan(omaAskel(nimi), undefined, { paiva, pinta: PINTA })
+          sulje()
+          if (id) onOmaLisatty(id)
+        }} />}
+      </div>
+    </BottomSheet>
+  )
+}
+
+function OmaLomake({ onLisaa }: { onLisaa: (nimi: string) => void }) {
+  const { t } = useLanguage()
+  const [nimi, setNimi] = useState('')
+  const kelpaa = nimi.trim().length > 0
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (kelpaa) onLisaa(nimi) }} className="space-y-3">
+      <input value={nimi} onChange={(e) => setNimi(e.target.value)} maxLength={80} autoFocus placeholder={t('plan.own_ph')}
+        className="w-full h-14 px-4 rounded-2xl bg-white/6 border border-white/12 text-white text-[17px] font-bold placeholder:text-white/30 focus:outline-none focus:border-[#6b76ff]" />
+      <button type="submit" disabled={!kelpaa}
+        className="w-full h-14 rounded-2xl font-black text-white text-[16px] disabled:opacity-40"
+        style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+        {t('plan.own_add')} →
+      </button>
+    </form>
+  )
+}

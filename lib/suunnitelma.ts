@@ -64,6 +64,11 @@ export interface SuunnitelmaAskel {
   /** OSM opening_hours aukiolotarkistuksiin (ravintolat, opaskohteet). */
   aukiolot?: string | null
   rooli: AskelRooli
+  /** Askeleen oma kesto tunteina, kun roolin oletus ei sovi. Oma askel
+   *  ("Tavataan Kampissa") on vartin tapaaminen, ei kahden tunnin ohjelma:
+   *  roolin kestolla (2 h) seuraava askel olisi siirtynyt kaksi tuntia
+   *  eteenpäin ja illan keikka saanut varoituksen "et ehdi" (16.12.2026). */
+  kestoH?: number
   /** Ravintolan TYYPPIKOHTAINEN oletuskellonaika "HH:MM" (ruokapaikat 18.00,
    *  kahvilat 15.00, baarit 23.00, yökerhot 00.30 — HANDOFF-mobiili §6).
    *  Käytetään VAIN kun askel on suunnitelman ensimmäinen eikä käyttäjä ole
@@ -120,6 +125,18 @@ export function roolinKesto(rooli: AskelRooli): number {
     ohjelma: DUR_H.program,
   }
   return map[rooli]
+}
+
+/** Askeleen merkki: roolin emoji, kahvilalla kahvikuppi (kahvila on
+ *  roolia 'ruoka', mutta lautanen ja aterimet lupaisi illallista). */
+export function askeleenEmoji(askel: Pick<SuunnitelmaAskel, 'rooli' | 'data'>): string {
+  if (askel.data?.laji === 'ravintola' && askel.data.ravintola.type === 'kahvila') return '☕'
+  return ROOLI_META[askel.rooli].emoji
+}
+
+/** Askeleen kesto tunteina: oma kesto, muuten roolin oletus. */
+export function askeleenKesto(askel: Pick<SuunnitelmaAskel, 'rooli' | 'kestoH'>): number {
+  return askel.kestoH ?? roolinKesto(askel.rooli)
 }
 
 export const ROOLI_META: Record<AskelRooli, { emoji: string }> = {
@@ -250,7 +267,9 @@ export function sovitaAjat(s: Suunnitelma, nyt: Date): SovitettuAskel[] {
         klo = kursori
         varoitus = 'kiinni'
       } else {
-        klo = Math.max(sovitettu, kursori)
+        // Automaattinen aika tasaviiteen ylöspäin: kävelyminuutit ja
+        // puskuri tuottivat kellonaikoja kuten 22.48 (16.12.2026).
+        klo = Math.ceil(Math.max(sovitettu, kursori) * 12 - 1e-6) / 12
         // clampToOpenHour voi palauttaa kursoria AIEMMAN ikkunan alun (paikka
         // ehti kiinni) — max nostaisi ajan sulkeutumisen yli ilman varoitusta.
         if (askel.aukiolot && isOpenAt(askel.aukiolot, kelloksi(paivaDate, klo)) === false) varoitus = 'kiinni'
@@ -268,7 +287,7 @@ export function sovitaAjat(s: Suunnitelma, nyt: Date): SovitettuAskel[] {
     tulos.push({ askel, klo: tunnitKloksi(klo), kavelyMin, varoitus })
     // Jatko lasketaan ajasta jonka käyttäjä NÄKEE — kiinnitetty aika on
     // totuus, ei piilokursori (automaattiaskeleilla klo >= kursori, sama tulos).
-    kursori = klo + roolinKesto(askel.rooli)
+    kursori = klo + askeleenKesto(askel)
     edellinen = askel
   }
   return tulos
@@ -557,19 +576,43 @@ export function poistaViitteella(viiteId: string): void {
 }
 
 function lisaaAskel(askel: Omit<SuunnitelmaAskel, 'id'>, paivaEhdotus?: string): boolean {
-  const s = lueSuunnitelma()
-  if (s.askeleet.length >= ASKEL_MAX) return false
-  paivita((vanha) => ({
-    ...vanha,
-    // Ensimmäinen tapahtuma antaa suunnitelmalle päivän, ellei jo valittu.
-    paiva: vanha.paiva || paivaEhdotus || '',
-    askeleet: [...vanha.askeleet, { ...askel, id: uusiId() }],
-  }))
-  // Kaikki keräilynapit kulkevat tästä — yksi mittari kattaa tapahtumat,
-  // ravintolat ja opaskohteet (meta kertoo tyypin).
-  track('plan_add', { label: askel.nimi, meta: askel.tyyppi })
-  return true
+  return lisaaAskelKohtaan(askel, undefined, { paiva: paivaEhdotus }) !== null
 }
+
+/** Lisää askeleen aktiiviseen suunnitelmaan annettuun kohtaan (oletus: loppuun)
+ *  ja palauttaa sen id:n, tai null kun suunnitelma on täynnä.
+ *
+ *  Suunnitelma-välilehden oma rakennin (components/SuunnitelmaRakennin,
+ *  16.12.2026) käyttää tätä: sieltä lisätty ravintola menee tapahtuman eteen
+ *  ja tapahtuma kellonaikansa kohdalle, ei aina listan loppuun. Infokorttien
+ *  "Lisää suunnitelmaan" lisää edelleen loppuun (lisaaTapahtuma ym.).
+ *  @param o.pinta  mistä lisättiin; 'suunnitelma' = välilehden rakentimesta */
+export function lisaaAskelKohtaan(
+  askel: Omit<SuunnitelmaAskel, 'id'>, indeksi?: number, o: { paiva?: string; pinta?: string } = {},
+): string | null {
+  const s = lueSuunnitelma()
+  if (s.askeleet.length >= ASKEL_MAX) return null
+  const id = uusiId()
+  paivita((vanha) => {
+    const askeleet = [...vanha.askeleet]
+    const i = indeksi === undefined ? askeleet.length : Math.max(0, Math.min(indeksi, askeleet.length))
+    askeleet.splice(i, 0, { ...askel, id })
+    // Ensimmäinen tapahtuma antaa suunnitelmalle päivän, ellei jo valittu.
+    return { ...vanha, paiva: vanha.paiva || o.paiva || '', askeleet }
+  })
+  // Kaikki lisäykset kulkevat tästä — yksi mittari kattaa tapahtumat,
+  // ravintolat, opaskohteet ja omat askeleet (meta kertoo tyypin).
+  track('plan_add', { label: askel.nimi, meta: askel.tyyppi, ...(o.pinta ? { surface: o.pinta } : {}) })
+  return id
+}
+
+/** Oma vapaa askel ("Tavataan Kampissa"): ei paikkaa eikä aukioloja. Aika
+ *  tulee sovittimesta, kunnes käyttäjä asettaa sen (asetaKasinKlo). */
+export function omaAskel(nimi: string): Omit<SuunnitelmaAskel, 'id'> {
+  return { tyyppi: 'oma', nimi: nimi.trim().slice(0, 80), rooli: 'tekeminen', kestoH: OMAN_ASKELEEN_KESTO_H }
+}
+/** Oman askeleen kesto: tapaaminen tai siirtymä, vartti. */
+export const OMAN_ASKELEEN_KESTO_H = 0.25
 
 /** Sama HTML-riisunta kuin EventDetailPanelin kuvausrenderöinnissä —
  *  tilannekuvaan tallennetaan puhdas teksti kappalevaihdot säilyttäen

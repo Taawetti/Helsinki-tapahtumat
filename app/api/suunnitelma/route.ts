@@ -19,6 +19,7 @@ interface JaettuAskel {
   klo?: string
   kavelyMin?: number
   rooli?: string
+  kestoH?: number
   kulkutapa?: string
   ankkuriISO?: string
   loppuISO?: string
@@ -56,6 +57,9 @@ function siivoaAskel(raaka: unknown): JaettuAskel | null {
     klo: teksti(a.klo, 5),
     kavelyMin: luku(a.kavelyMin),
     rooli: teksti(a.rooli, 20),
+    // Askeleen oma kesto (oma askel 15 min, kahvila 1 h): ilman tätä kaverin
+    // kopiossa oma askel kestäisi roolin oletuksen (2 h) ja ajat siirtyisivät.
+    kestoH: (() => { const n = luku(a.kestoH); return n !== undefined && n > 0 && n <= 8 ? n : undefined })(),
     // Siirtymän kulkutapa — vain tunnetut arvot.
     kulkutapa: ['kavely', 'julkinen', 'pyora'].includes(String(a.kulkutapa)) ? String(a.kulkutapa) : undefined,
     ankkuriISO: teksti(a.ankkuriISO, 40),

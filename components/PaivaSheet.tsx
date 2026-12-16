@@ -132,7 +132,7 @@ function Kellonaika({ alkaen, tunnit, naytaNyt, onAlkaen }: Pick<Props, 'alkaen'
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 
-function Kalenteri({ lang, valittu, onValitse }: { lang: 'fi' | 'en'; valittu: string; onValitse: (iso: string) => void }) {
+export function Kalenteri({ lang, valittu, onValitse }: { lang: 'fi' | 'en'; valittu: string; onValitse: (iso: string) => void }) {
   const tanaan = helsinkiToday()
   const [nakyma, setNakyma] = useState(() => {
     const [y, m] = (valittu || tanaan).split('-').map(Number)
