@@ -32,8 +32,15 @@ import {
 } from '@/lib/install'
 
 const alwaysFalse = () => false
+/** Näin pitkän selauksen jälkeen (px) kehote näytetään syöte-etusivulla: noin kaksi korttia. */
+const SELAUSKYNNYS = 1200
 
-export default function InstallBanner() {
+export default function InstallBanner({ odotaSelausta = false }: {
+  /** Syöte-etusivu: kehote tulee vasta, kun kävijä on selannut syötettä.
+   *  Heti näytettynä se peitti ensimmäisen kortin sydämen, pääpainikkeen ja
+   *  kellonajan eli juuri sen, mitä varten etusivu uudistettiin. */
+  odotaSelausta?: boolean
+}) {
   const { t, lang } = useLanguage()
   const prompt = useSyncExternalStore(subscribeInstall, getInstallPrompt, getInstallPromptServer)
   const installed = useSyncExternalStore(subscribeInstall, isInstalled, alwaysFalse)
@@ -50,9 +57,18 @@ export default function InstallBanner() {
     setLaite(isInAppBrowser() ? 'inapp' : detectPlatform() === 'ios' ? 'ios' : 'native')
   }, [])
 
+  const [selattu, setSelattu] = useState(false)
+  useEffect(() => {
+    if (!odotaSelausta || selattu) return
+    const onScroll = () => { if (window.scrollY > SELAUSKYNNYS) setSelattu(true) }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [odotaSelausta, selattu])
+
   // native-muoto vaatii promptin; ios/inapp eivät (niissä ei promptia tule)
   const muoto = laite === 'native' ? (prompt ? 'native' : null) : laite
-  if (!muoto || dismissed || installed) return null
+  if (!muoto || dismissed || installed || (odotaSelausta && !selattu)) return null
 
   async function handleInstall() {
     // Jaettu kehote (lib/install): tyhjentää tapahtuman käytön jälkeen ja

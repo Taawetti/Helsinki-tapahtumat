@@ -2116,13 +2116,14 @@ export default function HomeClient({
                       onNaytaKaikki={() => { setKoCat('kaikki'); window.scrollTo(0, 0) }}
                       naytaPaiva={!(dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow' || (dateFilter === 'custom' && !customDateEnd))}
                       valiin={initialNostot && initialNostot.length > 0 ? <TulossaNosto nostot={initialNostot} onOpen={avaa.promo} /> : undefined}
+                      kuvatOdottavat={!!selectedEvent}
                     />
                   )}
                 </div>
               )}
 
               {/* HERO: 🎸 Illan keikat — pyyhkäistävä, 5 nostoa */}
-              {!loading && (syote ? <div className="hidden md:block"><HeroSwiper events={heroGigs} onOpen={avaa.hero} /></div> : <HeroSwiper events={heroGigs} onOpen={avaa.hero} />)}
+              {!loading && (syote ? <div className="hidden md:block"><HeroSwiper events={heroGigs} onOpen={avaa.hero} eiKuvaaPuhelimella /></div> : <HeroSwiper events={heroGigs} onOpen={avaa.hero} />)}
 
               {/* Kategoriaruudukko */}
               {!loading && baseEvents.length > 0 && (
@@ -2667,7 +2668,7 @@ export default function HomeClient({
         etaisyysKm={karttaSijainti && selectedEvent?.location?.lat != null && selectedEvent.location.lon != null
           ? haversineMeters(karttaSijainti[0], karttaSijainti[1], selectedEvent.location.lat, selectedEvent.location.lon) / 1000
           : null}/>
-      <InstallBanner/>
+      <InstallBanner odotaSelausta={syote} />
 
       {showEiTieda && (
         <EiTiedaModal

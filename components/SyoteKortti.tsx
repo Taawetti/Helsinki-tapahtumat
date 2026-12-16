@@ -12,7 +12,7 @@
 // systemaattisempana"), kellonaika isona (videon 46 px:n aikalappu jäi
 // kokonaan huomaamatta), ja kortin napautus avaa infokortin.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Heart } from 'lucide-react'
 import type { Event } from '@/lib/types'
@@ -29,6 +29,14 @@ import { useFavorites } from '@/contexts/FavoritesContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { syotteenLaji, ISON_KUVAN_MINIMI, type SyoteKuva } from '@/lib/syote'
 
+/** Kuva haetaan, kun kortti on näin lähellä ruutua. Selaimen oma laiska
+ *  lataus (loading="lazy") hakee hitaalla yhteydellä kuvat jopa 2 500 px:n
+ *  päästä: mitattu 16.12.2026 hidastetulla 4G:llä etusivu haki heti neljän
+ *  kortin kuvat, joista yksi oli 740 kt:n alkuperäiskuva (1 038 kt kuvia,
+ *  vanha etusivu 423 kt). Omalla rajalla ensimmäinen käynti hakee vain
+ *  ruudulla ja heti sen alla olevat. */
+const KUVAN_ENNAKKO = '500px 0px'
+
 /** Yhden ja kahden napautuksen ero: kuvan napautus odottaa tämän verran
  *  ennen infokortin avaamista. Otsikko ja teksti avaavat heti. */
 const TUPLA_MS = 230
@@ -41,9 +49,13 @@ interface Props {
   ensimmainen?: boolean
   /** Näkymä kattaa useita päiviä (viikonloppu, viikko, väli): päivä näkyy kellonajan edessä. */
   naytaPaiva?: boolean
+  /** Infokortti peittää syötteen: kuvia ei haeta ennen kuin se suljetaan.
+   *  Jaetun linkin sivulla syötteen kuvat (mitattu 300 kt) kilpailivat muuten
+   *  kaistasta juuri sen tapahtuman kanssa, jota kävijä tuli katsomaan. */
+  kuvatOdottavat?: boolean
 }
 
-export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmainen, naytaPaiva }: Props) {
+export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmainen, naytaPaiva, kuvatOdottavat }: Props) {
   const { t, lang } = useLanguage()
   const { toggle, isFavorite } = useFavorites()
   const fav = isFavorite(e.id)
@@ -51,6 +63,19 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
   // matalaan alueeseen, rikkinäinen lajin merkkiin.
   const [kuva, setKuva] = useState<SyoteKuva>(alkuKuva)
   const [sykays, setSykays] = useState(0)
+  // Ensimmäisen kortin kuva on palvelimen HTML:ssä (sivun suurin elementti);
+  // muiden kuva lisätään vasta, kun kortti lähestyy ruutua.
+  const [lahella, setLahella] = useState(!!ensimmainen && !kuvatOdottavat)
+  const kuvaAlue = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = kuvaAlue.current
+    if (lahella || !el || kuvatOdottavat) return
+    const io = new IntersectionObserver((osumat) => {
+      if (osumat.some((o) => o.isIntersecting)) setLahella(true)
+    }, { rootMargin: KUVAN_ENNAKKO })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [lahella, kuvatOdottavat])
   const ajastin = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const src = httpsKuva(e.image)
@@ -99,17 +124,17 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
       </div>
 
       {/* Kuva-alue, reunasta reunaan */}
-      <div onClick={kuvanNapautus}
+      <div ref={kuvaAlue} onClick={kuvanNapautus}
         className={`relative -mx-4 overflow-hidden cursor-pointer select-none ${kuva === 'iso' ? 'aspect-[4/3]' : 'aspect-[2/1] flex items-center justify-center'}`}
         style={{ background: kuva === 'ei' ? 'linear-gradient(135deg,#2a2f6b,#141633)' : '#16161d', touchAction: 'manipulation' }}>
-        {src && kuva === 'iso' && (
+        {src && lahella && kuva === 'iso' && (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover"
-            loading={ensimmainen ? 'eager' : 'lazy'} fetchPriority={ensimmainen ? 'high' : undefined} decoding="async"
+            loading="eager" fetchPriority={ensimmainen ? 'high' : undefined} decoding="async"
             onLoad={(ev) => { if (ev.currentTarget.naturalWidth > 0 && ev.currentTarget.naturalWidth < ISON_KUVAN_MINIMI) setKuva('pieni') }}
             onError={() => setKuva('ei')} />
         )}
-        {src && kuva === 'pieni' && (
+        {src && lahella && kuva === 'pieni' && (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt="" aria-hidden loading="lazy" decoding="async"

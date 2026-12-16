@@ -28,7 +28,16 @@ import type { TranslationKey } from '@/lib/i18n'
 // Tap vs. pyyhkäisy: alle 8 px liike = napautus → avaa tietopaneelin.
 // touchAction: pan-y jättää pystyscrollauksen selaimelle; setPointerCapturea
 // EI käytetä (iOS Safari laukaisisi pointercancelin heti, ks. IdeaView).
-export default function HeroSwiper({ events, onOpen }: { events: Event[]; onOpen: (e: Event) => void }) {
+export default function HeroSwiper({ events, onOpen, eiKuvaaPuhelimella }: {
+  events: Event[]
+  onOpen: (e: Event) => void
+  /** Syöte-etusivu: nostokortti on puhelimella piilossa (CSS), mutta selain
+   *  lataa piilotetunkin kuvan, kun se on merkitty ladattavaksi heti. Kuva
+   *  annetaan silloin <picture>-elementissä, jonka kapean ruudun lähde on
+   *  tyhjä: puhelin ei hae nostokuvaa (mitattu satoja kilotavuja), työpöytä
+   *  hakee sen kuten ennen. Palvelimen ja selaimen HTML on sama. */
+  eiKuvaaPuhelimella?: boolean
+}) {
   const { lang, t } = useLanguage()
   const { toggle, isFavorite } = useFavorites()
   const [idx, setIdx] = useState(0)
@@ -126,7 +135,7 @@ export default function HeroSwiper({ events, onOpen }: { events: Event[]; onOpen
             }}
           >
             {events.map((e, i) => (
-              <HeroSlide key={e.id} e={e} lang={lang} t={t} ensimmainen={i === 0} />
+              <HeroSlide key={e.id} e={e} lang={lang} t={t} ensimmainen={i === 0} eiKuvaaPuhelimella={eiKuvaaPuhelimella} />
             ))}
           </div>
 
@@ -197,13 +206,17 @@ export default function HeroSwiper({ events, onOpen }: { events: Event[]; onOpen
 
 // Yksi kortti raiteella. Erillinen komponentti, jotta raide pysyy luettavana —
 // sisältö on sama kuin ennen liukuraidetta (badge, kategoria, otsikko, CTA).
-function HeroSlide({ e, lang, t: tt, ensimmainen }: {
+/** 1×1 px läpinäkyvä kuva: kapean ruudun lähde, jota ei haeta verkosta. */
+const TYHJA_KUVA = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+
+function HeroSlide({ e, lang, t: tt, ensimmainen, eiKuvaaPuhelimella }: {
   e: Event
   lang: string
   t: (k: TranslationKey) => string
   /** Ensimmäinen slaidi on etusivun LCP-elementti: lazy viivytti sen
    *  latausta ja koko sivun mitattua latauskokemusta (auditointi 5.9.2026). */
   ensimmainen?: boolean
+  eiKuvaaPuhelimella?: boolean
 }) {
   const start = new Date(e.startTime)
   const time = tuntematonAika(e.startTime)
@@ -228,7 +241,14 @@ function HeroSlide({ e, lang, t: tt, ensimmainen }: {
   return (
     <div className="relative h-full shrink-0 grow-0 basis-full">
       {e.image ? (
-        <img loading={ensimmainen ? 'eager' : 'lazy'} fetchPriority={ensimmainen ? 'high' : undefined} src={e.image} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" />
+        eiKuvaaPuhelimella ? (
+          <picture>
+            <source media="(max-width: 767.98px)" srcSet={TYHJA_KUVA} />
+            <img loading={ensimmainen ? 'eager' : 'lazy'} fetchPriority={ensimmainen ? 'high' : undefined} src={e.image} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" />
+          </picture>
+        ) : (
+          <img loading={ensimmainen ? 'eager' : 'lazy'} fetchPriority={ensimmainen ? 'high' : undefined} src={e.image} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" />
+        )
       ) : (
         <div className="absolute inset-0" style={{ background: 'radial-gradient(120% 120% at 20% 0%, rgba(107,118,255,.25), transparent 60%), #101019' }} />
       )}

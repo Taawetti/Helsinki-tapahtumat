@@ -4,7 +4,7 @@
 // alkaen (lib/syote), massalajit koostekortteina, lopussa koko lista.
 // Säännöt ja niiden perustelut: lib/syote.ts.
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Event } from '@/lib/types'
 import { rakennaSyote, type SyoteKooste, type KoosteId } from '@/lib/syote'
 import { formatTime, tuntematonAika, httpsKuva } from '@/lib/utils'
@@ -30,12 +30,20 @@ interface Props {
   naytaPaiva: boolean
   /** Sisältö, joka näytetään syötteen sisällä muutaman kortin jälkeen (✦ Tulossa -nosto). */
   valiin?: ReactNode
+  /** Infokortti on auki syötteen päällä: korttien kuvia ei haeta sillä välin. */
+  kuvatOdottavat?: boolean
 }
 
 /** Monennenko kortin jälkeen `valiin` näytetään. */
 const VALIIN_JALKEEN = 2
+/** Kortteja piirretään aluksi näin monta ja lisää sitä mukaa kuin kävijä
+ *  selaa. Kaikki 45 korttia kerralla tekivät etusivun HTML:stä ja
+ *  DOM:sta turhan raskaan: useimmat näkevät vain ensimmäiset. Palvelimen
+ *  HTML:ssä on sama määrä kuin selaimen ensimmäisessä piirrossa. */
+const NAYTA_ALUKSI = 8
+const NAYTA_LISAA = 10
 
-export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, naytaPaiva, valiin }: Props) {
+export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, naytaPaiva, valiin, kuvatOdottavat }: Props) {
   const { t, lang } = useLanguage()
   const kohteet = useMemo(() => rakennaSyote(events, { koosteet: !osittainen }), [events, osittainen])
   const [avoin, setAvoin] = useState<KoosteId | null>(null)
@@ -51,22 +59,49 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
     return tiedossa ? `${etu ? `${etu} ` : ''}${formatTime(e.startTime, lang)}` : ''
   }
 
+  // Vaiheittainen piirto: lisää kortteja, kun loppu lähestyy ruutua.
+  const [raja, setRaja] = useState(NAYTA_ALUKSI)
+  const loppuRef = useRef<HTMLDivElement | null>(null)
+  const korttejaYhteensa = useMemo(() => kohteet.filter((k) => k.tyyppi === 'tapahtuma').length, [kohteet])
+  const kaikkiNakyvissa = raja >= korttejaYhteensa
+  useEffect(() => {
+    const el = loppuRef.current
+    if (!el || kaikkiNakyvissa) return
+    const io = new IntersectionObserver((osumat) => {
+      if (osumat.some((o) => o.isIntersecting)) setRaja((r) => r + NAYTA_LISAA)
+    }, { rootMargin: '1600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [kaikkiNakyvissa, raja])
+  const nakyvat = useMemo(() => {
+    const out: typeof kohteet = []
+    let n = 0
+    for (const k of kohteet) {
+      if (n >= raja) break
+      out.push(k)
+      if (k.tyyppi === 'tapahtuma') n++
+    }
+    return out
+  }, [kohteet, raja])
+
   let kortteja = 0
   return (
     <div>
-      {kohteet.map((k) => {
+      {nakyvat.map((k) => {
         if (k.tyyppi === 'kooste') return <KoosteKortti key={`kooste-${k.id}`} kooste={k} onAvaa={() => setAvoin(k.id)} naytaPaiva={naytaPaiva} />
         const i = kortteja++
         return (
           <div key={k.e.id}>
-            <SyoteKortti event={k.e} kuva={k.kuva} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva} />
+            <SyoteKortti event={k.e} kuva={k.kuva} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva} kuvatOdottavat={kuvatOdottavat} />
             {valiin && i === VALIIN_JALKEEN - 1 && <div className="pb-7">{valiin}</div>}
           </div>
         )
       })}
 
+      {!kaikkiNakyvissa && <div ref={loppuRef} aria-hidden className="h-px" />}
+
       {/* Koko lista: syötteessä ei ole kaikkea, ja sen pitää näkyä */}
-      {!osittainen && events.length > 0 && (
+      {!osittainen && kaikkiNakyvissa && events.length > 0 && (
         <button type="button" onClick={onNaytaKaikki}
           className="w-full h-14 rounded-[18px] text-[17px] font-extrabold mb-2"
           style={{ background: 'rgba(107,118,255,.1)', border: '1.5px solid rgba(107,118,255,.55)', color: '#c9cdff' }}>
