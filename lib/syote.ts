@@ -295,7 +295,7 @@ const alkuMs = (e: Event) => new Date(e.startTime).getTime()
 /** Loppuunmyyty: lähteen merkintä tai otsikon alku ("Loppuunmyyty Ina
  *  Forsman: Motown Christmas", Malmitalo). Seuraavaksi vastaa kysymykseen
  *  "mihin ehdin vielä", eikä loppuunmyytyyn ehdi. */
-const onLoppuunmyyty = (e: Event) => !!e.soldOut || /^\s*loppuunmyyty\b/i.test(e.title)
+export const onLoppuunmyyty = (e: Event) => !!e.soldOut || /^\s*loppuunmyyty\b/i.test(e.title)
 /** Alkaa vasta `nyt` jälkeen, alkamishetki on tiedossa (ei päivätarkkuuden
  *  00.00) ja sinne pääsee vielä. */
 const alkaaViela = (e: Event, nyt: number) => !tuntematonAika(e.startTime) && alkuMs(e) > nyt && !onLoppuunmyyty(e)

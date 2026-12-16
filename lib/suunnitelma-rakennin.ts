@@ -12,6 +12,10 @@
 // ja heistä 12 ei koskaan avannut välilehteä.
 
 import type { Event, Restaurant } from './types'
+import { VIBES } from './types'
+import { getEventVibes } from './event-classify'
+import { onLoppuunmyyty } from './syote'
+import { poimintaJarjestys, jarjestaKeikkalista } from './picks'
 import type { SuunnitelmaAskel } from './suunnitelma'
 import { walkMinutesBetween } from './group'
 import { isOpenAt } from './opening-hours'
@@ -123,4 +127,44 @@ export function vieraanPaivanTapahtumat<T extends Pick<SuunnitelmaAskel, 'ankkur
 /** Tapahtumalistan rivit: vain päivään kuuluvat. */
 export function paivanTapahtumat(events: readonly Event[], paiva: string): Event[] {
   return events.filter((e) => kuuluuPaivaan(e.startTime, paiva))
+}
+
+// ── Tapahtumalistan lajirivi ────────────────────────────────────────────────
+//
+// Omistaja 16.12.2026: "en pysty valitsemaan mitään tapahtumakategoriaa".
+// Lisäysarkin tapahtumalista oli yksi lista (syötteen oma valikoima), joten
+// lajin mukaan pääsi valitsemaan vain kiertämällä Tapahtumat-välilehden
+// kautta. Lajirivi näyttää VAIN lajit, joissa on sinä päivänä tapahtumia
+// (ei tyhjiä nappeja), ja lajin valinta näyttää KAIKKI sen lajin tapahtumat,
+// ei vain syötteen poimintoja. Luokittelu on sama kuin Lajit-valikossa
+// (getEventVibes), jotta sama tapahtuma löytyy samasta lajista kummassakin.
+
+export const LAJI_ILMAINEN = 'ilmainen'
+export const LAJIN_RIVEJA_ENINTAAN = 40
+
+/** Lajit, joissa on tapahtumia: Ilmaiset ensin, sitten VIBES-järjestys
+ *  (sama kuin Lajit-valikossa). */
+export function tapahtumaLajit(events: readonly Event[]): string[] {
+  const on = new Set<string>()
+  let ilmaisia = false
+  for (const e of events) {
+    if (onLoppuunmyyty(e)) continue
+    if (e.isFree) ilmaisia = true
+    for (const v of getEventVibes(e)) on.add(v)
+  }
+  return [...(ilmaisia ? [LAJI_ILMAINEN] : []), ...VIBES.filter((v) => on.has(v.id)).map((v) => v.id)]
+}
+
+/** Lajin tapahtumat SAMASSA JÄRJESTYKSESSÄ kuin Lajit-valikon lista
+ *  (components/HomeClient koCatEvents): ykköskori ennen kakkoskoria ja
+ *  poimintapisteet (omistaja 4.9.2026: "kirjaston ukulelejamit ei
+ *  Keikka-listan kärkeen", 24.9.2026: klo 12.30 ompelupaja ei kategorian
+ *  kärkeen), Keikka paikan koon mukaan (9.12.2026). Pelkkä kellonaikajärjestys
+ *  nosti kirjastojen tilaisuudet listan alkuun. Loppuunmyydyt pois: sinne ei
+ *  pääse. */
+export function lajinTapahtumat(events: readonly Event[], laji: string): Event[] {
+  const osuu = laji === LAJI_ILMAINEN ? (e: Event) => !!e.isFree : (e: Event) => getEventVibes(e).includes(laji)
+  const lajin = events.filter((e) => osuu(e) && !onLoppuunmyyty(e))
+  const jarjestetty = laji === 'keikka' ? jarjestaKeikkalista(lajin) : [...lajin].sort(poimintaJarjestys)
+  return jarjestetty.slice(0, LAJIN_RIVEJA_ENINTAAN)
 }

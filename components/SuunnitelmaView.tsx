@@ -380,9 +380,12 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
             <div>
               <p className="text-white font-black text-[20px]" style={{ letterSpacing: '-0.01em' }}>{t('plan.start_from')}</p>
               <div className="grid grid-cols-2 gap-2.5 mt-3">
-                {([['tapahtuma', '🎟', 'plan.pick_event'], ['ravintola', '🍽', 'plan.pick_food']] as const).map(([v, emoji, avain]) => (
+                {/* Neljä aloitusta (omistaja 16.12.2026: "en pysty valitsemaan
+                    kahvilaa tai baaria"): ne olivat vain + Lisää askel -napin
+                    takana, joka näkyy vasta ensimmäisen askeleen jälkeen. */}
+                {([['tapahtuma', '🎟', 'plan.pick_event'], ['ravintola', '🍽', 'plan.pick_food'], ['kahvila', '☕', 'plan.pick_cafe'], ['baari', '🍸', 'plan.pick_bar']] as const).map(([v, emoji, avain]) => (
                   <button key={v} type="button" onClick={() => avaaLisays(v)}
-                    className="flex flex-col items-center justify-center gap-2 min-h-[104px] rounded-[18px] active:scale-95 transition-transform"
+                    className="flex flex-col items-center justify-center gap-1.5 min-h-[92px] rounded-[18px] active:scale-95 transition-transform"
                     // Sivun kaksi päävalintaa: puhelimen teemassa tumma laatta ja
                     // sininen liukureunus (sama ilme kuin valitulla lapulla).
                     // Harmaa läpikuultava laatikko näytti ankealta (omistaja
@@ -390,7 +393,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
                     // ja valkoinen täyttö oli osa "sieluttomaksi" jäänyttä
                     // mustavalkoista kokeilua.
                     style={{ background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }}>
-                    <span aria-hidden className="text-[32px] leading-none">{emoji}</span>
+                    <span aria-hidden className="text-[28px] leading-none">{emoji}</span>
                     <span className="text-[17px] font-extrabold">{t(avain)}</span>
                   </button>
                 ))}
@@ -675,7 +678,7 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
     </main>
 
       <LisaaAskelSheet vaihe={lisaaVaihe} onVaihe={setLisaaVaihe} suunnitelma={suunnitelma} sovitetut={sovitetut} paiva={paiva} nyt={lisaysNyt}
-        onSiirryOsioon={onSiirryOsioon}
+        onSiirryOsioon={onSiirryOsioon} onVaihdaPaiva={vaihdaPaiva}
         onOmaLisatty={(id) => { setUusiOmaId(id); setAikaAuki(id) }} />
 
       <OmatSuunnitelmatSheet open={listaAuki} onClose={() => setListaAuki(false)} suunnitelmat={suunnitelmat}

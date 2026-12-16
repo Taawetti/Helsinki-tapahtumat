@@ -5,13 +5,15 @@
 //
 // - PaivaRivi: Tänään, Huomenna, seuraava lauantai ja Muu päivä (kalenteri).
 //   Suunnitelma voidaan tehdä mille tahansa päivälle (omistaja 16.12.2026).
-// - LisaaAskelSheet: neljä vaihtoehtoa (tapahtuma, ravintola, baari, oma
-//   askel) ja niiden listat. Lisäys sulkee arkin, ja käyttäjä on edelleen
+// - LisaaAskelSheet: viisi vaihtoehtoa (tapahtuma, ravintola, kahvila, baari,
+//   oma askel) ja niiden listat. Lisäys sulkee arkin, ja käyttäjä on edelleen
 //   suunnitelmassaan.
 //
-// Tapahtumalista on sama valikoima kuin etusivun syötteessä kellon mukaan
-// (lib/syote rakennaSeuraavaksi): ei kirjastojen kielikahviloita. Ravintolat
-// ovat lähellä illan tapahtumaa ja auki silloin, kun sinne ehtisi syömään.
+// Tapahtumalista on oletuksena sama valikoima kuin etusivun syötteessä kellon
+// mukaan (lib/syote rakennaSeuraavaksi): ei kirjastojen kielikahviloita.
+// Lajirivistä valittu laji näyttää kaikki sen lajin tapahtumat siltä päivältä.
+// Ravintolat ovat lähellä illan tapahtumaa ja auki silloin, kun sinne ehtisi
+// syömään.
 
 import { useEffect, useMemo, useState } from 'react'
 import type { Event, Restaurant } from '@/lib/types'
@@ -21,7 +23,10 @@ import {
 } from '@/lib/suunnitelma'
 import {
   alkuTunti, tapahtumanKohta, aikaEnnen, ehdotaPaikat, paaTapahtuma, paivanTapahtumat, KAHVILAN_KESTO_H,
+  tapahtumaLajit, lajinTapahtumat, LAJI_ILMAINEN,
 } from '@/lib/suunnitelma-rakennin'
+import { VIBES } from '@/lib/types'
+import type { TranslationKey } from '@/lib/i18n'
 import { rakennaSeuraavaksi } from '@/lib/syote'
 import { tapahtumaHakuParams } from '@/lib/events-fetch'
 import { onTulossa } from '@/lib/tulevat'
@@ -179,7 +184,12 @@ interface SheetProps {
   onOmaLisatty: (id: string) => void
   /** Listan lopun linkki koko valikoimaan. */
   onSiirryOsioon?: (osio: 'discover' | 'restaurants') => void
+  /** Tapahtumalistan "Katso huomisen tapahtumat": vaihtaa suunnitelman päivän. */
+  onVaihdaPaiva?: (paiva: string) => void
 }
+
+/** Tältä päivältä jäljellä näin vähän tapahtumia → tarjotaan huomista. */
+const VAHAN_JALJELLA = 5
 
 const kelloksi = (paiva: string, h: number) => {
   const d = new Date(`${paiva}T12:00:00`)
@@ -187,7 +197,9 @@ const kelloksi = (paiva: string, h: number) => {
   return d
 }
 
-export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva, nyt, onOmaLisatty, onSiirryOsioon }: SheetProps) {
+export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva, nyt, onOmaLisatty, onSiirryOsioon, onVaihdaPaiva }: SheetProps) {
+  /** Tapahtumalistan valittu laji; null = syötteen oma valikoima. */
+  const [laji, setLaji] = useState<string | null>(null)
   const { t, lang } = useLanguage()
   const kieli = lang === 'en' ? 'en' : 'fi'
   const tanaan = paiva === helsinkiToday()
@@ -201,13 +213,19 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
 
   // TAPAHTUMAT: syötteen oma valikoima kellon mukaan, tältä päivältä vain
   // vielä alkamattomat.
-  const tapahtumaRivit = useMemo(() => {
+  const tapahtumaPohja = useMemo(() => {
     if (tapahtumat.tila !== 'valmis' || !nyt) return []
     const paivan = paivanTapahtumat(tapahtumat.data, paiva)
-    const pohja = tanaan ? paivan.filter((e) => onTulossa(e, nyt)) : paivan
-    return rakennaSeuraavaksi(pohja, null, tanaan ? nyt : 0, { jatka: false, koosteet: false }).tanaan
-      .flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+    return tanaan ? paivan.filter((e) => onTulossa(e, nyt)) : paivan
   }, [tapahtumat, paiva, tanaan, nyt])
+  const lajit = useMemo(() => tapahtumaLajit(tapahtumaPohja), [tapahtumaPohja])
+  // Valittu laji voi puuttua uudelta päivältä (päivä vaihtui arkin ollessa auki).
+  const valittuLaji = laji && lajit.includes(laji) ? laji : null
+  const tapahtumaRivit = useMemo(() => {
+    if (valittuLaji) return lajinTapahtumat(tapahtumaPohja, valittuLaji)
+    return rakennaSeuraavaksi(tapahtumaPohja, null, tanaan ? nyt : 0, { jatka: false, koosteet: false }).tanaan
+      .flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+  }, [tapahtumaPohja, valittuLaji, tanaan, nyt])
 
   // PAIKAT: mihin kohtaan ja mille kellonajalle ravintola, kahvila tai baari
   // tulisi. `ennen` = askel, jonka eteen paikka menee (ruoka ennen illan
@@ -256,7 +274,7 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
   }, [paikkaVaihe, ravintolat, vaihe, paiva, paikkaSuunta, mukana])
 
   const avaa = (v: LisaaVaihe) => { track('category', { surface: PINTA, label: `lisaa:${v}` }); onVaihe(v) }
-  const sulje = () => onVaihe(null)
+  const sulje = () => { setLaji(null); onVaihe(null) }
 
   function lisaaTapahtuma(e: Event) {
     lisaaAskelKohtaan(tapahtumaAskel(e), tapahtumanKohta(suunnitelma.askeleet, e.startTime), { paiva, pinta: PINTA })
@@ -321,6 +339,26 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
             : tapahtumat.tila === 'virhe' ? tila(t('plan.list_error'))
             : (
               <>
+                {/* Lajirivi: vain lajit, joissa on tapahtumia tälle päivälle. */}
+                {lajit.length > 0 && (
+                  <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {[null, ...lajit].map((id) => {
+                      const on = valittuLaji === id
+                      const v = VIBES.find((x) => x.id === id)
+                      const nimi = id === null ? t('common.all') : id === LAJI_ILMAINEN ? `🎁 ${t('discover.free_events')}` : v ? `${v.emoji} ${t(v.tKey as TranslationKey)}` : id
+                      return (
+                        <button key={id ?? 'kaikki'} type="button" aria-pressed={on}
+                          onClick={() => { setLaji(id); if (id) track('category', { surface: PINTA, label: `laji:${id}` }) }}
+                          className="shrink-0 h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap"
+                          style={on
+                            ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+                            : { background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.1)', color: 'rgba(var(--vasta-rgb),.85)' }}>
+                          {nimi}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
                 {tapahtumaRivit.length === 0 && tila(t('plan.no_events_day'))}
                 {tapahtumaRivit.map((e) => {
                   const jo = mukana.has(e.id)
@@ -341,6 +379,17 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
                     </button>
                   )
                 })}
+                {/* Illalla tältä päivältä on jäljellä vain muutama tapahtuma:
+                    tyhjän suunnitelman voi siirtää suoraan huomiselle. Kun
+                    suunnitelmassa on jo askelia, päivä on valittu eikä nappia
+                    näytetä. */}
+                {tanaan && onVaihdaPaiva && suunnitelma.askeleet.length === 0 && tapahtumaRivit.length < VAHAN_JALJELLA && (
+                  <button type="button" onClick={() => onVaihdaPaiva(addDays(paiva, 1))}
+                    className="w-full h-12 mt-1 rounded-2xl text-[15px] font-extrabold"
+                    style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
+                    {t('plan.see_tomorrow')} →
+                  </button>
+                )}
                 {linkki(t('plan.more_events'), 'discover')}
               </>
             )
