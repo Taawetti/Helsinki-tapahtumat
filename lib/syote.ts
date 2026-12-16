@@ -30,7 +30,7 @@ import type { Event } from './types'
 import { valitseHero, onVisa, onPeruttu, poimintaJarjestys } from './picks'
 import { isOutsideTargetAudience } from './audience'
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
-import { helsinkiMinutesOfDay } from './helsinki-time'
+import { helsinkiMinutesOfDay, helsinkiISO } from './helsinki-time'
 import { tuntematonAika } from './utils'
 import { PIKKUKUVA } from './kuvakoko'
 
@@ -235,4 +235,107 @@ export function rakennaSyote(events: readonly Event[], o: { koosteet?: boolean }
 /** Kaikki syötteen kautta löytyvät tapahtumat (kortit + koosteiden sisältö). */
 export function syotteenTapahtumat(kohteet: readonly SyoteKohde[]): Event[] {
   return kohteet.flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : k.tapahtumat))
+}
+
+// ── "Seuraavaksi": syötteen samat kortit kellon mukaan ──────────────────────
+//
+// MIKSI (omistaja 16.12.2026). Syöte on järjestetty parhaasta alkaen, joten
+// "mihin ehdin vielä" vaati selaamista ja kellonaikojen lukemista. Vanha
+// ⏰ Seuraavaksi -näkymä (6.9.2026) jäi syötteessä puhelimella piiloon.
+//
+// MIKSI EI PUHDAS AIKAJÄRJESTYS. Omistajan huoli oli, että aikajärjestys tuo
+// esiin "kuvattomia ja huonompia tapahtumia", ja mittaus vahvisti sen:
+// ke 16.12.2026 klo 12 seuraavat 42 alkavaa tapahtumaa olivat kirjastojen
+// kielikahviloita, satutunteja ja työnhakupajoja, ennen ensimmäistäkään
+// konserttia (klo 18). Klo 23.15 lista alkoi torstaiaamun satutuokiolla.
+// Siksi TÄSSÄ ON TÄSMÄLLEEN SYÖTTEEN OMA VALIKOIMA (laskeKortit: nostot),
+// vain alkamisjärjestyksessä ja ilman jo alkaneita. Seuraavaksi ei siis voi
+// näyttää mitään, mitä syötteessä ei ole.
+//
+// KUN PÄIVÄ LOPPUU KESKEN, lista jatkuu huomiseen otsikon alla.
+//
+// MISTÄ SE AVATAAN. Ensimmäinen malli oli kytkin "Parhaat ensin / Seuraavaksi"
+// syötteen otsikon alla; omistaja hylkäsi sen ("ei ole hyvä nuo eri napit",
+// 16.12.2026) ja ehdotti kellonajan valintaa päivänapin valikkoon: etusivu
+// pysyy siistinä, ja se joka haluaa etsiä kellon mukaan, löytää sen sieltä.
+// Valinta on "Nyt" tai tasatunti (AlkaenKlo), ks. components/PaivaSheet.
+
+/** Kellonaikavalinta: tästä hetkestä tai tasatunnista (0–23) alkaen. */
+export type AlkaenKlo = 'nyt' | number
+
+/** Hetki, jonka JÄLKEEN alkavat näytetään. Tasatunti on mukana ("klo 19
+ *  alkaen" näyttää klo 19.00 alkavat), mutta mennyttä ei näytetä koskaan.
+ *  @param paiva näkymän päivä muodossa VVVV-KK-PP */
+export function alkaenHetki(klo: AlkaenKlo, paiva: string, nyt: number): number {
+  if (klo === 'nyt') return nyt
+  const [v, k, p] = paiva.split('-').map(Number)
+  return Math.max(nyt, new Date(helsinkiISO(v, k, p, klo, 0)).getTime() - 1)
+}
+
+/** Valikon tunnit. Tänään seuraavasta tasatunnista iltaan (mennyttä tuntia ei
+ *  voi valita), muina päivinä aamupäivästä alkaen. "Illalla" alkaa klo 17. */
+export function valittavatTunnit(o: { tanaan: boolean; ilta?: boolean; nytMinuutit: number }): number[] {
+  const eka = Math.max(o.tanaan ? Math.floor(o.nytMinuutit / 60) + 1 : 10, o.ilta ? 17 : 0)
+  return Array.from({ length: Math.max(0, 24 - eka) }, (_, i) => eka + i)
+}
+
+/** Kun tältä päivältä alkaa enää alle näin monta, lista jatkuu huomiseen. */
+export const SEURAAVAKSI_TAYTTO = 15
+
+export interface Seuraavaksi {
+  /** Tämän näkymän tapahtumat, jotka eivät ole vielä alkaneet. */
+  tanaan: SyoteKohde[]
+  /** Huomisen valikoima alkamisjärjestyksessä (tyhjä, jos ei tarvita tai ei vielä haettu). */
+  huomenna: SyoteTapahtuma[]
+  /** Tältä päivältä on jäljellä niin vähän, että huominen kuuluu perään. */
+  kaipaaHuomista: boolean
+}
+
+const alkuMs = (e: Event) => new Date(e.startTime).getTime()
+/** Loppuunmyyty: lähteen merkintä tai otsikon alku ("Loppuunmyyty Ina
+ *  Forsman: Motown Christmas", Malmitalo). Seuraavaksi vastaa kysymykseen
+ *  "mihin ehdin vielä", eikä loppuunmyytyyn ehdi. */
+const onLoppuunmyyty = (e: Event) => !!e.soldOut || /^\s*loppuunmyyty\b/i.test(e.title)
+/** Alkaa vasta `nyt` jälkeen, alkamishetki on tiedossa (ei päivätarkkuuden
+ *  00.00) ja sinne pääsee vielä. */
+const alkaaViela = (e: Event, nyt: number) => !tuntematonAika(e.startTime) && alkuMs(e) > nyt && !onLoppuunmyyty(e)
+/** Alkamisjärjestys; samaan aikaan alkavat pysyvät syötteen järjestyksessä
+ *  (vahvin ensin), koska Array.sort on vakaa. */
+const kellonMukaan = (lista: Event[]) => [...lista].sort((a, b) => alkuMs(a) - alkuMs(b))
+
+/** @param events     näkymän tapahtumat (sama lista kuin rakennaSyote saa)
+ *  @param huomenna   huomisen tapahtumat, tai null kun niitä ei ole (vielä) haettu
+ *  @param nyt        hetki, jonka jälkeen alkavat näytetään
+ *  @param o.jatka    false = näkymä ei ole tämä päivä, huomista ei liitetä
+ *  @param o.koosteet false = osittainen data, visat odottavat koko dataa */
+export function rakennaSeuraavaksi(
+  events: readonly Event[], huomenna: readonly Event[] | null, nyt: number,
+  o: { jatka?: boolean; koosteet?: boolean } = {},
+): Seuraavaksi {
+  const { visat, nostot } = laskeKortit(events)
+  const kortit = kellonMukaan(nostot.filter((e) => alkaaViela(e, nyt)))
+  const tanaan: SyoteKohde[] = kortit.map((e) => ({ tyyppi: 'tapahtuma', e, kuva: syoteKuva(e) }))
+
+  // Tietovisat yhtenä korttina ensimmäisen visan alkamishetken kohdalla:
+  // ke 16.12.2026 klo 18.30 alkavia visoja oli 12, ja ne olisivat täyttäneet
+  // klo 19:n kohdan kuvattomilla korteilla.
+  if (o.koosteet !== false) {
+    const alkavatVisat = kellonMukaan(visat.filter((e) => alkaaViela(e, nyt)))
+    if (alkavatVisat.length >= KOOSTE_VAHINTAAN) {
+      const eka = alkuMs(alkavatVisat[0])
+      const i = kortit.findIndex((e) => alkuMs(e) > eka)
+      tanaan.splice(i < 0 ? tanaan.length : i, 0, { tyyppi: 'kooste', id: 'visat', emoji: '🍺', tapahtumat: alkavatVisat })
+    }
+  }
+
+  const kaipaaHuomista = o.jatka !== false && kortit.length < SEURAAVAKSI_TAYTTO
+  const tanaanIdt = new Set(kortit.map((e) => e.id))
+  const huomisenKortit = kaipaaHuomista && huomenna
+    ? kellonMukaan(laskeKortit(huomenna).nostot.filter((e) => alkaaViela(e, nyt) && !tanaanIdt.has(e.id)))
+    : []
+  return {
+    tanaan,
+    huomenna: huomisenKortit.map((e) => ({ tyyppi: 'tapahtuma', e, kuva: syoteKuva(e) })),
+    kaipaaHuomista,
+  }
 }

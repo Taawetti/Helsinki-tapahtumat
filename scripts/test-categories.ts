@@ -147,7 +147,8 @@ import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
 import { onYoelamaa } from '../lib/picks'
 import { valitsePoiminnat } from '../lib/picks'
 import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
-import { rakennaSyote, syoteKuva, vuorotteleLajit, syotteenLaji, valitseKarki, syotteenSiemen, onKestotapahtuma, SYOTE_ENINTAAN } from '../lib/syote'
+import { rakennaSyote, rakennaSeuraavaksi, alkaenHetki, valittavatTunnit, syoteKuva, vuorotteleLajit, syotteenLaji, valitseKarki, syotteenSiemen, onKestotapahtuma, SYOTE_ENINTAAN, SEURAAVAKSI_TAYTTO } from '../lib/syote'
+import { kellonSiirto } from '../lib/esikatselukello'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
@@ -5727,6 +5728,17 @@ odotettavat.push((async () => {
   const kT = kortit(taysi), kS = kortit(siemenSyote)
   const kokoSyote = rakennaSyote(jarj(taysi))
   const lajiE = (id: string, vibe: string) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [] })
+  // SEURAAVAKSI (lib/syote rakennaSeuraavaksi, omistaja 16.12.2026): syötteen
+  // omat kortit kellon mukaan. Klo 18.15 on jäljellä enää illan viimeiset.
+  const ILTA = Date.parse('2026-12-03T18:15:00+02:00')
+  const huominenLista: Event[] = taysi.map((e) => ({ ...e, id: `h${e.id}`, startTime: e.startTime.replace('2026-12-03', '2026-12-04') }))
+  const syotteenIdt = new Set(kokoSyote.flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e.id] : [])))
+  const seurPaiva = rakennaSeuraavaksi(jarj(taysi), null, NYT)
+  const seurIlta = rakennaSeuraavaksi(jarj(taysi), huominenLista, ILTA)
+  const seurKortit = (l: ReturnType<typeof rakennaSyote>) => l.flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+  const nousevaAika = (l: Event[]) => l.every((e, i) => i === 0 || new Date(l[i - 1].startTime).getTime() <= new Date(e.startTime).getTime())
+  const loppuE = (id: string, title: string, soldOut?: boolean) => mkEvent({ id, title, soldOut, startTime: '2026-12-03T19:00:00+02:00', categories: ['Musiikki', 'Keikka'], vibes: ['keikka'], location: { name: 'Tavastia', streetAddress: '', city: 'Helsinki' }, image: 'https://example.com/a.jpg' })
+  const seurLoppu = seurKortit(rakennaSeuraavaksi([loppuE('ok', 'Yhtye keikka'), loppuE('lm1', 'Toinen yhtye keikka', true), loppuE('lm2', 'Loppuunmyyty Kolmas yhtye keikka')], null, NYT).tanaan).map((e) => e.id).join()
   // Kärki: vahvimmat annetaan valmiissa järjestyksessä (valitseHero on testattu erikseen).
   const kE = (id: string, vibe: string, o: Partial<Event> = {}) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [], image: `https://example.com/${id}.jpg`, isFree: false, ...o })
   const karjenIdt = (vahvimmat: Event[], muut: Event[] = []) => valitseKarki(vahvimmat, [...vahvimmat, ...muut]).map((e) => e.id).join()
@@ -5750,6 +5762,20 @@ odotettavat.push((async () => {
     { name: 'syöte: lajit vuorotellen kun vaihtoehtoja on (ke 16.12.2026: 2 lätkämatsia + 3 joulukonserttia kärjessä)', ok: vuorotteleLajit([lajiE('k1', 'keikka'), lajiE('k2', 'keikka'), lajiE('k3', 'keikka'), lajiE('u1', 'urheilu'), lajiE('t1', 'teatteri')]).map((e) => e.id).join() === 'k1,u1,k2,t1,k3' },
     { name: 'syöte: pelkkää yhtä lajia → järjestys säilyy', ok: vuorotteleLajit([lajiE('a', 'keikka'), lajiE('b', 'keikka'), lajiE('c', 'keikka')]).map((e) => e.id).join() === 'a,b,c' && syotteenLaji(lajiE('x', 'standup')) === 'standup' },
     { name: 'syöte: lippukaupan 222 px pikkukuva on pieni, Wikimedian /thumb/-polun iso kuva on iso, kuvaton on ei', ok: syoteKuva({ image: 'https://www.lippu.fi/obj/mam2/tour-salakerta-2814211-222x222.png' }) === 'pieni' && syoteKuva({ image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Veikkaus_Arena.jpg/3840px-Veikkaus_Arena.jpg' }) === 'iso' && syoteKuva({ image: null }) === 'ei' },
+    { name: 'seuraavaksi: vain syötteen omia kortteja (ke 16.12.2026 klo 12: puhdas aikajärjestys alkoi 42 kirjastotapahtumalla)', ok: seurKortit(seurPaiva.tanaan).length > 0 && seurKortit(seurPaiva.tanaan).every((e) => syotteenIdt.has(e.id)), got: String(seurKortit(seurPaiva.tanaan).length) },
+    { name: 'seuraavaksi: alkamisjärjestys, ei jo alkaneita', ok: nousevaAika(seurKortit(seurPaiva.tanaan)) && seurKortit(seurPaiva.tanaan).every((e) => new Date(e.startTime).getTime() > NYT) },
+    { name: 'seuraavaksi: tietovisat yhtenä koosteena, vain alkavat visat', ok: (() => { const k = seurPaiva.tanaan.filter((x) => x.tyyppi === 'kooste'); return k.length === 1 && k[0].tyyppi === 'kooste' && k[0].id === 'visat' && k[0].tapahtumat.every((e) => /Tietovisa/.test(e.title) && new Date(e.startTime).getTime() > NYT) })() },
+    { name: 'seuraavaksi: osittaisella datalla ei koostetta', ok: rakennaSeuraavaksi(jarj(taysi), null, NYT, { koosteet: false }).tanaan.every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'seuraavaksi: jokainen syötteen kortti, joka ei ole vielä alkanut, on mukana', ok: (() => { const odotetut = kokoSyote.flatMap((k) => (k.tyyppi === 'tapahtuma' && new Date(k.e.startTime).getTime() > NYT ? [k.e.id] : [])).sort().join(); return odotetut.length > 0 && seurKortit(seurPaiva.tanaan).map((e) => e.id).sort().join() === odotetut })() },
+    { name: 'seuraavaksi: huominen kuuluu perään täsmälleen silloin, kun tältä päivältä alkaa alle SEURAAVAKSI_TAYTTO korttia', ok: [NYT, ILTA].every((hetki) => { const s2 = rakennaSeuraavaksi(jarj(taysi), huominenLista, hetki); const n = seurKortit(s2.tanaan).length; return s2.kaipaaHuomista === (n < SEURAAVAKSI_TAYTTO) && (s2.huomenna.length > 0) === s2.kaipaaHuomista }) },
+    { name: 'seuraavaksi: illalla lista jatkuu huomiseen alkamisjärjestyksessä', ok: seurIlta.kaipaaHuomista && seurKortit(seurIlta.tanaan).length < SEURAAVAKSI_TAYTTO && seurIlta.huomenna.length > 0 && nousevaAika(seurIlta.huomenna.map((k) => k.e)) && seurIlta.huomenna.every((k) => k.e.startTime.startsWith('2026-12-04')), got: `${seurKortit(seurIlta.tanaan).length} + ${seurIlta.huomenna.length}` },
+    { name: 'seuraavaksi: huomista ei ole vielä haettu → kaipaa sitä, lista on tyhjä huomisen osalta', ok: (() => { const s2 = rakennaSeuraavaksi(jarj(taysi), null, ILTA); return s2.kaipaaHuomista && s2.huomenna.length === 0 })() },
+    { name: 'seuraavaksi: muu kuin tämän päivän näkymä ei jatku huomiseen (jatka: false)', ok: (() => { const s2 = rakennaSeuraavaksi(jarj(taysi), huominenLista, ILTA, { jatka: false }); return !s2.kaipaaHuomista && s2.huomenna.length === 0 })() },
+    { name: 'seuraavaksi: loppuunmyyty ei kuulu listaan (merkintä tai otsikon alku)', ok: seurLoppu === 'ok', got: seurLoppu },
+    { name: 'kellonaikavalinta: tasatunti on mukana (klo 19 alkaen näyttää klo 19.00 alkavat), mennyttä tuntia ei näytetä, Nyt = tämä hetki', ok: alkaenHetki(19, '2026-12-03', NYT) === Date.parse('2026-12-03T19:00:00+02:00') - 1 && alkaenHetki(9, '2026-12-03', NYT) === NYT && alkaenHetki('nyt', '2026-12-03', NYT) === NYT },
+    { name: 'kellonaikavalinta: klo 19 alkaen näyttää klo 19.00 alkavan keikan, klo 20 alkaen ei enää', ok: (() => { const ilta19 = [loppuE('k19', 'Yhtye keikka')]; const idt = (h: number) => seurKortit(rakennaSeuraavaksi(ilta19, null, alkaenHetki(h, '2026-12-03', NYT)).tanaan).map((e) => e.id).join(); return idt(19) === 'k19' && idt(18) === 'k19' && idt(20) === '' })() },
+    { name: 'kellonaikavalinta: tänään tunnit seuraavasta tasatunnista, Illalla aikaisintaan 17, muina päivinä kymmenestä', ok: valittavatTunnit({ tanaan: true, nytMinuutit: 18 * 60 + 30 }).join() === '19,20,21,22,23' && valittavatTunnit({ tanaan: true, ilta: true, nytMinuutit: 12 * 60 }).join() === '17,18,19,20,21,22,23' && valittavatTunnit({ tanaan: false, nytMinuutit: 22 * 60 })[0] === 10 && valittavatTunnit({ tanaan: true, nytMinuutit: 23 * 60 + 15 }).length === 0 },
+    { name: 'esikatselun kello: ?kello=18:30 siirtää nyt-hetken saman päivän kellonaikaan, kelvoton arvo ei siirrä', ok: kellonSiirto('?kello=18:30', Date.parse('2026-12-16T12:00:00+02:00'), '2026-12-16') === 6.5 * 3600_000 && kellonSiirto('?kello=25:00', 0, '2026-12-16') === 0 && kellonSiirto('', 0, '2026-12-16') === 0 && kellonSiirto('?kello=abc', 0, '2026-12-16') === 0 },
     { name: 'siemen on osajoukko eikä koko lista', ok: siemen.length < taysi.length && siemen.length >= SIEMENEN_KOKO, got: String(siemen.length) },
     { name: 'nostot siemenestä = nostot koko datasta', ok: hT.length > 0 && samat(hT, hS), got: `${hT.map((e) => e.id)} vs ${hS.map((e) => e.id)}` },
     { name: 'parhaat poiminnat siemenestä = koko datasta', ok: pT.length > 0 && samat(pT, pS), got: `${pT.length} vs ${pS.length}` },

@@ -5,12 +5,20 @@
 // puhelimella liian sekava ja rivit häiritsivät syötteen selaamista.
 // Pikavalinnat ovat ENNEN kalenteria, koska pelkällä kalenterilla
 // "Viikonloppu" ja "Illalla" olisi pitänyt valita päivä kerrallaan.
+//
+// KELLONAIKA (omistaja 16.12.2026). Yhden päivän näkymässä valikosta voi
+// valita myös hetken, josta alkaen tapahtumat näytetään kellon mukaan: "Nyt"
+// tai tasatunti. Valinta on täällä eikä etusivulla, jotta etusivu pysyy
+// siistinä ("se joka haluaa tällä tavalla etsiä löytää sen"); etusivun oma
+// kytkin hylättiin. Tunnit ovat yhden rivin takana (ks. Kellonaika alla).
+// Säännöt: lib/syote rakennaSeuraavaksi.
 
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import BottomSheet from '@/components/BottomSheet'
 import { useLanguage } from '@/contexts/LanguageContext'
 import type { DateFilter } from '@/lib/types'
+import type { AlkaenKlo } from '@/lib/syote'
 import { helsinkiToday } from '@/lib/helsinki-time'
 
 const KUUKAUDET = {
@@ -26,9 +34,16 @@ interface Props {
   customDate: string
   onPika: (d: DateFilter) => void
   onPaiva: (iso: string) => void
+  /** Valittu kellonaika; null = koko päivä. */
+  alkaen: AlkaenKlo | null
+  /** Valittavat tasatunnit; null = näkymässä on monta päivää, kellonaikaa ei kysytä. */
+  tunnit: readonly number[] | null
+  /** "Nyt" on valittavissa vain tämän päivän näkymässä. */
+  naytaNyt: boolean
+  onAlkaen: (klo: AlkaenKlo | null) => void
 }
 
-export default function PaivaSheet({ open, onClose, dateFilter, customDate, onPika, onPaiva }: Props) {
+export default function PaivaSheet({ open, onClose, dateFilter, customDate, onPika, onPaiva, alkaen, tunnit, naytaNyt, onAlkaen }: Props) {
   const { t, lang } = useLanguage()
   const pikat: { d: DateFilter; label: string }[] = [
     { d: 'today', label: t('date.today') },
@@ -54,12 +69,64 @@ export default function PaivaSheet({ open, onClose, dateFilter, customDate, onPi
             )
           })}
         </div>
+        {/* Tunnit lasketaan selaimen kellosta: piirretään vasta avattaessa.
+            Oma komponentti, jotta rivi on joka avauksella kiinni. */}
+        {open && tunnit && <Kellonaika alkaen={alkaen} tunnit={tunnit} naytaNyt={naytaNyt} onAlkaen={onAlkaen} />}
         <p className="mt-5 mb-2 text-[15px] font-bold" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.pick_date')}</p>
         {/* Kalenteri piirretään vasta avattaessa: se lukee tämän päivän
             selaimen kellosta, eikä sen kuulu olla palvelimen HTML:ssä. */}
         {open && <Kalenteri lang={lang === 'en' ? 'en' : 'fi'} valittu={customDate} onValitse={onPaiva} />}
       </div>
     </BottomSheet>
+  )
+}
+
+/** Kellonajan valinta yhden rivin takana. Ensimmäisessä mallissa kaikki
+ *  tuntinapit olivat valikossa heti näkyvissä: keskipäivällä 13 nappia
+ *  viiden päivänapin ja kalenterin välissä, ja omistaja piti sitä sekavana
+ *  (16.12.2026). Useimmat avaavat valikon vain vaihtaakseen päivää, joten
+ *  tunnit aukeavat vasta riviä napauttamalla. Kellotaulua ei tehty: tunti
+ *  yhdellä napautuksella on nopeampi kuin viisarin veto, eikä minuutin
+ *  tarkkuudesta ole hyötyä, kun tapahtumat alkavat tasalta tai puolelta. */
+function Kellonaika({ alkaen, tunnit, naytaNyt, onAlkaen }: Pick<Props, 'alkaen' | 'tunnit' | 'naytaNyt' | 'onAlkaen'>) {
+  const { t, lang } = useLanguage()
+  const [auki, setAuki] = useState(false)
+  const klo = (h: number) => `${h}${lang === 'en' ? ':' : '.'}00`
+  const valinta = (on: boolean) => on
+    ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }
+    : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }
+  const kloLuokka = 'h-12 rounded-2xl text-[17px] font-extrabold text-white'
+  const arvo = alkaen === null ? t('feed.time_all') : alkaen === 'nyt' ? t('feed.time_now') : t('feed.time_from').replace('{klo}', klo(alkaen))
+  return (
+    <>
+      <button type="button" onClick={() => setAuki((a) => !a)} aria-expanded={auki}
+        className="mt-2.5 w-full h-[54px] px-4 rounded-2xl flex items-center gap-2 text-[17px] font-extrabold text-white"
+        style={valinta(alkaen !== null)}>
+        <span className="shrink-0">⏰ {t('feed.time_row')}</span>
+        <span className="ml-auto min-w-0 truncate font-bold" style={{ color: alkaen !== null ? '#fff' : 'rgba(255,255,255,.62)' }}>{arvo}</span>
+        <ChevronDown size={20} className={`shrink-0 opacity-70 transition-transform ${auki ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {auki && (
+        <div role="group" aria-label={t('feed.time_title')} className="grid grid-cols-4 gap-2 mt-2">
+          <button type="button" onClick={() => onAlkaen(null)} aria-pressed={alkaen === null}
+            className={`${kloLuokka} ${naytaNyt ? 'col-span-2' : 'col-span-4'}`} style={valinta(alkaen === null)}>
+            {t('feed.time_all')}
+          </button>
+          {naytaNyt && (
+            <button type="button" onClick={() => onAlkaen('nyt')} aria-pressed={alkaen === 'nyt'}
+              className={`${kloLuokka} col-span-2`} style={valinta(alkaen === 'nyt')}>
+              {t('feed.time_now')}
+            </button>
+          )}
+          {(tunnit ?? []).map((h) => (
+            <button key={h} type="button" onClick={() => onAlkaen(h)} aria-pressed={alkaen === h}
+              className={kloLuokka} style={valinta(alkaen === h)}>
+              {klo(h)}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 

@@ -2,13 +2,15 @@
 
 // Puhelimen etusivun syöte: päivän tapahtumat isoina kortteina parhaasta
 // alkaen (lib/syote), massalajit koostekortteina, lopussa koko lista.
-// Säännöt ja niiden perustelut: lib/syote.ts.
+// Kun päivänapin valikosta on valittu kellonaika, samat kortit näytetään
+// kellon mukaan siitä hetkestä alkaen ("Seuraavaksi"), ja lista jatkuu
+// huomiseen. Säännöt ja niiden perustelut: lib/syote.ts.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Event } from '@/lib/types'
-import { rakennaSyote, type SyoteKooste, type KoosteId } from '@/lib/syote'
+import { rakennaSyote, type Seuraavaksi, type SyoteKohde, type SyoteKooste, type KoosteId } from '@/lib/syote'
 import { formatTime, tuntematonAika, httpsKuva } from '@/lib/utils'
-import { formatEventDateNumeric } from '@/lib/helsinki-time'
+import { formatEventDateNumeric, paivaOtsikkoLyhyt } from '@/lib/helsinki-time'
 import { useLanguage } from '@/contexts/LanguageContext'
 import type { TranslationKey } from '@/lib/i18n'
 import { ListSheet } from '@/components/BottomSheet'
@@ -32,7 +34,17 @@ interface Props {
   valiin?: ReactNode
   /** Infokortti on auki syötteen päällä: korttien kuvia ei haeta sillä välin. */
   kuvatOdottavat?: boolean
+  /** Järjestys "Seuraavaksi" (lib/syote rakennaSeuraavaksi): annettuna syöte
+   *  näyttää nämä kortit alkamisjärjestyksessä eikä parhaasta alkaen. */
+  seuraavaksi?: Seuraavaksi | null
+  /** Huomisen tapahtumia haetaan vielä (Seuraavaksi jatkuu huomiseen). */
+  huominenHaussa?: boolean
+  /** Teksti, kun valitun hetken jälkeen ei ala mitään. */
+  tyhjaTeksti?: string
 }
+
+/** Syötteen rivi: kortti, kooste tai Seuraavaksi-listan "Huomenna"-väliotsikko. */
+type Rivi = SyoteKohde | { tyyppi: 'huomenna'; paiva: string }
 
 /** Monennenko kortin jälkeen `valiin` näytetään. */
 const VALIIN_JALKEEN = 2
@@ -43,9 +55,16 @@ const VALIIN_JALKEEN = 2
 const NAYTA_ALUKSI = 8
 const NAYTA_LISAA = 10
 
-export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, naytaPaiva, valiin, kuvatOdottavat }: Props) {
+export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, naytaPaiva, valiin, kuvatOdottavat, seuraavaksi, huominenHaussa, tyhjaTeksti }: Props) {
   const { t, lang } = useLanguage()
-  const kohteet = useMemo(() => rakennaSyote(events, { koosteet: !osittainen }), [events, osittainen])
+  const kohteet = useMemo((): Rivi[] => {
+    if (!seuraavaksi) return rakennaSyote(events, { koosteet: !osittainen })
+    const eka = seuraavaksi.huomenna[0]
+    return [
+      ...seuraavaksi.tanaan,
+      ...(eka ? [{ tyyppi: 'huomenna' as const, paiva: eka.e.startTime }, ...seuraavaksi.huomenna] : []),
+    ]
+  }, [events, osittainen, seuraavaksi])
   const [avoin, setAvoin] = useState<KoosteId | null>(null)
   const avoinKooste = kohteet.find((k): k is SyoteKooste => k.tyyppi === 'kooste' && k.id === avoin) ?? null
 
@@ -85,20 +104,45 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
   }, [kohteet, raja])
 
   let kortteja = 0
+  // Seuraavaksi-listan huomisen korteissa näkyy päivä ("to 17.12. klo 19.00"):
+  // pelkkä kellonaika luettaisiin syvällä listassa tämän illan ajaksi.
+  let huomisenPuolella = false
+  const tyhjaSeuraavaksi = !!seuraavaksi && kohteet.length === 0
   return (
     <div>
+      {tyhjaSeuraavaksi && (
+        <p className="py-10 text-center text-[17px] font-semibold" style={{ color: 'rgba(255,255,255,.62)' }}>
+          {huominenHaussa ? t('feed.next_loading') : (tyhjaTeksti ?? t('feed.next_empty'))}
+        </p>
+      )}
       {nakyvat.map((k) => {
+        if (k.tyyppi === 'huomenna') {
+          huomisenPuolella = true
+          return (
+            <div key="huomenna" className="pt-1 pb-5">
+              {seuraavaksi?.tanaan.length === 0 && <p className="text-[17px] font-semibold pb-4" style={{ color: 'rgba(255,255,255,.62)' }}>{tyhjaTeksti ?? t('feed.next_empty')}</p>}
+              <h2 className="text-[22px] font-black text-white" style={{ letterSpacing: '-0.01em' }}>
+                <span aria-hidden style={{ color: '#6b76ff' }}>✦ </span>{t('date.tomorrow')}
+              </h2>
+              <p className="text-[16px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{paivaOtsikkoLyhyt(k.paiva, lang === 'en' ? 'en' : 'fi')}</p>
+            </div>
+          )
+        }
         if (k.tyyppi === 'kooste') return <KoosteKortti key={`kooste-${k.id}`} kooste={k} onAvaa={() => setAvoin(k.id)} naytaPaiva={naytaPaiva} />
         const i = kortteja++
         return (
           <div key={k.e.id}>
-            <SyoteKortti event={k.e} kuva={k.kuva} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva} kuvatOdottavat={kuvatOdottavat} />
+            <SyoteKortti event={k.e} kuva={k.kuva} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva || huomisenPuolella} kuvatOdottavat={kuvatOdottavat} />
             {valiin && i === VALIIN_JALKEEN - 1 && <div className="pb-7">{valiin}</div>}
           </div>
         )
       })}
 
       {!kaikkiNakyvissa && <div ref={loppuRef} aria-hidden className="h-px" />}
+
+      {huominenHaussa && !tyhjaSeuraavaksi && kaikkiNakyvissa && (
+        <p className="pb-6 text-center text-[16px] font-medium" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.next_loading')}</p>
+      )}
 
       {/* Koko lista: syötteessä ei ole kaikkea, ja sen pitää näkyä */}
       {!osittainen && kaikkiNakyvissa && events.length > 0 && (

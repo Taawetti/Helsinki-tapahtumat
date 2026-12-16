@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { Fragment, useState, useCallback, useMemo, useEffect, useRef, useSyncExternalStore, useDeferredValue } from 'react'
-import { Loader2, Heart, Bell, Plus, ChevronLeft, ChevronDown, Search, Download, Ellipsis } from 'lucide-react'
+import { Loader2, Heart, Bell, Plus, ChevronLeft, ChevronDown, Search, Download, Ellipsis, X } from 'lucide-react'
 import { Event, Activity, Restaurant, DateFilter, PriceFilter, VIBES, NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE } from '@/lib/types'
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
@@ -14,7 +14,7 @@ import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
 import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
 import MuseoOsio from '@/components/MuseoOsio'
-import { helsinkiDateOf, helsinkiToday, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
+import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
 import { track } from '@/lib/track'
@@ -39,6 +39,8 @@ import InstallBanner from '@/components/InstallBanner'
 import InstallSheet from '@/components/InstallSheet'
 import VibePanel from '@/components/VibePanel'
 import Syote from '@/components/Syote'
+import { rakennaSeuraavaksi, alkaenHetki, valittavatTunnit, type AlkaenKlo } from '@/lib/syote'
+import { esikatseluNyt } from '@/lib/esikatselukello'
 import PaivaSheet from '@/components/PaivaSheet'
 import DatePicker from '@/components/DatePicker'
 import EiTiedaModal, { EiTiedaMode } from '@/components/EiTiedaModal'
@@ -1018,6 +1020,17 @@ export default function HomeClient({
   useTaaksepain(!!guideView, () => setGuideView(null))
   useTaaksepain(!!koCat, () => setKoCat(null))
   useTaaksepain(hakuIkkuna, () => setKeyword(''))
+  // Kellonaikavalinta päivänapin valikosta (puhelimen syöte, lib/syote
+  // rakennaSeuraavaksi): "Nyt" tai tasatunti, josta alkaen tapahtumat
+  // näytetään kellon mukaan. Valinta kuuluu sille näkymälle, jossa se tehtiin:
+  // kun päivä vaihtuu mitä tahansa reittiä, valinta raukeaa itsestään.
+  // Paluuele poistaa valinnan.
+  const [alkaen, setAlkaen] = useState<{ klo: AlkaenKlo; nakyma: string } | null>(null)
+  const nakymaAvain = `${dateFilter}|${customDate}|${customDateEnd}`
+  const yksiPaiva = dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow'
+    || (dateFilter === 'custom' && !!customDate && (!customDateEnd || customDateEnd === customDate))
+  const alkaenKlo = alkaen && alkaen.nakyma === nakymaAvain && yksiPaiva ? alkaen.klo : null
+  useTaaksepain(alkaenKlo !== null, () => setAlkaen(null))
 
   // Menneet piiloon: päättynyt tapahtuma ei kuulu millekään listalle.
   // Ilman endTimeä tapahtuma lasketaan käynnissä olevaksi 3 h alusta (sama
@@ -1028,7 +1041,7 @@ export default function HomeClient({
   // vaihdetaan selaimen kelloon (ISR-sivu voi olla minuutteja vanha).
   const [nowTs, setNowTs] = useState<number | null>(preloadedData.luotu ?? null)
   // eslint-disable-next-line react-hooks/set-state-in-effect -- nowTs asetetaan mountissa SSR-hydraatioristiriidan välttämiseksi (vrt. kommentti yllä)
-  useEffect(() => { setNowTs(Date.now()) }, [])
+  useEffect(() => { setNowTs(esikatseluNyt()) }, [])
   const upcomingEvents = useMemo(() => {
     if (!nowTs) return events
     // Sääntö on lib/tulevat: palvelimen siemen (lib/ensiruudun-siemen)
@@ -1116,6 +1129,52 @@ export default function HomeClient({
     () => [...upcomingEvents].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()),
     [upcomingEvents]
   )
+
+  // Kellonajasta alkaen (puhelimen syöte): syötteen omat kortit kellon mukaan
+  // (lib/syote rakennaSeuraavaksi). Kun tältä päivältä alkaa enää vähän,
+  // lista jatkuu huomiseen: huominen haetaan vasta silloin, samalla osoitteella
+  // kuin Huomenna-päivänappi (esiladattu, hooks/useEvents esilataaNaapurit).
+  const [huominen, setHuominen] = useState<Event[] | null>(null)
+  const [huominenEpaonnistui, setHuominenEpaonnistui] = useState(false)
+  const tamaPaiva = !customDate && (dateFilter === 'today' || dateFilter === 'tonight')
+  const nakymanPaiva = getDateRange(dateFilter, customDate, customDateEnd).start
+  const seuraavaksi = useMemo(
+    () => (syote && alkaenKlo !== null && nowTs
+      ? rakennaSeuraavaksi(baseEvents, huominen, alkaenHetki(alkaenKlo, nakymanPaiva, nowTs), { jatka: tamaPaiva, koosteet: !osittainen })
+      : null),
+    [syote, alkaenKlo, nakymanPaiva, nowTs, baseEvents, huominen, tamaPaiva, osittainen],
+  )
+  const kaipaaHuomista = !!seuraavaksi?.kaipaaHuomista && !loading
+  const huominenHaussa = kaipaaHuomista && !huominen && !huominenEpaonnistui
+  useEffect(() => {
+    if (!huominenHaussa) return
+    let peruttu = false
+    fetch(`/api/events?${tapahtumaHakuParams({ dateFilter: 'tomorrow', page: 1, municipality })}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { events?: Event[] }) => { if (!peruttu) setHuominen(d.events ?? []) })
+      .catch(() => { if (!peruttu) setHuominenEpaonnistui(true) })
+    return () => { peruttu = true }
+  }, [huominenHaussa, municipality])
+  const valitseAlkaen = useCallback((klo: AlkaenKlo | null) => {
+    if (klo !== null) {
+      // Tuore kello: sovellus on voinut olla auki tunteja.
+      setNowTs(esikatseluNyt())
+      setHuominenEpaonnistui(false)
+      track('category', { surface: 'syote', label: `alkaen:${klo}` })
+    }
+    setAlkaen(klo === null ? null : { klo, nakyma: nakymaAvain })
+    setPaivaSheet(false)
+    window.scrollTo(0, 0)
+  }, [nakymaAvain])
+  /** Valikon tunnit; null = näkymä kattaa monta päivää, kellonaikaa ei kysytä. */
+  const alkaenTunnit = useMemo(
+    () => (yksiPaiva && nowTs
+      ? valittavatTunnit({ tanaan: tamaPaiva, ilta: dateFilter === 'tonight', nytMinuutit: helsinkiMinutesOfDay(new Date(nowTs).toISOString()) })
+      : null),
+    [yksiPaiva, nowTs, tamaPaiva, dateFilter],
+  )
+  const kloTeksti = (h: number) => `${h}${lang === 'en' ? ':' : '.'}00`
+  const alkaenTeksti = alkaenKlo === null ? '' : alkaenKlo === 'nyt' ? t('feed.time_from_now') : t('feed.time_from').replace('{klo}', kloTeksti(alkaenKlo))
 
   // "✦ ILLAN NOSTOT" — pyyhkäisyheron 5 nostoa. Portti on lib/picksissä,
   // koska iltapushi käyttää TÄSMÄLLEEN samaa: tässä komponentissa toistettu
@@ -1501,7 +1560,7 @@ export default function HomeClient({
         {syote && mode === 'discover' && !hakuIkkuna && (
           <div className="md:hidden flex gap-2 px-4 pb-2.5">
             {(() => {
-              const paivaValittu = !!customDate || dateFilter !== 'today'
+              const paivaValittu = !!customDate || dateFilter !== 'today' || alkaenKlo !== null
               const lajiValittu = !!koCat
               const tyyli = (on: boolean) => on
                 ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', color: '#fff' }
@@ -1510,8 +1569,10 @@ export default function HomeClient({
               const vibe = VIBES.find((x) => x.id === koCat)
               return (
                 <>
-                  <button onClick={() => setPaivaSheet(true)} aria-haspopup="dialog" className={`${luokka} flex-[1.35]`} style={tyyli(paivaValittu)}>
-                    <span className="truncate">{paivaNappi}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
+                  <button onClick={() => { setNowTs(esikatseluNyt()); setPaivaSheet(true) }} aria-haspopup="dialog" className={`${luokka} flex-[1.35]`} style={tyyli(paivaValittu)}>
+                    {/* Kellonaika valittuna nappi näyttää sen: "Tänään 19.00" ei mahdu
+                        (katkesi muotoon "Tänään 1…"), ja päivä näkyy otsikosta. */}
+                    <span className="truncate">{alkaenKlo === null ? paivaNappi : `⏰ ${alkaenKlo === 'nyt' ? t('feed.time_now') : kloTeksti(alkaenKlo)}`}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
                   </button>
                   <button onClick={() => setShowVibePanel(true)} aria-haspopup="dialog" className={`${luokka} flex-1`} style={tyyli(lajiValittu)}>
                     <span className="truncate">{vibe ? `${vibe.emoji} ${t(vibe.tKey as TranslationKey)}` : koCat === 'ilmainen' ? t('common.free') : t('feed.categories')}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
@@ -2095,6 +2156,15 @@ export default function HomeClient({
                               ? `${tanaan ? ' · ' : ''}${baseEvents.length} ${tanaan ? t('discover.events_today') : t('discover.events_count')}`
                               : ''}
                         </p>
+                        {/* Kellonaikavalinta näkyy vain, kun se on päällä: valinta
+                            tehdään päivänapin valikosta, ja tästä sen saa pois. */}
+                        {alkaenKlo !== null && (
+                          <button type="button" onClick={() => valitseAlkaen(null)} aria-label={`${alkaenTeksti}. ${t('feed.time_clear')}`}
+                            className="mt-3 h-11 pl-4 pr-3 rounded-full text-[16px] font-black text-white inline-flex items-center gap-2"
+                            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                            <span>⏰ {alkaenTeksti}</span><X size={18} className="shrink-0 opacity-80" aria-hidden />
+                          </button>
+                        )}
                       </div>
                     )
                   })()}
@@ -2110,6 +2180,10 @@ export default function HomeClient({
                     </div>
                   ) : (
                     <Syote
+                      key={alkaenKlo === null ? 'parhaat' : `alkaen-${alkaenKlo}`}
+                      seuraavaksi={seuraavaksi}
+                      huominenHaussa={huominenHaussa}
+                      tyhjaTeksti={tamaPaiva ? undefined : t('feed.time_empty')}
                       events={baseEvents}
                       osittainen={osittainen}
                       onOpen={avaa.feed}
@@ -2612,6 +2686,7 @@ export default function HomeClient({
       />
       {syote && (
         <PaivaSheet open={paivaSheet} onClose={() => setPaivaSheet(false)} dateFilter={dateFilter} customDate={customDate}
+          alkaen={alkaenKlo} tunnit={alkaenTunnit} naytaNyt={tamaPaiva} onAlkaen={valitseAlkaen}
           onPika={(d) => { setDateFilter(d); setCustomDate(''); setCustomDateEnd(''); setPaivaSheet(false); window.scrollTo(0, 0) }}
           onPaiva={(pv) => { setCustomDate(pv); setCustomDateEnd(''); setDateFilter('custom'); setPaivaSheet(false); window.scrollTo(0, 0) }} />
       )}
