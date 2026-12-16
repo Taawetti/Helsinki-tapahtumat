@@ -2448,7 +2448,8 @@ for (const c of oopChecks) {
 // Paikallinen palvelin ei kirjoita tuotannon lähdevarastoon (lib/lahdevarasto).
 const varastoChecks: { name: string; ok: boolean }[] = [
   { name: 'oma kone (ei VERCEL-muuttujaa) → ei kirjoitusta', ok: varastoonSaaKirjoittaa({}) === false && varastoonSaaKirjoittaa({ NODE_ENV: 'production' }) === false },
-  { name: 'Vercel → kirjoitus sallittu', ok: varastoonSaaKirjoittaa({ VERCEL: '1' }) === true },
+  { name: 'Vercelin tuotanto → kirjoitus sallittu (myös jos VERCEL_ENV puuttuisi)', ok: varastoonSaaKirjoittaa({ VERCEL: '1', VERCEL_ENV: 'production' }) === true && varastoonSaaKirjoittaa({ VERCEL: '1' }) === true },
+  { name: 'Vercelin esikatselujulkaisu (haaran testiversio) → ei kirjoitusta tuotannon varastoon', ok: varastoonSaaKirjoittaa({ VERCEL: '1', VERCEL_ENV: 'preview' }) === false },
   { name: 'tietoinen poikkeus LAHDEVARASTO_KIRJOITUS=1', ok: varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '1' }) === true && varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '0' }) === false },
   { name: 'esikatselu: LAHDEVARASTO_OHITA_LAHTEET ohittaa vain nimetyt, tunnetut lähteet; oletuksena ei mitään', ok: ohitettavatLahteet({}).size === 0 && [...ohitettavatLahteet({ LAHDEVARASTO_OHITA_LAHTEET: 'venues, culture,olematon,' })].join() === 'venues,culture' },
 ]

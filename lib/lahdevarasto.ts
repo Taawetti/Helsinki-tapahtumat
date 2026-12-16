@@ -64,15 +64,23 @@ export type UlkoinenLahde = (typeof ULKOISET_LAHTEET)[number]
 
 export const TAULU = 'lahdevarasto'
 
-/** Varastoon kirjoitetaan VAIN Vercelissä. Omalla koneella ajettu palvelin
+/** Varastoon kirjoitetaan VAIN Vercelin TUOTANNOSSA. Omalla koneella ajettu palvelin
  *  (next dev / next start) käyttää samaa Supabase-taulua kuin tuotanto, joten
  *  ilman tätä keskeneräinen lähdekoodi kirjoittaisi tuloksensa oikean
  *  sovelluksen varastoon heti, kun paikallinen kooste osuu puuttuvaan palaan
  *  (huomattu 16.12.2026 ennen kuin mitään ehti vuotaa). Paikallinen palvelin
  *  lukee varastoa normaalisti ja hakee puuttuvat palat suoraan lähteistä.
- *  Tietoinen poikkeus: LAHDEVARASTO_KIRJOITUS=1. */
+ *  Tietoinen poikkeus: LAHDEVARASTO_KIRJOITUS=1.
+ *
+ *  VERCELIN ESIKATSELUJULKAISU EI KIRJOITA (16.12.2026). Haaran testiversio
+ *  (VERCEL_ENV=preview) käyttää samoja Supabase-avaimia kuin tuotanto, joten
+ *  se olisi kirjoittanut haaran keskeneräisten lähteiden tulokset oikean
+ *  sovelluksen varastoon, kun omistaja lähettää testiosoitteen kaverilleen.
+ *  Ehto on "ei preview" eikä "on production": jos VERCEL_ENV joskus puuttuisi
+ *  tuotannosta, varasto ei saa lakata päivittymästä (tapahtumat vanhenisivat
+ *  huomaamatta). */
 export function varastoonSaaKirjoittaa(env: Record<string, string | undefined> = process.env): boolean {
-  return !!env.VERCEL || env.LAHDEVARASTO_KIRJOITUS === '1'
+  return (!!env.VERCEL && env.VERCEL_ENV !== 'preview') || env.LAHDEVARASTO_KIRJOITUS === '1'
 }
 
 /** Lähteet, joiden varastopalat ohitetaan ja haetaan aina suoraan reitistä:
