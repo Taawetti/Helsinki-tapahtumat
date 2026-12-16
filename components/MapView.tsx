@@ -9,6 +9,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import type { TranslationKey } from '@/lib/i18n'
 import { helsinkiDateOf, helsinkiISO, helsinkiToday } from '@/lib/helsinki-time'
 import { osuuPaivaan, paivaPlus, type DateFilterKey } from '@/lib/map-date-filter'
+import { ChevronLeft } from 'lucide-react'
 import BottomSheet from '@/components/BottomSheet'
 import DatePicker from '@/components/DatePicker'
 import RestaurantDetailPanel from '@/components/RestaurantDetailPanel'
@@ -134,6 +135,8 @@ interface Props {
   /** Sijaintiluvan antama paikka ylöspäin (HANDOFF-kartta-v2 §7): tapahtuma-
    *  paneeli näyttää etäisyyden "650 m sinusta". */
   onUserPos?: (pos: [number, number] | null) => void
+  /** Puhelimen ←-nappi kartan yläkulmassa: paluu näkymään, josta kartalle tultiin. */
+  onTakaisin?: () => void
 }
 
 /** Opasaiheet joilla on aikaan sidottua sisältöä. Avain = kartan
@@ -556,7 +559,7 @@ function LayerNappi({ on, bg, onClick, children }: { on: boolean; bg: string; on
   )
 }
 
-export default function MapView({ events, eventsLoading, onEventClick, mapTarget, onTargetConsumed, initialDateFilter, initialCustomDate, initialLayers, initialEventGroup, initialRestType, initialRestCuisine, initialActCat, opasSlug, onKarttaValinta, onUserPos }: Props) {
+export default function MapView({ events, eventsLoading, onEventClick, mapTarget, onTargetConsumed, initialDateFilter, initialCustomDate, initialLayers, initialEventGroup, initialRestType, initialRestCuisine, initialActCat, opasSlug, onKarttaValinta, onUserPos, onTakaisin }: Props) {
   const { t, lang } = useLanguage()
   // Mobiilivalikoista auki enintään yksi kerrallaan; kartan/taustan napautus sulkee.
   const [openMenu, setOpenMenu] = useState<string | null>(null)
@@ -603,23 +606,6 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
   /** §7 Paikkakortin napautuksesta avattu paneeli (tapahtumat avaa HomeClient). */
   const [avattuRavintola, setAvattuRavintola] = useState<Restaurant | null>(null)
   const [avattuPaikka, setAvattuPaikka] = useState<{ tieto: PaikkaTieto; slug: string } | null>(null)
-  /** §6 Tasopaneeli auki — "● Näytä myös" -napista. */
-  const [tasotAuki, setTasotAuki] = useState(false)
-  /** §2 Sijaintivihje: näkyy kunnes lupa on annettu tai vihje suljettu.
-   *  Sulkeminen muistetaan laitteella — vihje ei saa palata joka avauksella. */
-  const [vihjeSuljettu, setVihjeSuljettu] = useState(false)
-  useEffect(() => {
-    // localStorage luetaan timeout-callbackissa (React Compiler: ei synkronista setStateä efektissä).
-    const t0 = setTimeout(() => {
-      try { if (localStorage.getItem('kartta-sijaintivihje-suljettu') === '1') setVihjeSuljettu(true) } catch { /* privaattitila */ }
-    }, 0)
-    return () => clearTimeout(t0)
-  }, [])
-  const suljeVihje = useCallback(() => {
-    setVihjeSuljettu(true)
-    try { localStorage.setItem('kartta-sijaintivihje-suljettu', '1') } catch { /* privaattitila */ }
-  }, [])
-
   const LEGEND_KEYS: Record<string, TranslationKey> = {
     'Keikka':     'legend.concert',
     'Yöelämä':   'legend.nightlife',
@@ -740,6 +726,10 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
       maxZoom: base.maxZoom,
       ...(base.subdomains ? { subdomains: base.subdomains } : {}),
     }).addTo(map)
+    // Puhelimella lähdetekstistä pois Leafletin oma etuliite: se on kirjaston
+    // mainos, ei tiilien ehto, ja vei rivin verran näkyvää karttaa. Tiilien
+    // lähdeteksti (lib/basemap) pysyy kokonaisena.
+    if (window.matchMedia('(max-width: 767.98px)').matches) map.attributionControl.setPrefix(false)
     mapRef.current = map
     // Kartan tyhjän kohdan napautus sulkee esikatselukortin ja mobiilivalikon
     map.on('click', () => { setPreviewEvent(null); setOpenMenu(null) })
@@ -1350,9 +1340,7 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
       : layers.activities
         ? (actCat ? `${ACT_SUBS.find((sf) => sf.key === actCat)?.emoji} ${t(ACT_SUBS.find((sf) => sf.key === actCat)!.tKey)}` : t('map.layer_guide'))
         : `🗺 ${t('map.chip_places')}`
-  const laskuriTeksti = (eventsLoading && layers.events) || restsLoading || activitiesLoading || aiheLatautuu
-    ? t('discover.fetching_short')
-    : (countParts || `0 ${tapahtumaKonteksti ? t('map.events_count') : t('map.acts_count')}`)
+  const haussa = (eventsLoading && layers.events) || restsLoading || activitiesLoading || aiheLatautuu
 
   /** Päivävalinta: kartan tila + kirjoitus listaan. Setterit listattu depseissä
    *  React Compilerin takia (ks. toggleLayer). */
@@ -1411,25 +1399,19 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
 
   return (
     <>
-    {/* ── §1 Yläpalkin rivi 2 (mobiili): kontekstichip + lukumäärä. Kartan
-        YLÄPUOLELLA, ei päällä — chip perii listan valinnan ja avaa
-        suodatinpaneelin (§5). Lukumäärä vain aktiivisista tasoista. ── */}
-    <div className="md:hidden flex items-center gap-3 px-2 pb-2 min-w-0">
-      <button type="button" onClick={() => setSuodatinAuki(true)} aria-haspopup="dialog" aria-expanded={suodatinAuki}
-        className="h-10 px-3.5 rounded-full text-[14px] font-black text-white flex items-center gap-1.5 shrink-0 max-w-[72%] min-w-0"
-        style={{ background: 'rgba(107,118,255,.12)', border: '1px solid rgba(107,118,255,.45)' }}>
-        <span className="truncate">{chipTeksti}</span>
-        <span className="text-[11px] shrink-0" style={{ opacity: .7 }}>▾</span>
-      </button>
-      <span className="text-[13px] font-semibold truncate min-w-0" style={{ color: 'rgba(255,255,255,.45)' }}>{laskuriTeksti}</span>
-    </div>
-    {/* Korkeus: mobiilissa vähennetään yläpalkki (~125 px), karttarivi (60 px),
-        kontekstichip-rivi (48 px, HANDOFF-kartta-v2 §1) ja alanavigaatio
-        (80 px + safe-area) — muuten kartta jatkuu navigaation ALLE.
+    {/* PUHELIN: KARTTA KOKO RUUDULLE (omistaja 16.12.2026: "karttasivu on hyvin
+        sekava, sen takia että kartta on liian pieni, siinä on kartan päällä
+        näitä nappuloita"). Mitattu omistajan kuvasta: kartan yläpuolella oli
+        kolme riviä (logorivi, Lista/Kartta-kytkin, kontekstichip) ja kartan
+        päällä sijaintivihje, 📍, "Näytä myös" ja kaksi riviä lähdetekstiä;
+        näkyvää karttaa jäi alle kolmannes ruudusta. Nyt kartta alkaa ruudun
+        yläreunasta ja päättyy alanaviin (80 px + safe-area), ja sen päällä on
+        yksi rivi: ← takaisin, kontekstichip ja 📍. Sijaintivihje poistui (📍
+        tekee saman) ja tasot siirtyivät suodatinpaneeliin (§5).
         isolation: Leaflet-tasot (z 400–1000) pysyvät kartan sisällä, jotta
         kiinteät sheetit ja paneelit (z 40–50) piirtyvät kartan PÄÄLLE. */}
-    <div className="relative w-full rounded-2xl border border-white/8 h-[calc(100dvh-316px-env(safe-area-inset-bottom,0px))] min-h-[380px] md:h-[calc(100dvh-148px)] md:min-h-[480px]"
-      style={{ clipPath: 'inset(0 round 1rem)', isolation: 'isolate' }}>
+    <div className="kartta-kehys relative w-full md:rounded-2xl md:border border-white/8 h-[calc(100dvh-80px-env(safe-area-inset-bottom,0px))] min-h-[320px] md:h-[calc(100dvh-148px)] md:min-h-[480px]"
+      style={{ isolation: 'isolate' }}>
       {/* Leaflet-CSS vain karttaa käytettäessä (ennen render-block kaikilla sivuilla layoutin kautta) */}
       <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
       <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
@@ -1438,7 +1420,13 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
           nappi siirretään suodatinrivien ALLE — top-vasemmalla se jäisi
           uusien tasonappien taakse kuten mobiilissa ennen piilotusta. */}
       <style>{`
+        @media (min-width: 768px) { .kartta-kehys { clip-path: inset(0 round 1rem) } }
         @media (max-width: 639px) { .leaflet-control-zoom { display: none } }
+        /* Puhelimella karttasivu ei vieri: alatunniste (components/Footer) oli
+           kartan alla ja teki sivusta ruutua korkeamman. */
+        @media (max-width: 767.98px) { body:has(.kartta-kehys) footer { display: none } }
+        /* Lähdeteksti pysyy näkyvissä (tiilien ehdot), mutta pienenä. */
+        @media (max-width: 767.98px) { .leaflet-control-attribution { font-size: 10px; line-height: 1.35; background: rgba(255,255,255,.72) } }
         @media (min-width: 640px) { .leaflet-top.leaflet-left .leaflet-control-zoom { margin-top: 96px } }
         /* Mobiili (§4): Leaflet-attribuutio korttinauhan yläpuolelle, ei sen alle. */
         @media (max-width: 767.98px) { .leaflet-bottom { bottom: ${NAUHA_KORKEUS}px } }
@@ -1577,39 +1565,42 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
         <span className="hidden sm:inline">{userPos ? t('common.update_loc') : t('common.locate_me')}</span>
       </button>
 
-      {/* ── §2 Kartan päällä VAIN kolme kontrollia (mobiili): 📍 Paikanna,
-          sijaintivihje ja "● Näytä myös". Tasonapit, pudotusvalikot,
-          minikalenteri, legenda, lukumäärämerkki, latauspilleri ja
-          esikatselukortti ovat mobiilissa piilossa — kontekstichip (§1),
-          suodatinpaneeli (§5) ja korttinauha (§4) korvaavat ne. ── */}
-      <button type="button" onClick={locateMe} disabled={locating} aria-label={userPos ? t('common.update_loc') : t('common.locate_me')}
-        className="md:hidden absolute top-3 right-3 z-[1000] w-11 h-11 flex items-center justify-center text-[18px] shadow-lg disabled:opacity-60"
-        style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)', color: userPos ? '#6b76ff' : 'rgba(255,255,255,.85)' }}>
-        {locating
-          ? <span className="w-4 h-4 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'rgba(107,118,255,.5)', borderTopColor: '#6b76ff' }} />
-          : '📍'}
-      </button>
-      {!userPos && !vihjeSuljettu && (
-        <div className="md:hidden absolute top-3 left-3 z-[1000] flex items-stretch shadow-lg"
-          style={{ maxWidth: 'calc(100% - 76px)', borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)' }}>
-          <button type="button" onClick={locateMe} className="flex items-center gap-2 pl-3 pr-1 py-2 text-left min-w-0">
-            <span className="text-[16px] shrink-0">📍</span>
-            <span className="min-w-0">
-              <span className="block text-[13px] font-black text-white leading-tight">{t('map.locate_hint_title')}</span>
-              <span className="block text-[11px] font-semibold leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.5)' }}>{t('map.locate_hint_sub')}</span>
-            </span>
+      {/* ── Kartan päällä puhelimella YKSI RIVI: ← takaisin, kontekstichip
+          (perii listan valinnan, avaa suodatinpaneelin §5) ja 📍 Paikanna.
+          Tasonapit, pudotusvalikot, minikalenteri, legenda, lukumäärämerkki
+          ja esikatselukortti ovat puhelimella piilossa: chip, suodatinpaneeli
+          ja korttinauha (§4) korvaavat ne. ── */}
+      <div className="md:hidden absolute z-[1000] flex items-center gap-2 pointer-events-none"
+        style={{ top: 'calc(12px + env(safe-area-inset-top, 0px))', left: 12, right: 12 }}>
+        {onTakaisin && (
+          <button type="button" onClick={onTakaisin} aria-label={t('common.back')}
+            className="pointer-events-auto shrink-0 w-11 h-11 flex items-center justify-center text-white shadow-lg"
+            style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)' }}>
+            <ChevronLeft size={22} aria-hidden />
           </button>
-          <button type="button" onClick={suljeVihje} aria-label={t('map.dismiss_hint')} className="w-9 shrink-0 flex items-center justify-center text-white/45 text-[13px]">✕</button>
+        )}
+        <button type="button" onClick={() => setSuodatinAuki(true)} aria-haspopup="dialog" aria-expanded={suodatinAuki}
+          className="pointer-events-auto h-11 px-3.5 text-[15px] font-black text-white flex items-center gap-1.5 min-w-0 shadow-lg"
+          style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(107,118,255,.55)' }}>
+          <span className="truncate">{chipTeksti}</span>
+          <span className="text-[11px] shrink-0" style={{ opacity: .7 }}>▾</span>
+        </button>
+        <button type="button" onClick={locateMe} disabled={locating} aria-label={userPos ? t('common.update_loc') : t('common.locate_me')}
+          className="pointer-events-auto ml-auto shrink-0 w-11 h-11 flex items-center justify-center text-[18px] shadow-lg disabled:opacity-60"
+          style={{ borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)', color: userPos ? '#6b76ff' : 'rgba(255,255,255,.85)' }}>
+          {locating
+            ? <span className="w-4 h-4 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'rgba(107,118,255,.5)', borderTopColor: '#6b76ff' }} />
+            : '📍'}
+        </button>
+      </div>
+      {/* Haku kesken: pieni merkki rivin alla, ei pysyvää lukumäärää. */}
+      {haussa && (
+        <div className="md:hidden absolute z-[1000] pointer-events-none flex items-center gap-2 h-8 px-3 rounded-full text-[13px] font-bold text-white/85"
+          style={{ top: 'calc(64px + env(safe-area-inset-top, 0px))', left: 12, background: 'rgba(10,10,12,.88)' }}>
+          <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white/80 animate-spin" />
+          {t('discover.fetching_short')}
         </div>
       )}
-      <button type="button" onClick={() => setTasotAuki(true)} aria-haspopup="dialog" aria-expanded={tasotAuki}
-        className="md:hidden absolute right-3 z-[1000] h-11 px-3.5 flex items-center gap-2 text-[13px] font-black text-white shadow-lg"
-        style={{ bottom: NAUHA_KORKEUS + 12, borderRadius: 14, background: 'rgba(10,10,12,.88)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)' }}>
-        <span className="flex items-center gap-1">
-          {LAYER_META.filter((m) => layers[m.key]).map((m) => <span key={m.key} className="w-2 h-2 rounded-full" style={{ background: m.vari }} />)}
-        </span>
-        {t('map.show_also')}
-      </button>
 
       {/* ── Loading indicators ── */}
       {/* Tyhjä tila KESKELLÄ (vain kun haku on VALMIS ja osumia ei ole):
@@ -1945,32 +1936,32 @@ export default function MapView({ events, eventsLoading, onEventClick, mapTarget
             </div>
           )}
         </section>
-      </div>
-    </BottomSheet>
-
-    {/* ── §6 Tasopaneeli ("● Näytä myös", mobiili): kolme kytkinriviä 64 px,
-        iOS-tyylinen kytkin 52 × 32 px tason värillä, ikonilaatta 40 px tason
-        gradientilla kun päällä. Useampi taso voi olla päällä; kortit
-        yhdistyvät samaan nauhaan (§4). ── */}
-    <BottomSheet open={tasotAuki} onClose={() => setTasotAuki(false)} title={t('map.layers_title')}>
-      <div className="px-3 pb-7 pt-1 flex flex-col gap-1">
-        {LAYER_META.map((m) => {
-          const on = layers[m.key]
-          return (
-            <button key={m.key} type="button" role="switch" aria-checked={on} onClick={() => toggleLayer(m.key)}
-              className="w-full min-h-[64px] px-3 py-2 rounded-[14px] flex items-center gap-3.5 text-left transition-colors active:bg-white/6">
-              <span className="w-10 h-10 rounded-xl flex items-center justify-center text-[20px] shrink-0"
-                style={{ background: on ? m.bg : 'rgba(255,255,255,.08)' }}>{m.emoji}</span>
-              <span className="min-w-0 flex-1 flex flex-col gap-0.5">
-                <span className="text-[16px] font-extrabold text-white">{t(m.nimiAvain)}</span>
-                <span className="text-[13px] font-medium truncate" style={{ color: 'rgba(255,255,255,.5)' }}>{t(m.kuvausAvain)}</span>
-              </span>
-              <span className="relative shrink-0 rounded-full transition-colors" style={{ width: 52, height: 32, background: on ? m.vari : 'rgba(255,255,255,.14)' }}>
-                <span className="absolute top-[3px] rounded-full bg-white shadow" style={{ width: 26, height: 26, left: on ? 23 : 3, transition: 'left .18s' }} />
-              </span>
-            </button>
-          )
-        })}
+        {/* Tasot ("Näytä myös"): ennen oma nappi kartan päällä ja oma paneeli,
+            nyt tässä samassa valikossa (16.12.2026). Kolme kytkinriviä 64 px,
+            kytkin 52 × 32 px tason värillä. Useampi taso voi olla päällä;
+            kortit yhdistyvät samaan nauhaan (§4). Kytkin ei sulje paneelia. */}
+        <section>
+          <p className="text-[11px] font-black uppercase tracking-[.2em] mb-1" style={{ color: 'rgba(255,255,255,.4)' }}>{t('map.show_also')}</p>
+          <div className="-mx-2 flex flex-col gap-1">
+            {LAYER_META.map((m) => {
+              const on = layers[m.key]
+              return (
+                <button key={m.key} type="button" role="switch" aria-checked={on} onClick={() => toggleLayer(m.key)}
+                  className="w-full min-h-[64px] px-2 py-2 rounded-[14px] flex items-center gap-3.5 text-left transition-colors active:bg-white/6">
+                  <span className="w-10 h-10 rounded-xl flex items-center justify-center text-[20px] shrink-0"
+                    style={{ background: on ? m.bg : 'rgba(255,255,255,.08)' }}>{m.emoji}</span>
+                  <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <span className="text-[16px] font-extrabold text-white">{t(m.nimiAvain)}</span>
+                    <span className="text-[13px] font-medium truncate" style={{ color: 'rgba(255,255,255,.5)' }}>{t(m.kuvausAvain)}</span>
+                  </span>
+                  <span className="relative shrink-0 rounded-full transition-colors" style={{ width: 52, height: 32, background: on ? m.vari : 'rgba(255,255,255,.14)' }}>
+                    <span className="absolute top-[3px] rounded-full bg-white shadow" style={{ width: 26, height: 26, left: on ? 23 : 3, transition: 'left .18s' }} />
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
       </div>
     </BottomSheet>
 

@@ -1485,7 +1485,9 @@ export default function HomeClient({
   return (
     <div className="min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0" style={{ background: '#0a0a0c' }}>
       {/* ── HEADER ── */}
-      <header className={`sticky top-0 z-30 border-b border-white/5 ${syote ? 'syote-yla' : ''} ${syote && ylaPiilossa && (mode === 'discover' || mode === 'restaurants') && !hakuAuki && !keyword ? 'piilossa' : ''}`} style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
+      {/* Karttanäkymässä yläpalkki on puhelimella piilossa: kartta täyttää
+          ruudun ja ←-nappi on kartan päällä (MapView onTakaisin, 16.12.2026). */}
+      <header className={`sticky top-0 z-30 border-b border-white/5 ${mode === 'map' ? 'hidden md:block' : ''} ${syote ? 'syote-yla' : ''} ${syote && ylaPiilossa && (mode === 'discover' || mode === 'restaurants') && !hakuAuki && !keyword ? 'piilossa' : ''}`} style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
         {/* ── Mobile header row 1: logo + actions ── */}
         {/* HANDOFF-mobiili §1 (24.9.2026): kuudesta 31 px napista jäi kaksi
             44 px nappia — ♥ Suosikit ja ⋯. Kieli, Lisää tapahtuma,
@@ -2567,8 +2569,10 @@ export default function HomeClient({
 
       {/* ══ MAP ══ */}
       {mode === 'map' && (
-        <main className="px-2 pt-2 pb-0">
-          <div className="flex items-center gap-3 px-2 pb-2">
+        <main className="md:px-2 md:pt-2 pb-0">
+          {/* Lista⇄Kartta-rivi vain työpöydällä: puhelimella kartan oma
+              ←-nappi ja paluuele vievät takaisin. */}
+          <div className="hidden md:flex items-center gap-3 px-2 pb-2">
             {/* Paluunuoli VAIN työpöydällä (omistaja 24.9.2026): mobiilissa se on
                 turha — alanavi ja paluuele (useTaaksepain) hoitavat paluun, ja
                 nuoli työnsi koko leveyden Lista⇄Kartta-kytkimen ruudun yli. */}
@@ -2581,7 +2585,7 @@ export default function HomeClient({
             <ListMapToggle view="map" onList={goBack} />
           </div>
           <MapView events={karttaTapahtumat} eventsLoading={loading || fetchingFull} onEventClick={avaa.map} mapTarget={mapTarget} onTargetConsumed={() => setMapTarget(null)} {...karttaKonteksti} opasSlug={karttaOpasSlug}
-            onKarttaValinta={karttaValinta} onUserPos={setKarttaSijainti}
+            onKarttaValinta={karttaValinta} onUserPos={setKarttaSijainti} onTakaisin={goBack}
             initialDateFilter={
               // Listan päivävalinta tulee mukaan karttaan: kartta näyttää
               // samat tapahtumat. Kartta tuntee nyt myös tonight ja weekend
