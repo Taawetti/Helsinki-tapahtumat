@@ -14,6 +14,8 @@ import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
 import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
 import TapahtumaRivi, { SarjaRivi, RiviSkeletonit } from '@/components/TapahtumaRivi'
+import { ALUEET, etsiAlue } from '@/lib/alueet'
+import { lajivalikonLaatat, type Laatta } from '@/lib/lajivalikko'
 import MuseoOsio from '@/components/MuseoOsio'
 import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
@@ -1296,6 +1298,21 @@ export default function HomeClient({
     return undefined // päivämerkintä hoituu kortin päiväprefiksillä muissa ikkunoissa
   }, [nowTs, t])
 
+  // Puhelimen Lajit-valikon laatat: lajit ja oppaat samassa ruudukossa.
+  const lajivalikko = useMemo(() => {
+    const { karki, loput } = lajivalikonLaatat(VIBES.map((x) => x.id), naytettavatOppaat())
+    const laatta = (l: Laatta) => {
+      if (l.tyyppi === 'opas') {
+        const g = GUIDE_META[l.slug as GuideSlug]
+        return { avain: `opas:${l.slug}`, emoji: g.emoji, nimi: t(g.titleKey) }
+      }
+      if (l.id === 'ilmainen') return { avain: 'laji:ilmainen', emoji: '🎁', nimi: t('discover.free_events') }
+      const vb = VIBES.find((x) => x.id === l.id)
+      return { avain: `laji:${l.id}`, emoji: vb?.emoji ?? '', nimi: vb ? t(vb.tKey as TranslationKey) : l.id }
+    }
+    return { karki: karki.map(laatta), loput: loput.map(laatta) }
+  }, [t])
+
   /** Näkymä kattaa useita päiviä (viikonloppu, viikko, väli): kortin ja
    *  rivin kellonaikalapussa näkyy myös päivä. */
   const montaPaivaa = !(dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow' || (dateFilter === 'custom' && !customDateEnd))
@@ -2492,8 +2509,8 @@ export default function HomeClient({
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="font-black text-white text-[22px]" style={{ letterSpacing: '-0.02em' }}>
                 📍 {t('discover.events_in')} {lang === 'en'
-                  ? (NEIGHBORHOODS.find((n) => n.id === hoodFilter)?.name ?? '')
-                  : (NEIGHBORHOOD_INESSIVE[hoodFilter] ?? '')}
+                  ? (etsiAlue(hoodFilter)?.nimiEn ?? NEIGHBORHOODS.find((n) => n.id === hoodFilter)?.name ?? '')
+                  : (etsiAlue(hoodFilter)?.inessiivi ?? NEIGHBORHOOD_INESSIVE[hoodFilter] ?? '')}
               </h2>
               {osittainen && discoverEvents.length > 0 ? (
                 <HakuKesken />
@@ -2501,7 +2518,7 @@ export default function HomeClient({
                 <span className="text-[13px] font-bold text-white/35">{discoverEvents.length}</span>
               )}
               <div className="relative">
-                <button onClick={() => setShowHoodMenu((v) => !v)}
+                <button onClick={() => (etsiAlue(hoodFilter) ? setSheet('hoods') : setShowHoodMenu((v) => !v))}
                   className="text-[12px] font-bold px-3 py-1.5 rounded-full transition-colors"
                   style={{ background: 'rgba(255,255,255,.06)', color: 'rgba(255,255,255,.6)', border: '1px solid rgba(255,255,255,.1)' }}>
                   {t('common.change')}
@@ -2779,26 +2796,29 @@ export default function HomeClient({
         open={showVibePanel}
         active={koCat ? [koCat] : []}
         onToggle={(id) => {
+          // Lajien käyttö tilastoihin: ennen tätä napautuksia ei kirjattu,
+          // joten valikon järjestystä ei voinut perustaa käyttöön.
+          if (id !== 'kaikki') track('category', { surface: 'lajit', label: id })
           setKoCat(id === 'kaikki' ? null : id)
           setShowVibePanel(false)
         }}
+        puhelin={syote ? {
+          ...lajivalikko,
+          onOpas: (slug) => { track('guide_open', { surface: 'lajit', label: slug }); setShowVibePanel(false); setKoCat(null); setGuideView(slug as GuideSlug) },
+        } : undefined}
         onClear={() => setKoCat(null)}
         onClose={() => setShowVibePanel(false)}
         onShowAll={() => { setKoCat('kaikki'); setShowVibePanel(false) }}
         alaosa={syote ? (
-          // Kaupunginosat ja Oppaat olivat etusivulla omina nappeinaan; syöte-
-          // etusivulla ne ovat lajivalikon alaosassa (omistajan valinta
-          // 16.12.2026: "kaikki napin taakse").
+          // Kaupunginosat ja Uutta ovat lajivalikon alaosassa (omistajan
+          // valinta 16.12.2026: "kaikki napin taakse"). Oppaat-nappi poistui:
+          // oppaat ovat laattoina lajien joukossa (lib/lajivalikko).
           <div className="grid grid-cols-2 gap-2.5 md:hidden">
             <button onClick={() => { setShowVibePanel(false); setSheet('hoods') }} aria-haspopup="dialog"
-              className="flex items-center justify-center gap-2 h-[52px] rounded-[16px] text-[15px] font-black text-white"
+              className="col-span-2 flex items-center gap-2.5 h-[52px] px-4 rounded-[16px] text-[15px] font-black text-white"
               style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
               <span className="text-[18px] leading-none">📍</span>{t('discover.neighborhoods')}
-            </button>
-            <button onClick={() => { setShowVibePanel(false); setSheet('guides') }} aria-haspopup="dialog"
-              className="flex items-center justify-center gap-2 h-[52px] rounded-[16px] text-[15px] font-black text-white"
-              style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
-              <span className="text-[18px] leading-none">🧭</span>{t('discover.guides')}
+              <span aria-hidden className="ml-auto opacity-60">→</span>
             </button>
             {/* Uutta Helsingissä: oma rivi eikä lajiruutu, koska se avaa toisen
                 näkymän eikä rajaa päivän tapahtumia (omistaja 16.12.2026). */}
@@ -2836,11 +2856,19 @@ export default function HomeClient({
         ]} />
       <InstallSheet open={sheet === 'install'} onClose={() => setSheet(null)} />
       <ListSheet open={sheet === 'hoods'} onClose={() => setSheet(null)} title={t('discover.neighborhoods')}
-        rivit={NEIGHBORHOODS.map((n) => ({
-          // Vain nimi (omistaja 24.9.2026: ei kuvia eikä olettamia sisällöstä).
-          id: n.id, title: n.name, active: hoodFilter === n.id,
-          onClick: () => { setSheet(null); setHoodFilter(n.id); window.scrollTo(0, 0) },
-        }))} />
+        rivit={syote
+          // Syöte-etusivu: 14 kaupunginosaa tiivistettynä 7 alueeksi, joiden
+          // rajat eivät mene päällekkäin (lib/alueet). Toinen rivi kertoo,
+          // mitä alue sisältää (paikannimiä, ei olettamia sisällöstä).
+          ? ALUEET.map((a) => ({
+            id: a.id, title: lang === 'en' ? a.nimiEn : a.nimi, sub: a.sisaltaa, active: hoodFilter === a.id,
+            onClick: () => { track('category', { surface: 'alueet', label: a.id }); setSheet(null); setKoCat(null); setGuideView(null); setHoodFilter(a.id); window.scrollTo(0, 0) },
+          }))
+          : NEIGHBORHOODS.map((n) => ({
+            // Vain nimi (omistaja 24.9.2026: ei kuvia eikä olettamia sisällöstä).
+            id: n.id, title: n.name, active: hoodFilter === n.id,
+            onClick: () => { setSheet(null); setHoodFilter(n.id); window.scrollTo(0, 0) },
+          }))} />
       <ListSheet open={sheet === 'guides'} onClose={() => setSheet(null)} title={t('discover.guides')}
         rivit={naytettavatOppaat().map((slug) => {
           const g = GUIDE_META[slug]

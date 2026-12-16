@@ -16,6 +16,7 @@ import RestaurantDetailPanel from '@/components/RestaurantDetailPanel'
 import BottomSheet from '@/components/BottomSheet'
 import RavintolaSyote from '@/components/RavintolaSyote'
 import RavintolaRivi from '@/components/RavintolaRivi'
+import { RAVINTOLALAJEJA_NAKYVISSA } from '@/lib/lajivalikko'
 import { rakennaRavintolasyote } from '@/lib/ravintolasyote'
 import { track } from '@/lib/track'
 import { useDialogiFokus } from '@/hooks/useDialogiFokus'
@@ -1253,6 +1254,8 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
   // mukana. Päivitys 5 min välein — pitkään auki oleva välilehti ei jää
   // näyttämään aamun rivejä illalla.
   const [nyt, setNyt] = useState(() => helsinkiNow())
+  /** Selaa-valikon lajit: kuusi näkyvissä, loput napista. */
+  const [kaikkiLajit, setKaikkiLajit] = useState(false)
   useEffect(() => {
     const id = setInterval(() => setNyt(helsinkiNow()), 5 * 60 * 1000)
     return () => clearInterval(id)
@@ -1794,8 +1797,12 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
               style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
               📍 {t('rfeed.near_short')}
             </button>
+            {/* Kuusi lajia näkyvissä, loput napista samassa valikossa (omistaja
+                16.12.2026: "kategorioita on ehkä liikaa ... tästä tulee ehkä
+                ähky"). Järjestys on SUB_CATS-listan. Avattu lista pysyy auki
+                käynnin ajan. */}
             <div className="grid grid-cols-3 gap-2.5">
-              {SUB_CATS[restType].map((cat) => (
+              {(kaikkiLajit ? SUB_CATS[restType] : SUB_CATS[restType].slice(0, RAVINTOLALAJEJA_NAKYVISSA)).map((cat) => (
                 <button key={cat.id} type="button" onClick={() => avaaKategoria(cat.id, 'arkki')}
                   className="flex flex-col items-center justify-center gap-2 min-h-[92px] rounded-[16px] py-3 px-1 active:scale-95 transition-transform"
                   style={{ background: `radial-gradient(120% 100% at 50% 0%, rgba(${GRID_TINTS[cat.id] ?? '120,130,200'},.16), rgba(255,255,255,.03) 70%)`, border: '1px solid rgba(255,255,255,.07)' }}>
@@ -1803,13 +1810,21 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                   <span className="text-[15px] font-extrabold text-white/90 text-center leading-tight">{t(cat.tKey)}</span>
                 </button>
               ))}
-              <button type="button" onClick={() => { setSelausAuki(false); setSubCat('kaikki') }}
-                className="flex flex-col items-center justify-center gap-2 min-h-[92px] rounded-[16px] py-3 px-1 active:scale-95 transition-transform"
-                style={{ background: 'radial-gradient(120% 100% at 50% 0%, rgba(var(--kor-rgb),.22), rgba(255,255,255,.03) 70%)', border: '1px solid rgba(var(--kor-rgb),.28)' }}>
-                <span aria-hidden className="text-[30px] leading-none">🍽</span>
-                <span className="text-[15px] font-extrabold text-white/90 text-center leading-tight">{t('common.all')}</span>
-              </button>
             </div>
+            {!kaikkiLajit && SUB_CATS[restType].length > RAVINTOLALAJEJA_NAKYVISSA && (
+              <button type="button" onClick={() => setKaikkiLajit(true)} aria-expanded={false}
+                className="w-full h-[52px] rounded-[16px] text-[15px] font-extrabold"
+                style={{ border: '1px solid rgba(var(--kor-rgb),.4)', color: 'var(--kor-vaalea2)' }}>
+                {t('rfeed.all_cats')} ({SUB_CATS[restType].length}) <span aria-hidden>▾</span>
+              </button>
+            )}
+            {/* Kaikki paikat: rivi eikä lajilaatta, koska se ei ole laji. */}
+            <button type="button" onClick={() => { setSelausAuki(false); setSubCat('kaikki') }}
+              className="w-full h-14 px-4 rounded-2xl flex items-center gap-2.5 text-[16px] font-extrabold text-white"
+              style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
+              <span aria-hidden className="text-[20px] leading-none">🍽</span>{t('common.all')} {valilehdenNimi}
+              <span aria-hidden className="ml-auto opacity-60">→</span>
+            </button>
             {/* Uudet ravintolat ja baarit: oma rivi eikä ruutu kategorioiden
                 joukossa, koska se avaa toisen näkymän eikä rajaa tätä listaa
                 (omistaja 16.12.2026: Uutta pois alavalikosta, valikoiden alle).
