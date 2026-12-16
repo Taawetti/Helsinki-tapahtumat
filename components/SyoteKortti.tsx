@@ -59,9 +59,17 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
   const { t, lang } = useLanguage()
   const { toggle, isFavorite } = useFavorites()
   const fav = isFavorite(e.id)
+  const src = httpsKuva(e.image)
   // Kuvan koko selviää osasta lähteitä vasta ladatessa: kapea kuva vaihtuu
-  // matalaan alueeseen, rikkinäinen lajin merkkiin.
-  const [kuva, setKuva] = useState<SyoteKuva>(alkuKuva)
+  // matalaan alueeseen, rikkinäinen lajin merkkiin. Tila on sidottu kuvan
+  // osoitteeseen: kun sama tapahtuma saa koko datan mukana toisen kuvan
+  // (lippukaupan pikkukuvan tilalle paikan oma kuva), alue lasketaan uudelleen
+  // eikä jää ensimmäisen kuvan mukaiseksi (todettu 16.12.2026: iso kuva
+  // näkyi pienen kuvan kehyksessä).
+  const [kuvaTila, setKuvaTila] = useState<{ src: string | null; kuva: SyoteKuva }>({ src, kuva: alkuKuva })
+  if (kuvaTila.src !== src) setKuvaTila({ src, kuva: alkuKuva })
+  const kuva = kuvaTila.src === src ? kuvaTila.kuva : alkuKuva
+  const setKuva = (k: SyoteKuva) => setKuvaTila({ src, kuva: k })
   const [sykays, setSykays] = useState(0)
   // Ensimmäisen kortin kuva on palvelimen HTML:ssä (sivun suurin elementti);
   // muiden kuva lisätään vasta, kun kortti lähestyy ruutua.
@@ -78,7 +86,6 @@ export default function SyoteKortti({ event: e, kuva: alkuKuva, onOpen, ensimmai
   }, [lahella, kuvatOdottavat])
   const ajastin = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const src = httpsKuva(e.image)
   const laji = VIBES.find((v) => v.id === syotteenLaji(e))
   const paikka = e.location?.name || e.location?.streetAddress || ''
   // Lähteen täyteteksti "Tavastia — Helsinki" toistaa vain paikan nimen.
