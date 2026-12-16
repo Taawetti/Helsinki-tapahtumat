@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { Fragment, useState, useCallback, useMemo, useEffect, useRef, useSyncExternalStore, useDeferredValue } from 'react'
-import { Loader2, Heart, Bell, Plus, ChevronLeft, ChevronDown, Search, Download, Ellipsis, X } from 'lucide-react'
+import { Loader2, Heart, Bell, Plus, ChevronLeft, ChevronDown, Search, Download, Ellipsis, X, House, Utensils, Map as KarttaKuvake, CalendarDays } from 'lucide-react'
 import { Event, Activity, Restaurant, DateFilter, PriceFilter, VIBES, NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE } from '@/lib/types'
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
@@ -2696,22 +2696,31 @@ export default function HomeClient({
             (karttaNavista); paluuele vie takaisin lähtövälilehdelle. */}
         <div className="grid grid-cols-4 h-full">
           {([
-            { tab: 'discover' as const,     emoji: '🏠', labelKey: 'nav.home'        },
-            { tab: 'restaurants' as const,   emoji: '🍽', labelKey: 'nav.restaurants' },
-            { tab: 'map' as const,           emoji: '🗺', labelKey: 'map.toggle_map'  },
-            { tab: 'suunnitelma' as const,   emoji: '🗓', labelKey: 'nav.suunnitelma' },
-          ] as const).map(({ tab, emoji, labelKey }) => {
+            // VIIVAKUVAKKEET EMOJIEN TILALLA (malli, omistaja 16.12.2026:
+            // "useissa kännykkäsovelluksissa ei ole tällaisia, esim.
+            // Instagram"). Emojit (🏠 🍽 🗺 🗓) piirtää puhelin itse, joten ne
+            // näyttivät erilaisilta eri puhelimissa, toivat ruudun pysyvimpään
+            // kohtaan omat värinsä eivätkä voineet näyttää valintaa. Nämä
+            // ovat samaa sarjaa kuin yläpalkin suurennuslasi ja sydän.
+            // Valittu: sininen, paksumpi viiva ja ohut liukuviiva yläreunassa.
+            { tab: 'discover' as const,     Kuvake: House,         labelKey: 'nav.home'        },
+            { tab: 'restaurants' as const,   Kuvake: Utensils,      labelKey: 'nav.restaurants' },
+            { tab: 'map' as const,           Kuvake: KarttaKuvake,  labelKey: 'map.toggle_map'  },
+            { tab: 'suunnitelma' as const,   Kuvake: CalendarDays,  labelKey: 'nav.suunnitelma' },
+          ] as const).map(({ tab, Kuvake, labelKey }) => {
             // Valikosta avattu Uutta korostaa välilehden, josta sinne tultiin.
             const isActive = (mobileTab === 'uutta' && uuttaLahde ? uuttaLahde : mobileTab) === tab
             return (
               <button key={tab} onClick={() => { if (tab !== 'map') handleTab(tab); else if (mode !== 'map') openOverlayMode('map', 'nav') }}
-                className="relative flex flex-col items-center justify-center gap-[5px] transition-all"
-                style={{ color: isActive ? 'var(--kor)' : 'rgba(255,255,255,0.55)' }}>
-                <span className="relative text-[22px] leading-none" style={isActive ? { filter: 'drop-shadow(0 0 8px rgba(var(--kor-hehku-rgb),.5))' } : {}}>
-                  {emoji}
+                aria-current={isActive ? 'page' : undefined}
+                className="relative flex flex-col items-center justify-center gap-[6px] transition-all"
+                style={{ color: isActive ? 'var(--kor-vaalea)' : 'rgba(255,255,255,0.6)' }}>
+                {isActive && <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 h-[2px] w-8 rounded-full" style={{ background: 'var(--rengas)' }} />}
+                <span className="relative leading-none">
+                  <Kuvake aria-hidden size={25} strokeWidth={isActive ? 2.3 : 1.7} />
                   {tab === 'suunnitelma' && suunnitelmaAskeleita > 0 && (
                     <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white"
-                      style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', filter: 'none' }}>
+                      style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                       {suunnitelmaAskeleita}
                     </span>
                   )}
