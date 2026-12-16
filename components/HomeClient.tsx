@@ -13,6 +13,7 @@ import { onTulossa } from '@/lib/tulevat'
 import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
 import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
+import TapahtumaRivi, { SarjaRivi, RiviSkeletonit } from '@/components/TapahtumaRivi'
 import MuseoOsio from '@/components/MuseoOsio'
 import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
@@ -1295,6 +1296,10 @@ export default function HomeClient({
     return undefined // päivämerkintä hoituu kortin päiväprefiksillä muissa ikkunoissa
   }, [nowTs, t])
 
+  /** Näkymä kattaa useita päiviä (viikonloppu, viikko, väli): kortin ja
+   *  rivin kellonaikalapussa näkyy myös päivä. */
+  const montaPaivaa = !(dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow' || (dateFilter === 'custom' && !customDateEnd))
+
   // Kategorian pystylista (koCat): ruudukon/aihepiirin napautus avaa tämän
   const koCatEvents = useMemo(() => {
     if (!koCat) return []
@@ -2138,8 +2143,30 @@ export default function HomeClient({
                   )}
                 </div>
               ) : (
-                /* Responsiivinen ruudukko: 2 mobiili · 3 tabletti · 4 desktop */
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start">
+                <>
+                {/* PUHELIMEN SYÖTE-ETUSIVU: tiiviit rivit ruudukon tilalla
+                    (components/TapahtumaRivi). Ruudukko jää työpöydälle ja
+                    hakusivuille (/tapahtumat/keikka), joihin kosketaan vasta
+                    Search Console -vertailun jälkeen. */}
+                {syote && (
+                  <div className="md:hidden -mt-1">
+                    {avattuSarja && (
+                      <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 mb-1 border border-[#f59e0b]/40 bg-[#f59e0b]/10">
+                        <p className="text-white font-black text-[15px]">🎪 {avattuSarja.nimi} <span className="text-white/50 font-semibold">· {avattuSarja.tapahtumat.length} {t('series.shows')}</span></p>
+                        <button type="button" onClick={() => setAvattuSarja(null)} aria-label={t('common.close')}
+                          className="text-white/60 text-[16px] font-bold w-11 h-11 rounded-lg">✕</button>
+                      </div>
+                    )}
+                    {(avattuSarja ? avattuSarja.tapahtumat : ryhmitaSarjat(koCatEvents)).map((r) => (
+                      'tyyppi' in r
+                        ? <SarjaRivi key={r.avain} ryhma={r} onOpen={avaaSarja} />
+                        : <TapahtumaRivi key={r.id} event={r} onOpen={avaa.grid} naytaPaiva={montaPaivaa} />
+                    ))}
+                    {osittainen && !avattuSarja && <RiviSkeletonit n={3} />}
+                  </div>
+                )}
+                {/* Responsiivinen ruudukko: 2 mobiili · 3 tabletti · 4 desktop */}
+                <div className={`${syote ? 'hidden md:grid' : 'grid'} grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start`}>
                   {/* Festivaalisarja eri paikoissa (HCF 2026: 11 näytöstä/pv) yhtenä
                       korttina — ei hakusanan ollessa päällä, koska silloin käyttäjä
                       on jo sarjan sisällä ja haluaa nähdä näytökset. */}
@@ -2162,6 +2189,7 @@ export default function HomeClient({
                   ))}
                   {osittainen && !avattuSarja && <KorttiSkeletonit n={4} />}
                 </div>
+                </>
               )}
               {/* Museo on ainoa peruskategoria jossa PAIKAT kuuluvat tapahtumien
                   perään (omistaja 23.9.2026) — ks. components/MuseoOsio. */}
@@ -2249,7 +2277,7 @@ export default function HomeClient({
                       osittainen={osittainen}
                       onOpen={avaa.feed}
                       onNaytaKaikki={() => { setKoCat('kaikki'); window.scrollTo(0, 0) }}
-                      naytaPaiva={!(dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow' || (dateFilter === 'custom' && !customDateEnd))}
+                      naytaPaiva={montaPaivaa}
                       valiin={initialNostot && initialNostot.length > 0 ? <TulossaNosto nostot={initialNostot} onOpen={avaa.promo} /> : undefined}
                       kuvatOdottavat={!!selectedEvent}
                     />
@@ -2539,7 +2567,16 @@ export default function HomeClient({
                   </button>
                 </div>
               )}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start">
+              {/* Puhelimen syöte-etusivu: hakutulokset samoina riveinä kuin
+                  lajinäkymä. Haku kattaa useita päiviä, joten päivä näkyy. */}
+              {syote && (
+                <div className="md:hidden -mt-1">
+                  {discoverEvents.slice(0, nayttoRaja).map((e) => (
+                    <TapahtumaRivi key={e.id} event={e} onOpen={avaa.search} naytaPaiva={!!haku || montaPaivaa} />
+                  ))}
+                </div>
+              )}
+              <div className={`${syote ? 'hidden md:grid' : 'grid'} grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start`}>
                 {discoverEvents.slice(0, nayttoRaja).map(e => (
                   <PosterCard key={e.id} event={e} onClick={avaa.search}
                     distance={geo.coords && e.location?.lat && e.location?.lon

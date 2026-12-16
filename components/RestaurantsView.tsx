@@ -15,6 +15,7 @@ import { ReasonBadge, relativeDate } from '@/components/ReasonBadge'
 import RestaurantDetailPanel from '@/components/RestaurantDetailPanel'
 import BottomSheet from '@/components/BottomSheet'
 import RavintolaSyote from '@/components/RavintolaSyote'
+import RavintolaRivi from '@/components/RavintolaRivi'
 import { rakennaRavintolasyote } from '@/lib/ravintolasyote'
 import { track } from '@/lib/track'
 import { useDialogiFokus } from '@/hooks/useDialogiFokus'
@@ -1440,6 +1441,20 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
     return filterNearby || browseByReviews ? pohja : aikajarjestys(pohja)
   }, [groupedSortedPool, filterNearby, browseByReviews, aikajarjestys, subCat])
 
+  // ── Puhelimen rivinäkymä (syöte-etusivun lajinäkymä) ─────────────────────
+  // Omistaja 16.12.2026: suodatinrivi (Avoinna nyt, Eniten arvosteluja,
+  // tähtien liukukytkin) "ei kuulu puhelinsovellukseen". Jäljellä on yksi
+  // nappi, Lähellä minua. Avoinna nyt -nappia ei tarvita, koska järjestys on
+  // AINA auki → aukiolo ei tiedossa → kiinni, myös lähimmät ensin
+  // -järjestyksessä (vakaa lajittelu säilyttää etäisyysjärjestyksen ryhmien
+  // sisällä). Kiinni olevia EI piiloteta: 636 paikalta 3 618:sta puuttuu
+  // aukiolotieto (mitattu 16.12.2026), ja aamulla iltaa suunnitteleva ei
+  // näkisi illallisravintoloita lainkaan. Michelin pitää oppaan arvojärjestyksen.
+  const riviNaytto = useMemo(
+    () => (subCat === 'michelin' ? selausNaytto : aikajarjestys(selausNaytto)),
+    [selausNaytto, aikajarjestys, subCat],
+  )
+
 
   // ── Ravintolasyöte (puhelin) ─────────────────────────────────────────────
   // Kootaan samoista listoista kuin vanha näkymä: poiminnat, hero ja
@@ -1497,8 +1512,9 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
   return (
     <main className="max-w-6xl mx-auto px-4 pt-4 pb-24 space-y-4">
 
-      {/* Heading — puhelimen syötteessä otsikkona on kellonajan rivi alempana */}
-      <div className={syote && subCat === 'all' ? 'hidden md:block' : undefined}>
+      {/* Heading — puhelimen syötteessä otsikkona on kellonajan rivi alempana,
+          ja lajinäkymässä lajin oma otsikko ("🍕 Pizza · 205 paikkaa"). */}
+      <div className={syote ? 'hidden md:block' : undefined}>
         <p className="text-white/30 text-[11px] font-black uppercase tracking-[.2em] mb-0.5">HELSINKI</p>
         <Otsikko className="font-black text-white leading-none" style={{ fontSize: 'clamp(1.8rem,6vw,3rem)', letterSpacing: '-0.03em' }}>
           {t('restaurants.heading')}
@@ -1683,19 +1699,57 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                   })()}
                   <span className="text-white/30 text-[14px] font-bold"> · {selausNaytto.length} {t('restaurants.places')}</span>
                 </h2>
+                {/* Puhelimen ainoa säädin: lähimmät ensin. */}
+                {syote && (
+                  <button type="button" onClick={handleToggleNearby} aria-pressed={filterNearby}
+                    className="md:hidden shrink-0 h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap"
+                    style={filterNearby
+                      ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+                      : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', color: '#fff' }}>
+                    📍 {t('rfeed.near_short')}
+                  </button>
+                )}
               </div>
 
+              <div className={syote ? 'hidden md:block' : undefined}>
               <SortFilterRow
                 open={filterOpen} nearby={filterNearby} byReviews={browseByReviews} minRating={browseMinRating}
                 count={null}
                 onOpen={handleToggleOpen} onNearby={handleToggleNearby}
                 onByReviews={() => setBrowseByReviews(v => !v)} onMinRating={setBrowseMinRating}
               />
+              </div>
 
               {selausNaytto.length > 0 ? (
                 <>
+                  {/* PUHELIMEN SYÖTE-ETUSIVU: tiiviit rivit (components/RavintolaRivi). */}
+                  {syote && (
+                    <div className="md:hidden -mt-2">
+                      {riviNaytto.slice(0, visibleCount).map((item, i, lista) => {
+                        const r = '_isChain' in item ? item.representative : item
+                        const ryhma = avoinRyhma.get(r.id) ?? 1
+                        const edellinen = i > 0 ? lista[i - 1] : null
+                        const edellisenRyhma = edellinen ? (avoinRyhma.get('_isChain' in edellinen ? edellinen.representative.id : edellinen.id) ?? 1) : -1
+                        // Väliotsikko ensimmäisen kiinni olevan eteen (ei Michelin-
+                        // listassa, jossa järjestys on oppaan eikä aukiolon).
+                        const valiotsikko = subCat !== 'michelin' && ryhma === 2 && edellisenRyhma !== 2
+                        return (
+                          <div key={'_isChain' in item ? item.key : item.id}>
+                            {valiotsikko && (
+                              <p className="pt-6 pb-1 text-[13px] font-extrabold uppercase" style={{ color: 'rgba(255,255,255,.45)', letterSpacing: '.08em' }}>{t('rfeed.closed_now')}</p>
+                            )}
+                            <RavintolaRivi r={r} nyt={nyt} emoji={syoteLaji(r).emoji}
+                              etaisyys={'_isChain' in item ? null : syoteEtaisyys(r)}
+                              toimipisteita={'_isChain' in item ? item.locations.length : undefined}
+                              himmea={subCat !== 'michelin' && ryhma === 2}
+                              onOpen={() => ('_isChain' in item ? setSelectedChain(item) : setSelectedRest(item))} />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                   {/* Mobiilissa pystylista; leveällä 2-3 vierekkäin kuten ennen */}
-                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-start">
+                  <div className={`${syote ? 'hidden md:grid' : 'grid'} grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-start`}>
                     {selausNaytto.slice(0, visibleCount).map(item =>
                       '_isChain' in item
                         ? <ChainListCard key={item.key} chain={item} onClick={setSelectedChain} />
@@ -1732,20 +1786,14 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
       {syote && (
         <BottomSheet open={selausAuki} onClose={() => setSelausAuki(false)} title={t('rfeed.sheet_title')} maxHeight="90vh">
           <div className="px-4 pb-6 space-y-3">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button type="button"
-                onClick={() => { setSelausAuki(false); setSubCat('kaikki'); setFilterNearby(true); locateMe() }}
-                className="h-14 rounded-2xl text-[16px] font-extrabold text-white"
-                style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
-                📍 {t('rfeed.near_me')}
-              </button>
-              <button type="button"
-                onClick={() => { setSelausAuki(false); setSubCat('kaikki'); setFilterOpen(true) }}
-                className="h-14 rounded-2xl text-[16px] font-extrabold text-white"
-                style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
-                🟢 {t('rfeed.open_now')}
-              </button>
-            </div>
+            {/* Yksi pikavalinta: lähimmät ensin. "Vain auki oleva" poistui
+                16.12.2026, koska lista on aina auki olevat ensin. */}
+            <button type="button"
+              onClick={() => { setSelausAuki(false); setSubCat('kaikki'); setFilterNearby(true); locateMe() }}
+              className="w-full h-14 rounded-2xl text-[16px] font-extrabold text-white"
+              style={{ background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.12)' }}>
+              📍 {t('rfeed.near_short')}
+            </button>
             <div className="grid grid-cols-3 gap-2.5">
               {SUB_CATS[restType].map((cat) => (
                 <button key={cat.id} type="button" onClick={() => avaaKategoria(cat.id, 'arkki')}

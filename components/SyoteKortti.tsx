@@ -20,15 +20,14 @@ import { VIBES } from '@/lib/types'
 import type { TranslationKey } from '@/lib/i18n'
 import { hasOwnEventPage } from '@/lib/event-links'
 import { lyhytkuvaus } from '@/lib/event-text'
-import { formatTime, tuntematonAika, httpsKuva, affiliateUrl } from '@/lib/utils'
-import { formatEventDateNumeric } from '@/lib/helsinki-time'
+import { httpsKuva, affiliateUrl } from '@/lib/utils'
 import { canBuyTickets } from '@/lib/tickets'
 import { track } from '@/lib/track'
 import { jaaTapahtuma } from '@/lib/jaa-tapahtuma'
 import { recordClick } from '@/lib/preferences'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import { useLanguage } from '@/contexts/LanguageContext'
-import { syotteenLaji, ISON_KUVAN_MINIMI, type SyoteKuva } from '@/lib/syote'
+import { syotteenLaji, kortinAika, ISON_KUVAN_MINIMI, type SyoteKuva } from '@/lib/syote'
 
 /** Kuva haetaan, kun kortti on näin lähellä ruutua. Selaimen oma laiska
  *  lataus (loading="lazy") hakee hitaalla yhteydellä kuvat jopa 2 500 px:n
@@ -98,14 +97,8 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
   // Lähteen täyteteksti "Tavastia — Helsinki" toistaa vain paikan nimen.
   const raakaKuvaus = lyhytkuvaus(e)
   const kuvaus = raakaKuvaus && paikka && raakaKuvaus.toLowerCase().startsWith(paikka.toLowerCase()) && raakaKuvaus.length <= paikka.length + 14 ? null : raakaKuvaus
-  const aikaTiedossa = !e.startTimeApprox && !tuntematonAika(e.startTime)
-  const etuliite = t('feed.time_prefix')
-  // Usean päivän näkymässä "la 19.12. klo 20.00"; ilman tiedettyä kellonaikaa
-  // pelkkä päivä. Yhden päivän näkymässä pelkkä kellonaika.
-  const paivaJaAika = formatEventDateNumeric(e.startTime, lang === 'en' ? 'en' : 'fi')
-  const aika = naytaPaiva
-    ? (aikaTiedossa ? paivaJaAika : paivaJaAika.replace(/,?\s+(?:klo|at)\s.*$/, ''))
-    : aikaTiedossa ? `${etuliite ? `${etuliite} ` : ''}${formatTime(e.startTime, lang)}` : ''
+  // Kellonaikalapun teksti: sama sääntö kuin lajinäkymän rivillä (lib/syote).
+  const aika = kortinAika(e, lang === 'en' ? 'en' : 'fi', t('feed.time_prefix'), !!naytaPaiva)
 
   const omaSivu = hasOwnEventPage(e)
   const avaa = () => { recordClick(e); onOpen(e) }

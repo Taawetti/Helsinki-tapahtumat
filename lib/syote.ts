@@ -30,8 +30,8 @@ import type { Event } from './types'
 import { valitseHero, onVisa, onPeruttu, poimintaJarjestys } from './picks'
 import { isOutsideTargetAudience } from './audience'
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
-import { helsinkiMinutesOfDay, helsinkiISO } from './helsinki-time'
-import { tuntematonAika } from './utils'
+import { helsinkiMinutesOfDay, helsinkiISO, formatEventDateNumeric } from './helsinki-time'
+import { tuntematonAika, formatTime } from './utils'
 import { PIKKUKUVA } from './kuvakoko'
 
 /** Kortin kuva-alue: 'iso' täyttää leveyden, 'pieni' näytetään omassa
@@ -338,4 +338,18 @@ export function rakennaSeuraavaksi(
     huomenna: huomisenKortit.map((e) => ({ tyyppi: 'tapahtuma', e, kuva: syoteKuva(e) })),
     kaipaaHuomista,
   }
+}
+
+/** Kortin kellonaikalapun teksti (syötekortti ja lajinäkymän rivi).
+ *  Yhden päivän näkymässä pelkkä kellonaika ("klo 19.00"); usean päivän
+ *  näkymässä päivä edessä ("la 19.12. klo 20.00"). Ilman tiedettyä
+ *  kellonaikaa yhden päivän näkymässä tyhjä, usean päivän näkymässä pelkkä
+ *  päivä: arvioitua tai puuttuvaa kellonaikaa ei näytetä tietona. */
+export function kortinAika(e: Pick<Event, 'startTime' | 'startTimeApprox'>, lang: 'fi' | 'en', etuliite: string, naytaPaiva: boolean): string {
+  const aikaTiedossa = !e.startTimeApprox && !tuntematonAika(e.startTime)
+  if (naytaPaiva) {
+    const paivaJaAika = formatEventDateNumeric(e.startTime, lang)
+    return aikaTiedossa ? paivaJaAika : paivaJaAika.replace(/,?\s+(?:klo|at)\s.*$/, '')
+  }
+  return aikaTiedossa ? `${etuliite ? `${etuliite} ` : ''}${formatTime(e.startTime, lang)}` : ''
 }
