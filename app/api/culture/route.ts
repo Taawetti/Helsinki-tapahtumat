@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { helsinkiToday } from '@/lib/helsinki-time'
 import { Event } from '@/lib/types'
+import { scrapeMeta } from '@/lib/scrape-meta'
+import { parseOopperaSivu, oopperaJatkuu } from '@/lib/ooppera-parse'
 
 // ── Musiikkitalo (RSS feed, date parsed from URL slug) ───────────────────────
 
@@ -10,7 +12,7 @@ async function scrapeMusiikkitalo(): Promise<Event[]> {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Helsinki-Tapahtumat/1.0)' },
     signal: AbortSignal.timeout(8000),
   })
-  if (!res.ok) return []
+  if (!res.ok) throw new Error('HTTP ' + res.status)
 
   const xml = await res.text()
   const items = xml.match(/<item>([\s\S]*?)<\/item>/g) ?? []
@@ -24,6 +26,9 @@ async function scrapeMusiikkitalo(): Promise<Event[]> {
       item.match(/src="(https:\/\/musiikkitalo\.fi[^"]+\.(?:jpg|jpeg|png|webp))"/i)
 
     if (!title || !link) return null
+    // Syöte tavuttaa pitkät sanat pehmeillä tavuviivoilla (U+00AD, esim. "Ur-ku-ma-ti-nea" näkymättöminä):
+    // ne rikkovat haun ja otsikkovertailun.
+    const otsikko = title.replace(/\u00ad/g, '')
 
     // Date is embedded in the slug: "event-name-31-10-2026" or "event-name-31-10-2026-2"
     const dateInSlug = link.match(/(\d{1,2})-(\d{1,2})-(\d{4})(?:-\d+)?(?:\/)?$/)
@@ -35,9 +40,15 @@ async function scrapeMusiikkitalo(): Promise<Event[]> {
       return null // skip items without parseable date
     }
 
+    // Tunniste osoitteen viimeisestä osasta (nimi + päivä). Aiempi
+    // base64(osoite).slice(0, 16) katkesi ennen erottelevaa osaa, joten
+    // JOKAINEN konsertti sai saman tunnisteen: sydän yhdelle merkitsi kaikki
+    // ja jaettu linkki avasi satunnaisen konsertin (todettu 16.12.2026).
+    const tunniste = link.replace(/\/+$/, '').split('/').pop()!.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 90)
+
     return {
-      id: `musiikkitalo-${Buffer.from(link).toString('base64').slice(0, 16)}`,
-      title,
+      id: `musiikkitalo-${tunniste}`,
+      title: otsikko,
       shortDescription: desc ?? '',
       description: desc ?? '',
       startTime,
@@ -55,81 +66,42 @@ async function scrapeMusiikkitalo(): Promise<Event[]> {
   }).filter((e): e is Event => e !== null)
 }
 
-// ── Kansallisooppera ja -baletti (WP REST API + individual page dates) ────────
+// ── Kansallisooppera ja -baletti (talon oma näytöskalenteri) ──────────────────
+// Jokainen näytös omana rivinään oikealla kellonajalla: lib/ooppera-parse.
 
-interface OopperaProduction {
-  title: { rendered: string }
-  link: string
-  _embedded?: { 'wp:featuredmedia'?: { source_url?: string }[] }
+const OOPPERA_SIVUJA_ENINTAAN = 9
+const OOPPERA_RINNAKKAIN = 3
+
+async function haeOopperaSivu(sivu: number): Promise<unknown> {
+  const res = await fetch(`https://oopperabaletti.fi/wp-json/ooppera/events?page=${sivu}`, {
+    next: { revalidate: 3600, tags: ['events'] },
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Helsinki-Tapahtumat/1.0)' },
+    signal: AbortSignal.timeout(7000),
+  })
+  if (!res.ok) throw new Error('HTTP ' + res.status)
+  return res.json()
 }
 
-async function fetchProductionDate(pageUrl: string): Promise<{ start: string; end: string } | null> {
-  try {
-    const res = await fetch(pageUrl, {
-      next: { revalidate: 86400, tags: ['events'] },
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Helsinki-Tapahtumat/1.0)' },
-      signal: AbortSignal.timeout(2000),
-    })
-    if (!res.ok) return null
-    const html = await res.text()
-
-    // JSON-LD EventSeries has startDate/endDate
-    const ldBlocks = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g) ?? []
-    for (const block of ldBlocks) {
-      try {
-        const json = JSON.parse(block.replace(/<script[^>]*>|<\/script>/g, ''))
-        const graph = json['@graph'] ?? [json]
-        for (const node of graph) {
-          if (node.startDate) return { start: node.startDate, end: node.endDate ?? node.startDate }
-        }
-      } catch { /* ignore */ }
+/** Näytökset tästä päivästä `end`-päivään asti. Sivut ovat aikajärjestyksessä,
+ *  joten haku loppuu, kun sivun viimeinen näytös on välin jälkeen. Virhe
+ *  heitetään: hiljainen tyhjä lista pudottaisi koko talon varastosta. */
+async function scrapeOoppera(end: string): Promise<Event[]> {
+  const out: Event[] = []
+  for (let eka = 1; eka <= OOPPERA_SIVUJA_ENINTAAN; eka += OOPPERA_RINNAKKAIN) {
+    // Kolme sivua rinnakkain (lähipäivien väli tarvitsee yleensä vain
+    // ensimmäisen). Virhe kaataa haun vain, jos sivua oikeasti tarvittiin.
+    const sivut = await Promise.allSettled(
+      Array.from({ length: OOPPERA_RINNAKKAIN }, (_, i) => haeOopperaSivu(eka + i))
+    )
+    let jatkuu = true
+    for (const s of sivut) {
+      if (s.status === 'rejected') throw s.reason
+      out.push(...parseOopperaSivu(s.value))
+      if (!oopperaJatkuu(s.value, end)) { jatkuu = false; break }
     }
-  } catch { /* ignore */ }
-  return null
-}
-
-async function scrapeOoppera(): Promise<Event[]> {
-  const res = await fetch(
-    'https://oopperabaletti.fi/wp-json/wp/v2/production?per_page=8&_embed=1&lang=fi',
-    { next: { revalidate: 3600, tags: ['events'] }, signal: AbortSignal.timeout(6000) }
-  )
-  if (!res.ok) return []
-
-  const productions: OopperaProduction[] = await res.json()
-
-  // Fetch dates for all productions in parallel, abort stragglers at 2 s
-  const dated = await Promise.all(
-    productions.map(async (p) => {
-      const dates = await fetchProductionDate(p.link)
-      return { p, dates }
-    })
-  )
-
-  const today = new Date().toISOString().split('T')[0]
-
-  return dated
-    .filter(({ dates }) => dates && dates.end >= today)
-    .map(({ p, dates }): Event => {
-      const img = p._embedded?.['wp:featuredmedia']?.[0]?.source_url ?? null
-      const title = p.title.rendered.replace(/&amp;/g, '&').replace(/&#8217;/g, "'").replace(/&#8220;/g, '"').replace(/&#8221;/g, '"')
-      return {
-        id: `ooppera-${Buffer.from(p.link).toString('base64').slice(0, 16)}`,
-        title,
-        shortDescription: 'Kansallisooppera ja -baletti',
-        description: '',
-        startTime: `${dates!.start}T18:00:00`,
-        startTimeApprox: true, // vain päivä tiedossa — klo 18 on oletus
-        endTime: null,
-        location: { name: 'Kansallisooppera', streetAddress: 'Helsinginkatu 58', city: 'Helsinki' },
-        image: img,
-        isFree: false,
-        price: null,
-        ticketUrl: p.link,
-        infoUrl: p.link,
-        categories: ['Ooppera', 'Baletti', 'Kulttuuri'],
-        source: 'linked-events',
-      }
-    })
+    if (!jatkuu) break
+  }
+  return out
 }
 
 // ── Helsingin Kaupunginteatteri (HTML, show list) ─────────────────────────────
@@ -152,22 +124,39 @@ export async function GET(req: NextRequest) {
 
   const [musiikkitaloRes, oopperaRes] = await Promise.allSettled([
     scrapeMusiikkitalo(),
-    scrapeOoppera(),
+    scrapeOoppera(end),
   ])
+
+  // Kumpikin lähde epäonnistui tai toinen niistä: vastataan virheellä, EI
+  // vajaalla listalla. Lähdevarasto tallentaa vain onnistuneet haut
+  // (lib/lahdevarasto), joten edellinen ehjä pala jää voimaan. Aiemmin hidas
+  // oopperabaletti.fi palautti hiljaa tyhjän listan, se tallentui varastoon ja
+  // Oopperan näytökset katosivat sovelluksesta jopa kahdeksi tunniksi.
+  const nimet = ['Musiikkitalo', 'Ooppera']
+  const virheet = [musiikkitaloRes, oopperaRes]
+    .map((r, i) => (r.status === 'rejected' ? `${nimet[i]}: ${r.reason}` : null))
+    .filter((v): v is string => v !== null)
 
   const startTs = new Date(start).getTime()
   const endTs = new Date(end).getTime() + 24 * 60 * 60 * 1000
 
-  let events: Event[] = [
-    ...(musiikkitaloRes.status === 'fulfilled' ? musiikkitaloRes.value : []),
-    ...(oopperaRes.status === 'fulfilled' ? oopperaRes.value : []),
-  ]
-
-  // Filter Musiikkitalo and Ooppera by date window
-  events = events.filter((e) => {
+  // Musiikkitalo: päivä luetaan osoitteesta, väljä ikkuna kuten ennen.
+  const musiikkitalo = (musiikkitaloRes.status === 'fulfilled' ? musiikkitaloRes.value : []).filter((e) => {
     const ts = new Date(e.startTime).getTime()
     return ts >= startTs - 7 * 86400000 && ts <= endTs + 60 * 86400000
   })
+  // Ooppera: jokaisella näytöksellä oma oikea aika, joten väli on tarkka.
+  const ooppera = (oopperaRes.status === 'fulfilled' ? oopperaRes.value : []).filter((e) => {
+    const ts = new Date(e.startTime).getTime()
+    return ts >= startTs && ts <= endTs
+  })
+  const events: Event[] = [...musiikkitalo, ...ooppera]
+  const live = (musiikkitaloRes.status === 'fulfilled' ? musiikkitaloRes.value.length : 0)
+    + (oopperaRes.status === 'fulfilled' ? oopperaRes.value.length : 0)
 
-  return NextResponse.json({ events })
+  if (virheet.length > 0) {
+    return NextResponse.json({ events, ...scrapeMeta(live, virheet.join('; ')) }, { status: 502 })
+  }
+  return NextResponse.json({ events, ...scrapeMeta(live) })
+
 }

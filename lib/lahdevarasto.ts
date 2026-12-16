@@ -63,6 +63,17 @@ export const ULKOISET_LAHTEET = [
 export type UlkoinenLahde = (typeof ULKOISET_LAHTEET)[number]
 
 export const TAULU = 'lahdevarasto'
+
+/** Varastoon kirjoitetaan VAIN Vercelissä. Omalla koneella ajettu palvelin
+ *  (next dev / next start) käyttää samaa Supabase-taulua kuin tuotanto, joten
+ *  ilman tätä keskeneräinen lähdekoodi kirjoittaisi tuloksensa oikean
+ *  sovelluksen varastoon heti, kun paikallinen kooste osuu puuttuvaan palaan
+ *  (huomattu 16.12.2026 ennen kuin mitään ehti vuotaa). Paikallinen palvelin
+ *  lukee varastoa normaalisti ja hakee puuttuvat palat suoraan lähteistä.
+ *  Tietoinen poikkeus: LAHDEVARASTO_KIRJOITUS=1. */
+export function varastoonSaaKirjoittaa(env: Record<string, string | undefined> = process.env): boolean {
+  return !!env.VERCEL || env.LAHDEVARASTO_KIRJOITUS === '1'
+}
 export const PALAN_PITUUS_PV = 10
 /** Kuinka pitkälle rakentaja kokoaa: haun 'search'-ikkuna on 90 pv. */
 export const HORISONTTI_PV = 92
@@ -397,7 +408,7 @@ export async function haeUlkoisetLahteet(o: { origin: string; start: string; end
         const haettuISO = nyt.toISOString()
         for (const alku of puuttuvat) {
           const palanTapahtumat = jaettu.get(alku) ?? []
-          if (kaytetty) {
+          if (kaytetty && varastoonSaaKirjoittaa()) {
             kirjoitettavat.push({ lahde, alku, loppu: palanLoppu(alku), tapahtumat: palanTapahtumat, lkm: palanTapahtumat.length, ok: true, virhe: null, kesto_ms: haku.ms, haettu: haettuISO, yritetty: haettuISO })
           }
         }
@@ -451,6 +462,7 @@ export async function rakennaVarasto(o: { origin: string; nyt?: Date; budjettiMs
   const tulos: RakennusTulos = { ok: false, ms: 0, palat: 0, rivit: 0, eraantyneita: 0, haettu: 0, onnistui: 0, epaonnistui: 0, vapautettu: 0, siivottu: 0 }
   const valmis = (virhe?: string) => { tulos.ms = Date.now() - t0; if (virhe) tulos.virhe = virhe; else tulos.ok = true; return tulos }
   if (!supabaseAdmin) return valmis('ei supabase-asetuksia')
+  if (!varastoonSaaKirjoittaa()) return valmis('paikallinen palvelin ei kirjoita varastoon (LAHDEVARASTO_KIRJOITUS=1 sallii)')
 
   try {
     const palat = horisontinPalat(tanaan)

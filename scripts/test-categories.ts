@@ -104,13 +104,15 @@ import websiteImages from '../data/website-images.json'
 import { credibilityScore } from '../lib/credibility'
 import { matchNewsToRestaurants, toNewsReason, type NewsLike } from '../lib/restaurant-news-match'
 import { parseLepakkomiesEvents } from '../lib/lepakkomies-parse'
+import { parseTavastiaAikataulut, tavastianAlku } from '../lib/tavastia-parse'
+import { parseOopperaSivu, oopperaJatkuu, oopperanKuva, oopperanAika } from '../lib/ooppera-parse'
 import { buildDeterministicArc } from '../lib/group-arc'
 import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti, lapsiSignaali } from '../lib/audience'
 import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPaikka, heroJarjestys, onKlubi, onIsoStandupTaiUrheilu, paikkaporras } from '../lib/picks'
 import { mapAspEvent, onAllasLiveKeikka } from '../lib/allas'
 import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtumaperhe'
 import { kirjattavaAsennusPinta, asennusMuoto } from '../lib/install'
-import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
+import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
 import { ohjelmatyyppi } from '../lib/event-classify'
 import { getEventVibes } from '../lib/event-classify'
@@ -2340,6 +2342,110 @@ const lepisChecks: { name: string; ok: boolean }[] = [
 for (const c of lepisChecks) {
   if (c.ok) pass++
   else failures.push(`✗ lepakkomies-parseri: ${c.name} → ${JSON.stringify(lepisItems)}`)
+}
+
+// Tavastian ja Semifinalin kellonajat (lib/tavastia-parse). Fixture on
+// typistetty tavastiaklubi.fi:n korttilistasta 16.12.2026: sama keikka on
+// sivulla myös päivälistassa (class="item") ILMAN aikataulua.
+const TAVASTIA_FIXTURE = `
+<a href="https://tavastiaklubi.fi/events/2026-12-19/arttu-wiskari/120783/" class="tiketti-list-item location-tavastia-klubi status-on_sale " data-search="arttu wiskari" data-begin-date="2026-12-19">
+  <h3 class="len-13"> Arttu Wiskari </h3>
+  <div class="details"> <div class="date"> la 19.12. </div> <div class="info">
+    <div class="tickets"> Liput <br> 34 € / 36 € </div>
+    <div class="timetable"> <div> <div class="time">20.00</div> <div class="name">Ovet</div> </div> <div class="secondary"> <div>21.30</div> <div>Arttu Wiskari</div> </div> </div>
+  </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2026-12-26/tatskatyttojen-tapsantanssit/121000/" class="tiketti-list-item location-tavastia-klubi status-on_sale ">
+  <h3> Tatskatyttöjen Tapsantanssit </h3>
+  <div class="timetable"> <div> <div class="time">23.30</div> <div class="name">Ovet</div> </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2026-12-31/erika-vikman/121111/" class="tiketti-list-item location-tavastia-klubi status-sold_out ">
+  <h3> Erika Vikman </h3>
+</a>
+<a href="https://tavastiaklubi.fi/events/2027-01-05/kolme-bandia/121222/" class="tiketti-list-item location-tavastia-klubi ">
+  <div class="timetable"> <div> <div class="time">19.00</div> <div class="name">Ovet</div> </div>
+    <div class="secondary"> <div>21.15</div> <div>Pää &amp; Esiintyjä</div> </div>
+    <div class="secondary"> <div>20.00</div> <div>Lämppäri</div> </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2027-01-09/yoklubi/121333/" class="tiketti-list-item location-tavastia-klubi ">
+  <div class="timetable"> <div> <div class="time">23.00</div> <div class="name">Ovet</div> </div>
+    <div class="secondary"> <div>00.30</div> <div>DJ Yö</div> </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2026-12-19/arttu-wiskari/120783/" class="item" data-search="arttu wiskari">
+  <div class="title"> Arttu Wiskari </div> <div class="timetable"> <div> <div class="time">12.00</div> <div class="name">Ovet</div> </div> </div>
+</a>`
+const tavAjat = parseTavastiaAikataulut(TAVASTIA_FIXTURE)
+const tavWiskari = tavastianAlku(tavAjat.get('120783'))
+const tavYoklubi = tavastianAlku(tavAjat.get('121000'))
+const tavEiAikaa = tavastianAlku(tavAjat.get('121111'))
+const tavKolme = tavastianAlku(tavAjat.get('121222'))
+const tavYonYli = tavastianAlku(tavAjat.get('121333'))
+const tavChecks: { name: string; ok: boolean }[] = [
+  { name: 'aikataulu vain korttilistasta (päivälistan rivi ei korvaa)', ok: tavAjat.get('120783')?.ovet === '20:00' && tavAjat.size === 4 },
+  { name: 'ovet 20.00 + esiintyjä 21.30 → alku 21:30, tarkka aika', ok: tavWiskari.klo === '21:30' && tavWiskari.arvio === false },
+  { name: 'infokortin teksti nimeää molemmat ajat', ok: tavWiskari.kuvaus === 'Ovet klo 20.00. Esitys alkaa klo 21.30.' },
+  { name: 'vain ovet 23.30 → 23:30 arviona (ei enää kiinteä 19)', ok: tavYoklubi.klo === '23:30' && tavYoklubi.arvio === true && tavYoklubi.kuvaus === 'Ovet klo 23.30.' },
+  { name: 'ei aikataulua → 19:00 arviona, ei tekstiä', ok: tavEiAikaa.klo === '19:00' && tavEiAikaa.arvio === true && tavEiAikaa.kuvaus === '' },
+  { name: 'useita esiintyjiä → illan ensimmäinen lavalle nousu, vaikka sivu listaa pääesiintyjän ensin', ok: tavKolme.klo === '20:00' && tavKolme.arvio === false },
+  { name: 'useita esiintyjiä → teksti luettelee kaikki, entiteetti purettu', ok: tavKolme.kuvaus === 'Ovet klo 19.00. Lavalla: 21.15 Pää & Esiintyjä, 20.00 Lämppäri.' },
+  { name: 'esiintyjä aamuyöllä (ovet 23.00, 00.30) → ovien aika arviona, päivä ei siirry', ok: tavYonYli.klo === '23:00' && tavYonYli.arvio === true },
+]
+for (const c of tavChecks) {
+  if (c.ok) pass++
+  else failures.push(`✗ tavastia-parseri: ${c.name} → ${JSON.stringify([...tavAjat])} ${JSON.stringify([tavWiskari, tavYoklubi, tavEiAikaa, tavKolme, tavYonYli])}`)
+}
+
+// Kansallisoopperan näytöskalenteri (lib/ooppera-parse). Rivit ovat
+// typistettyjä oopperabaletti.fi/wp-json/ooppera/events -vastauksesta 16.12.2026.
+const OOPPERA_SRCSET = 'https://oopperabaletti.fi/app/uploads/2026/03/D-382x215.jpg 382w, https://oopperabaletti.fi/app/uploads/2026/03/D-300x169.jpg 300w, https://oopperabaletti.fi/app/uploads/2026/03/D-1024x576.jpg 1024w, https://oopperabaletti.fi/app/uploads/2026/03/D-768x432.jpg 768w, https://oopperabaletti.fi/app/uploads/2026/03/D-2048x1152.jpg 2048w'
+const OOPPERA_FIXTURE = { hasMore: false, events: [
+  { id: 321528, title: 'Oopperan ja Baletin Joulu', link: 'https://oopperabaletti.fi/ohjelmisto/oopperan-ja-baletin-joulu/', excerpt: 'Päänäyttämöllä säihkyy koko perheen jouluspektaakkeli.', meta: 'Konsertti', location: 'Päänäyttämö', status: 'some_left', price: 74, buy_link: 'https://shop.oopperabaletti.fi/fi/select-your-own-seat/25850/', title_override: '', start_date: '2026-12-16 19:00', media: { image_landscape: 'https://oopperabaletti.fi/app/uploads/2026/03/D-382x215.jpg', image_landscape_srcset: OOPPERA_SRCSET } },
+  { id: 321511, title: 'Pähkinänsärkijä ja Hiirikuningas', link: 'https://oopperabaletti.fi/ohjelmisto/pahkinansarkija/', excerpt: 'Odotettu joulunajan perinne perheen ja ystävien kesken.', meta: 'Baletti', location: 'Päänäyttämö', status: 'full', price: false, buy_link: 'https://shop.oopperabaletti.fi/x/', title_override: '', start_date: '2026-12-18 19:00', media: { image_landscape: 'https://oopperabaletti.fi/a-382x215.jpg', image_landscape_srcset: null } },
+  { id: 321629, title: 'Oopperan teetanssit', link: 'https://oopperabaletti.fi/ohjelmisto/teetanssit/', excerpt: '', meta: 'Maksuttomat', location: 'Päälämpiö', status: 'free', price: false, buy_link: false, title_override: '', start_date: '2027-01-13 15:00:00', media: null },
+  { id: 321458, title: 'La Calisto', link: 'https://oopperabaletti.fi/ohjelmisto/la-calisto/', excerpt: 'Barokkiooppera.', meta: 'Nykyooppera', location: 'Tekniikan museo', status: 'buy', price: 52, buy_link: 'https://shop.oopperabaletti.fi/y/', title_override: 'La Calisto &amp; ystävät', start_date: '2027-07-17 19:00', media: null },
+  { id: 333245, title: 'Miniooppera Reininkulta', link: 'https://oopperabaletti.fi/ohjelmisto/reininkulta/', excerpt: '', meta: 'Lapsille', location: 'Parvilämpiö', status: 'buy', price: 13, buy_link: 'https://shop.oopperabaletti.fi/z/', title_override: '', start_date: '2027-01-18 15:00:00', media: null },
+  { id: 1, title: 'Rikkinäinen', link: 'https://oopperabaletti.fi/x/', start_date: 'pian' },
+] }
+const oopEv = parseOopperaSivu(OOPPERA_FIXTURE)
+const oopJoulu = oopEv.find((e) => e.id === 'ooppera-321528')
+const oopPahkis = oopEv.find((e) => e.id === 'ooppera-321511')
+const oopTee = oopEv.find((e) => e.id === 'ooppera-321629')
+const oopCalisto = oopEv.find((e) => e.id === 'ooppera-321458')
+const oopMini = oopEv.find((e) => e.id === 'ooppera-333245')
+const oopTaysi = { events: Array.from({ length: 20 }, (_, i) => ({ id: i, start_date: `2026-12-${String(i + 1).padStart(2, '0')} 19:00` })) }
+let oopVirhe = false
+try { parseOopperaSivu({ code: 'rest_error' }) } catch { oopVirhe = true }
+const oopChecks: { name: string; ok: boolean }[] = [
+  { name: 'jokainen näytös oma rivinsä omalla tunnisteellaan, rikkinäinen rivi pois', ok: oopEv.length === 5 && new Set(oopEv.map((e) => e.id)).size === 5 },
+  { name: 'oikea kellonaika Helsingin talviajassa, ei arvio', ok: oopJoulu?.startTime === '2026-12-16T19:00:00+02:00' && !oopJoulu.startTimeApprox },
+  { name: 'kesäaika ja sekunnillinen aikamuoto', ok: oopCalisto?.startTime === '2027-07-17T19:00:00+03:00' && oopTee?.startTime === '2027-01-13T15:00:00+02:00' && oopanAikaOk() },
+  { name: 'hinta, lippulinkki ja sali', ok: oopJoulu?.price === '74 €' && oopJoulu.ticketUrl === 'https://shop.oopperabaletti.fi/fi/select-your-own-seat/25850/' && oopJoulu.location?.name === 'Kansallisooppera' && oopJoulu.description.includes('Sali: Päänäyttämö.') },
+  { name: 'kuva srcsetistä 1024 px, ei 382 px:n pikkukuva; ilman srcsetiä varakuva', ok: oopJoulu?.image === 'https://oopperabaletti.fi/app/uploads/2026/03/D-1024x576.jpg' && oopPahkis?.image === 'https://oopperabaletti.fi/a-382x215.jpg' && oopanKuvaOk() },
+  { name: 'lyhytkuvaus on asiarivi: "koko perheen" -esittely ei tee illan päänäytöksestä lastentapahtumaa', ok: oopJoulu?.shortDescription === 'Konsertti · Päänäyttämö' && !!oopJoulu && !isOutsideTargetAudience(oopJoulu) && !!oopPahkis && !isOutsideTargetAudience(oopPahkis) && !classifyEvent(oopPahkis).includes('museo') },
+  { name: 'baletti ja ooppera ovat rakenteisesti esittävää taidetta, konsertti keikka', ok: !!oopPahkis && ohjelmatyyppi(oopPahkis).includes('teatteri') && !!oopCalisto && ohjelmatyyppi(oopCalisto).includes('teatteri') && !!oopJoulu && ohjelmatyyppi(oopJoulu).includes('keikka') },
+  { name: 'loppuunmyyty: soldOut ja maininta kuvauksessa, ei hintaa', ok: oopPahkis?.soldOut === true && oopPahkis.price === null && oopPahkis.description.includes('loppuunmyyty') },
+  { name: 'maksuton: isFree, ei lippulinkkiä kauppaan', ok: oopTee?.isFree === true && oopTee.price === null && oopTee.ticketUrl === 'https://oopperabaletti.fi/ohjelmisto/teetanssit/' && oopTee.shortDescription === 'Kansallisooppera ja -baletti · Päälämpiö' },
+  { name: 'talon ulkopuolinen paikka omalla nimellään ja osoitteellaan, otsikon korvaus ja entiteetti', ok: oopCalisto?.location?.name === 'Tekniikan museo' && oopCalisto.location.streetAddress === 'Viikintie 1' && oopCalisto.title === 'La Calisto & ystävät' },
+  { name: 'Lapsille-luokka on lastentapahtuma', ok: !!oopMini && isOutsideTargetAudience(oopMini) },
+  { name: 'sivutus: täysi sivu välin sisällä jatkuu, välin jälkeen tai vajaa sivu ei', ok: oopperaJatkuu(oopTaysi, '2026-12-31') && !oopperaJatkuu(oopTaysi, '2026-12-19') && !oopperaJatkuu(OOPPERA_FIXTURE, '2027-12-31') },
+  { name: 'virhevastaus ilman events-listaa heittää (ei hiljaista tyhjää)', ok: oopVirhe },
+]
+function oopanAikaOk(): boolean { return oopperanAika('2026-12-16')  === null && oopperanAika('2026-13-40 19:00') === null }
+function oopanKuvaOk(): boolean { return oopperanKuva({ image_landscape_srcset: 'https://x/a-300x169.jpg 300w, https://x/a-600x338.jpg 600w' }) === 'https://x/a-600x338.jpg' && oopperanKuva(null) === null }
+for (const c of oopChecks) {
+  if (c.ok) pass++
+  else failures.push(`✗ ooppera-parseri: ${c.name} → ${JSON.stringify(oopEv.map((e) => ({ ...e, description: e.description.slice(0, 60) })))}`)
+}
+
+// Paikallinen palvelin ei kirjoita tuotannon lähdevarastoon (lib/lahdevarasto).
+const varastoChecks: { name: string; ok: boolean }[] = [
+  { name: 'oma kone (ei VERCEL-muuttujaa) → ei kirjoitusta', ok: varastoonSaaKirjoittaa({}) === false && varastoonSaaKirjoittaa({ NODE_ENV: 'production' }) === false },
+  { name: 'Vercel → kirjoitus sallittu', ok: varastoonSaaKirjoittaa({ VERCEL: '1' }) === true },
+  { name: 'tietoinen poikkeus LAHDEVARASTO_KIRJOITUS=1', ok: varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '1' }) === true && varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '0' }) === false },
+]
+for (const c of varastoChecks) {
+  if (c.ok) pass++
+  else failures.push(`✗ lähdevaraston kirjoitussuoja: ${c.name}`)
 }
 
 // Uudet venue-skraperit 8/2026 (Apollo, Maxine, Tanssin talo) — fixturet
@@ -5561,6 +5667,8 @@ odotettavat.push((async () => {
     { name: 'kärki: ilmainen jo kärjessä → ei toista ilmaista sen tilalle', ok: karjenIdt([kE('keikka1', 'keikka', { isFree: true }), ...keskiviikko.slice(1)], [kE('tori', 'festivaali', { isFree: true })]) === 'keikka1,latka1,teatteri1,keikka2,teatteri2' },
     { name: 'kärki: viikkoja jatkunut tori häviää tuoreelle ilmaiselle ("kaikki tietävät Tuomaan Markkinat")', ok: onKestotapahtuma({ title: 'Tuomaan Markkinat (päivä 20/26)' }) && !onKestotapahtuma({ title: 'Tuomaan Markkinat (päivä 2/26)' }) && karjenIdt(keskiviikko, [kE('Tuomaan Markkinat (päivä 20/26)', 'festivaali', { isFree: true }), kE('uusitori', 'taide', { isFree: true })]).endsWith(',uusitori') },
     { name: 'kärki: kuvaton ei nouse kuvallisen ohi lajin vuoksi (to 17.12.2026: kolme kuvatonta korttia kärjessä)', ok: karjenIdt([kE('keikka1', 'keikka'), kE('klubi', 'yoelama', { image: null }), kE('keikka2', 'keikka'), kE('keikka3', 'keikka'), kE('keikka4', 'keikka'), kE('keikka5', 'keikka')]) === 'keikka1,keikka2,keikka3,keikka4,keikka5' },
+    { name: 'kärki: loppuunmyyty ei nouse kärkeen, kun myytävää riittää (Oopperan Pähkinänsärkijä 12/2026)', ok: karjenIdt([kE('lm', 'teatteri', { soldOut: true }), kE('keikka1', 'keikka'), kE('latka1', 'urheilu'), kE('standup1', 'standup'), kE('taide1', 'taide'), kE('fest1', 'festivaali')]) === 'keikka1,latka1,standup1,taide1,fest1', got: karjenIdt([kE('lm', 'teatteri', { soldOut: true }), kE('keikka1', 'keikka'), kE('latka1', 'urheilu'), kE('standup1', 'standup'), kE('taide1', 'taide'), kE('fest1', 'festivaali')]) },
+    { name: 'kärki: hiljaisena päivänä loppuunmyytykin täyttää, mutta viimeisenä', ok: karjenIdt([kE('lm', 'teatteri', { soldOut: true }), kE('keikka1', 'keikka')]) === 'keikka1,lm' },
     { name: 'kärki: hiljaisena päivänä kuvattomat täyttävät, isokuvainen ensin', ok: karjenIdt([kE('a', 'keikka', { image: null }), kE('b', 'keikka'), kE('c', 'yoelama', { image: null })]) === 'b,a,c' },
     { name: 'siemen: sisältää kortit JA kaikki vahvimmat (pe 18.12.2026: ilmainen pudotti viimeisen vahvimman siemenestä)', ok: (() => { const kaikki = jarj(taysi); const sie = new Set(syotteenSiemen(kaikki).map((e) => e.id)); return valitseHero(kaikki.filter((e) => !/Tietovisa/.test(e.title)), SYOTE_ENINTAAN, false).every((e) => sie.has(e.id)) && kT.every((e) => sie.has(e.id)) })() },
     { name: 'syöte: lajit vuorotellen kun vaihtoehtoja on (ke 16.12.2026: 2 lätkämatsia + 3 joulukonserttia kärjessä)', ok: vuorotteleLajit([lajiE('k1', 'keikka'), lajiE('k2', 'keikka'), lajiE('k3', 'keikka'), lajiE('u1', 'urheilu'), lajiE('t1', 'teatteri')]).map((e) => e.id).join() === 'k1,u1,k2,t1,k3' },

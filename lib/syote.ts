@@ -124,7 +124,12 @@ export function valitseKarki(vahvimmat: readonly Event[], kaikki: readonly Event
   // 17.12.2026 kärkeen nousi kolme kuvatonta korttia (klubi-ilta, panimon
   // komediaklubi) Savoyn, Tavastian ja Finlandia-talon kuvallisten iltojen
   // ohi. Laji vaihtelee vain silloin, kun vaihtoehto on oikeasti vahva.
-  const kuvalliset = vahvimmat.filter((e) => syoteKuva(e) === 'iso')
+  // LOPPUUNMYYTY EI KUULU KÄRKEEN: viisi ensimmäistä korttia ovat ehdotuksia
+  // illalle, ja ehdotus, johon ei pääse, on umpikuja. Oopperan oma kalenteri
+  // (lib/ooppera-parse, 16.12.2026) toi listaan joulukuun loppuunmyydyt
+  // Pähkinänsärkijät isolla kuvalla. Ne näkyvät syötteessä alempana
+  // merkinnällä Loppuunmyyty ja koko listassa kuten ennen.
+  const kuvalliset = vahvimmat.filter((e) => syoteKuva(e) === 'iso' && !e.soldOut)
   const karki: Event[] = []
   const lajit = new Set<string>()
   for (const e of kuvalliset.slice(0, KARJEN_IKKUNA)) {
@@ -146,14 +151,14 @@ export function valitseKarki(vahvimmat: readonly Event[], kaikki: readonly Event
   }
   // Hiljainen päivä: ensin kuvalliset lajista välittämättä, viimeisenä
   // keinona kuvattomat.
-  for (const e of [...kuvalliset, ...vahvimmat]) {
+  for (const e of [...kuvalliset, ...vahvimmat.filter((x) => !x.soldOut), ...vahvimmat]) {
     if (karki.length >= KARKI) break
     if (!karki.includes(e)) karki.push(e)
   }
 
   if (!karki.some((e) => e.isFree)) {
     const ilmaiset = kaikki
-      .filter((e) => e.isFree && syoteKuva(e) === 'iso' && !e.startTimeApprox && !tuntematonAika(e.startTime) && !isOutsideTargetAudience(e))
+      .filter((e) => e.isFree && !e.soldOut && syoteKuva(e) === 'iso' && !e.startTimeApprox && !tuntematonAika(e.startTime) && !isOutsideTargetAudience(e))
       // Viikkoja jatkunut tori ei ole vinkki ("kaikki tietävät Tuomaan
       // Markkinat", omistaja 15.12.2026): tuore ilmainen ensin.
       .sort((a, b) => Number(onKestotapahtuma(a)) - Number(onKestotapahtuma(b)) || poimintaJarjestys(a, b))
