@@ -115,7 +115,7 @@ import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPai
 import { mapAspEvent, onAllasLiveKeikka } from '../lib/allas'
 import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtumaperhe'
 import { kirjattavaAsennusPinta, asennusMuoto } from '../lib/install'
-import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
+import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
 import { ohjelmatyyppi } from '../lib/event-classify'
 import { getEventVibes } from '../lib/event-classify'
@@ -2445,6 +2445,7 @@ const varastoChecks: { name: string; ok: boolean }[] = [
   { name: 'oma kone (ei VERCEL-muuttujaa) → ei kirjoitusta', ok: varastoonSaaKirjoittaa({}) === false && varastoonSaaKirjoittaa({ NODE_ENV: 'production' }) === false },
   { name: 'Vercel → kirjoitus sallittu', ok: varastoonSaaKirjoittaa({ VERCEL: '1' }) === true },
   { name: 'tietoinen poikkeus LAHDEVARASTO_KIRJOITUS=1', ok: varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '1' }) === true && varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '0' }) === false },
+  { name: 'esikatselu: LAHDEVARASTO_OHITA_LAHTEET ohittaa vain nimetyt, tunnetut lähteet; oletuksena ei mitään', ok: ohitettavatLahteet({}).size === 0 && [...ohitettavatLahteet({ LAHDEVARASTO_OHITA_LAHTEET: 'venues, culture,olematon,' })].join() === 'venues,culture' },
 ]
 for (const c of varastoChecks) {
   if (c.ok) pass++

@@ -74,6 +74,16 @@ export const TAULU = 'lahdevarasto'
 export function varastoonSaaKirjoittaa(env: Record<string, string | undefined> = process.env): boolean {
   return !!env.VERCEL || env.LAHDEVARASTO_KIRJOITUS === '1'
 }
+
+/** Lähteet, joiden varastopalat ohitetaan ja haetaan aina suoraan reitistä:
+ *  LAHDEVARASTO_OHITA_LAHTEET=venues,culture. Paikallista esikatselua varten:
+ *  kun lähteen koodia on muutettu, varasto näyttäisi yhä tuotannon vanhan
+ *  muodon, eikä muutosta näkisi sovelluksessa ennen julkaisua. Muut lähteet
+ *  tulevat varastosta, joten sivu pysyy nopeana. Tuntemattomat nimet ohitetaan. */
+export function ohitettavatLahteet(env: Record<string, string | undefined> = process.env): Set<string> {
+  const nimet = (env.LAHDEVARASTO_OHITA_LAHTEET ?? '').split(',').map((n) => n.trim()).filter(Boolean)
+  return new Set(nimet.filter((n) => (ULKOISET_LAHTEET as readonly string[]).includes(n)))
+}
 export const PALAN_PITUUS_PV = 10
 /** Kuinka pitkälle rakentaja kokoaa: haun 'search'-ikkuna on 90 pv. */
 export const HORISONTTI_PV = 92
@@ -376,6 +386,7 @@ export async function haeUlkoisetLahteet(o: { origin: string; start: string; end
   if ('rivit' in luettu) for (const r of luettu.rivit) varastossa.set(avain(r.lahde, r.alku), r)
   const kaytetty = 'rivit' in luettu
 
+  const ohitettavat = ohitettavatLahteet()
   const tulokset = new Map<string, { ok: boolean; events: Event[] }>()
   const meta: VarastoMeta = { kaytetty, luettu: 0, puuttui: 0, vanhinMin: null, ...('virhe' in luettu ? { virhe: luettu.virhe } : {}) }
   const kirjoitettavat: LahdepalaRivi[] = []
@@ -386,7 +397,7 @@ export async function haeUlkoisetLahteet(o: { origin: string; start: string; end
     const puuttuvat: string[] = []
     for (const alku of palat) {
       const r = varastossa.get(avain(lahde, alku))
-      if (r && kelpaaLukuun(r, nyt, tanaan, alku)) {
+      if (r && !ohitettavat.has(lahde) && kelpaaLukuun(r, nyt, tanaan, alku)) {
         meta.luettu++
         const ikaMin = Math.round((nyt.getTime() - new Date(r.haettu!).getTime()) / MIN_MS)
         if (meta.vanhinMin === null || ikaMin > meta.vanhinMin) meta.vanhinMin = ikaMin
