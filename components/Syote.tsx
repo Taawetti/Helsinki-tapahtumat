@@ -133,7 +133,7 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
         return (
           <div key={k.e.id}>
             <SyoteKortti event={k.e} kuva={k.kuva} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva || huomisenPuolella} kuvatOdottavat={kuvatOdottavat} />
-            {valiin && i === VALIIN_JALKEEN - 1 && <div className="pb-7">{valiin}</div>}
+            {valiin && i === VALIIN_JALKEEN - 1 && <div className="syote-kortti">{valiin}</div>}
           </div>
         )
       })}
@@ -180,7 +180,7 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
     : ''
 
   return (
-    <article className="pb-7">
+    <article className="syote-kortti">
       <div className="flex items-center gap-2.5 py-2.5">
         <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{kooste.emoji}</div>
         <div className="min-w-0">

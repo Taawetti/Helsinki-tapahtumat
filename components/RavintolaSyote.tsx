@@ -125,7 +125,7 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
   const osoite = [r.address, etaisyys].filter(Boolean).join(' · ')
 
   return (
-    <article className="pb-7">
+    <article className="syote-kortti">
       {/* Laji ja alue */}
       <div onClick={avaa} className="flex items-center gap-2.5 py-2.5 cursor-pointer">
         <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{laji.emoji}</div>
@@ -205,7 +205,7 @@ function RavintolaKooste({ kooste, tieto, onAvaa }: {
   const { t } = useLanguage()
   const kuvat = kooste.kuvat.map((u) => httpsKuva(u)).filter((u): u is string => !!u)
   return (
-    <article className="pb-7">
+    <article className="syote-kortti">
       <div className="flex items-center gap-2.5 py-2.5">
         <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{tieto.emoji}</div>
         <div className="min-w-0">

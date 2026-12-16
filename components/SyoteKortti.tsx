@@ -1,7 +1,7 @@
 'use client'
 
 // Syötteen kortti (puhelimen etusivu). Sama rakenne jokaisella tapahtumalla:
-// paikka → kuva-alue → sydän ja pääpainike → kellonaika, otsikko, paikka,
+// paikka → kuva-alue → sydän ja pääpainike → kellonaika, otsikko,
 // kuvaus. Vain kuva-alue vaihtelee (lib/syote SyoteKuva):
 //   iso   = kuva täyttää alueen (4:3)
 //   pieni = kuva omassa koossaan matalammalla alueella (2:1) sumennetun
@@ -124,7 +124,7 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
   const liput = canBuyTickets(e) && e.ticketUrl ? (affiliateUrl(e.ticketUrl) || e.ticketUrl) : null
 
   return (
-    <article className="pb-7">
+    <article className="syote-kortti">
       {/* Paikka ja laji */}
       <div onClick={avaa} className="flex items-center gap-2.5 py-2.5 cursor-pointer">
         <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[17px] font-black tarinarengas">
@@ -226,8 +226,11 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
             {e.title}
           </Link>
         </h2>
-        {paikka && <p className="text-[17px] font-semibold truncate" style={{ color: 'rgba(255,255,255,.62)' }}>📍 {paikka}</p>}
-        {kuvaus && <p className="text-[16px] mt-2 line-clamp-2" style={{ color: 'rgba(255,255,255,.78)', lineHeight: 1.4 }}>{kuvaus}</p>}
+        {/* Paikan nimi EI toistu otsikon alla: se on jo kortin yläreunassa
+            renkaan vieressä. Toisto pidensi tekstiosaa, ja käyttäjän mukaan
+            oli sekavaa, mitä tapahtumaa katsoo (omistaja 16.12.2026). Kuvaus
+            on himmeämpi kuin otsikko, jotta otsikko on kortin pääasia. */}
+        {kuvaus && <p className="text-[16px] mt-1.5 line-clamp-2" style={{ color: 'rgba(255,255,255,.6)', lineHeight: 1.4 }}>{kuvaus}</p>}
       </div>
     </article>
   )

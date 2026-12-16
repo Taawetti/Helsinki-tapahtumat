@@ -140,6 +140,17 @@
   }
 }
 
+/* SYÖTEKORTIN RAJA. Käyttäjäpalaute 16.12.2026: "tuntuu vähän sekavalta,
+   mitä tapahtumaa katsoo". Edellisen kortin kuvaus ja seuraavan kortin
+   paikkarivi olivat 40 px:n päässä toisistaan ilman rajaa, joten paikkarivi
+   lukeutui edellisen tapahtuman jatkoksi. Nyt kortin alla on ohut viiva ja
+   viivan molemmin puolin selvä väli. */
+.syote-kortti {
+  padding-bottom: 26px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+}
+
 /* Paikan tai lajin ympyrä syötekortin yläreunassa. Oletuksena täytetty
    korostusvärillä; puhelimen teemassa ohut rengas (ks. yllä). */
 .tarinarengas {
