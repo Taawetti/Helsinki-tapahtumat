@@ -23,6 +23,7 @@ import { DUR_H, TRAVEL_BUFFER_H } from './group-scheduler'
 import { helsinkiDateOf, helsinkiMinutesOfDay } from './helsinki-time'
 import { addDays } from './arvo-ilta'
 import { tuntematonAika } from './utils'
+import { KEITTIOLAJIT, BAARILAJIT, matchesSubCat } from './ravintolalajit'
 
 /** Tapahtuman alkamishetki desimaalitunteina Helsingin aikaa, tai null kun
  *  lähde ei kerro kellonaikaa. */
@@ -81,21 +82,57 @@ export const EHDOTUKSIA_ENINTAAN = 20
  *  - Auki valittuna hetkenä. Paikka, jonka aukioloja ei tunneta, kelpaa vain
  *    täytteeksi, jos varmasti auki olevia on alle viisi.
  *  - Lähellä ankkuria (yleensä tapahtumapaikka): enintään 15 min kävely.
- *    Ilman ankkuria koko kaupungista.
+ *    Ilman ankkuria koko kaupungista. Kauempana olevat saa erikseen
+ *    (kauempanaPoolista), näkymä näyttää ne lähellä olevien alla.
  *  - Järjestys: arvosana, josta kävelymatka vähentää (10 min = 0,3 tähteä).
  *    Vähän arvosteltu paikka ei nouse kärkeen pelkällä viiden tähden
  *    keskiarvolla: alle 30 arvostelun paikat jäävät pois.
+ *  - Keittiö (vain 'ruoka'): rajaa ehdot täyttävät paikat yhteen keittiöön
+ *    ENNEN 20 rivin kattoa, ks. paikkaPooli.
  *
  *  @param o.hetki  hetki, jolloin paikan pitää olla auki */
-export function ehdotaPaikat(restaurants: readonly Restaurant[], o: {
+export function ehdotaPaikat(restaurants: readonly Restaurant[], o: PaikkaEhdot & { keittio?: string | null }): PaikkaEhdotus[] {
+  return ehdotaPoolista(paikkaPooli(restaurants, o), o.keittio)
+}
+
+export interface PaikkaEhdot {
   laji: 'ruoka' | 'kahvi' | 'drinkit'
   hetki: Date
   lahella?: { lat?: number; lon?: number } | null
   ohita?: ReadonlySet<string>
-}): PaikkaEhdotus[] {
+}
+
+export interface PooliRivi extends PaikkaEhdotus {
+  /** true = varmasti auki valittuna hetkenä, false = aukioloja ei tunneta. */
+  auki: boolean
+  pisteet: number
+  /** Yli 15 min kävely ankkurista: näytetään otsikon "Kauempana" alla. */
+  kaukana: boolean
+}
+
+// ── Ravintolalistan keittiörivi ─────────────────────────────────────────────
+//
+// Lista näyttää 20 parasta, mutta ehdot täyttäviä ravintoloita on keskustassa
+// kymmenkertainen määrä (mitattu 16.12.2026: Tavastian lähellä 208,
+// Kulttuuritalon 63, Malmitalon 8). Ilman rajausta pizzaa tai sushia haluava
+// näki vain sen, mitä 20 parhaan joukkoon sattui osumaan. Keittiörivi toimii
+// kuten tapahtumalistan lajirivi: näkyvissä ovat VAIN keittiöt, joita poolissa
+// on, ja valinta hakee KOKO poolista, ei 20 rivin listasta.
+
+// KAUEMPANA (omistaja 17.12.2026: "mikä tämä juttu on että ravintolat ym.
+// pitää olla lähellä tapahtumapaikkaa"). Raja 15 min kävely PIILOTTI kaikki
+// muut paikat: toisella puolella kaupunkia olevaa ravintolaa ei voinut valita
+// listasta lainkaan. Nyt lähellä olevat ovat ensin ja muut niiden alla
+// otsikon "Kauempana" alla (kauempanaPoolista), samalla pisteytyksellä.
+// Pisteissä kävelymatka painaa (10 min = 0,3 tähteä), joten kauempana olevista
+// kärkeen nousevat lähimmät hyvät, eivät toisen kunnan viiden tähden paikat.
+
+/** Kaikki ehdot täyttävät paikat ilman rivikattoa ja järjestystä: lähellä
+ *  olevat ja kauempana olevat (kaukana-lippu). */
+export function paikkaPooli(restaurants: readonly Restaurant[], o: PaikkaEhdot): PooliRivi[] {
   const tyypit: Restaurant['type'][] = o.laji === 'ruoka' ? ['ravintola'] : o.laji === 'kahvi' ? ['kahvila'] : ['baari', 'yokerho']
   const ankkuri = o.lahella && o.lahella.lat != null && o.lahella.lon != null ? o.lahella : null
-  const ehdokkaat: (PaikkaEhdotus & { auki: boolean; pisteet: number })[] = []
+  const pooli: PooliRivi[] = []
   for (const r of restaurants) {
     if (!tyypit.includes(r.type) || o.ohita?.has(r.id)) continue
     if (r.lat == null || r.lon == null) continue
@@ -104,12 +141,57 @@ export function ehdotaPaikat(restaurants: readonly Restaurant[], o: {
     if (auki === false) continue
     // walkMinutesBetween palauttaa undefined samassa korttelissa (alle 150 m).
     const kavelyMin = ankkuri ? walkMinutesBetween(ankkuri, r) : undefined
-    if (kavelyMin !== undefined && kavelyMin > EHDOTUS_KAVELY_MAX) continue
-    ehdokkaat.push({ r, kavelyMin, auki: auki === true, pisteet: (r.googleRating ?? 0) - (kavelyMin ?? 0) * 0.03 })
+    const kaukana = kavelyMin !== undefined && kavelyMin > EHDOTUS_KAVELY_MAX
+    pooli.push({ r, kavelyMin, auki: auki === true, kaukana, pisteet: (r.googleRating ?? 0) - (kavelyMin ?? 0) * 0.03 })
   }
-  const jarj = (l: typeof ehdokkaat) => l.sort((a, b) => b.pisteet - a.pisteet || (b.r.reviewCount ?? 0) - (a.r.reviewCount ?? 0))
-  const varmat = jarj(ehdokkaat.filter((e) => e.auki))
-  const lista = varmat.length >= 5 ? varmat : [...varmat, ...jarj(ehdokkaat.filter((e) => !e.auki))]
+  return pooli
+}
+
+/** Keittiöt, joita poolissa on, Ravintolat-välilehden lajijärjestyksessä
+ *  (lib/ravintolalajit KEITTIOLAJIT). Mukaan lasketaan myös kauempana olevat
+ *  ja paikat, joiden aukioloja ei tunneta: valittu keittiö ei silloin koskaan
+ *  näytä tyhjää (jos lähellä ei ole meksikolaista, se löytyy Kauempana-
+ *  otsikon alta). */
+export function poolinKeittiot(pooli: readonly PooliRivi[]): string[] {
+  const on = new Set<string>()
+  for (const e of pooli) for (const k of e.r.cuisineCategories ?? []) on.add(k)
+  return KEITTIOLAJIT.filter((k) => on.has(k.id)).map((k) => k.id)
+}
+
+/** Baarilajit (Cocktail, Olut, Pubit ...), joita poolissa on, Ravintolat-
+ *  välilehden järjestyksessä. Rivi tuli suunnitelmasivulle vasta, kun omistaja
+ *  oli käynyt 150 arvostelluimman baarin lajit läpi (17.12.2026): sitä ennen
+ *  530 baarista vain 100 oli missään lajissa. */
+export function poolinBaarilajit(pooli: readonly PooliRivi[]): string[] {
+  return BAARILAJIT.filter((c) => pooli.some((e) => matchesSubCat(e.r, 'baarit', c.id))).map((c) => c.id)
+}
+
+/** Rajaus baarilajiin: sama sääntö kuin Ravintolat-välilehden listassa. */
+export const baarilajiOsuu = (laji: string) => (r: Restaurant): boolean => matchesSubCat(r, 'baarit', laji)
+
+/** Listan rajaus: keittiön tunnus (r.cuisineCategories) tai oma ehto. */
+export type PaikkaRajaus = string | null | undefined | ((r: Restaurant) => boolean)
+
+/** Poolin parhaat LÄHELLÄ olevat rivit, valinnaisesti yhdestä keittiöstä.
+ *  Sääntö "aukioloja tuntematon vain täytteeksi" lasketaan rajauksen JÄLKEEN:
+ *  jos auki olevia pizzerioita on kaksi, tuntemattomat täyttävät pizzalistan,
+ *  vaikka koko listassa niitä ei näytettäisi. */
+export function ehdotaPoolista(pooli: readonly PooliRivi[], keittio?: PaikkaRajaus): PaikkaEhdotus[] {
+  return parhaat(pooli.filter((e) => !e.kaukana), keittio)
+}
+
+/** Kauempana olevat (yli 15 min kävely), sama sääntö ja sama rivikatto.
+ *  Ilman ankkuria tyhjä: silloin koko kaupunki on jo päälistassa. */
+export function kauempanaPoolista(pooli: readonly PooliRivi[], keittio?: PaikkaRajaus): PaikkaEhdotus[] {
+  return parhaat(pooli.filter((e) => e.kaukana), keittio)
+}
+
+function parhaat(pooli: readonly PooliRivi[], rajaus?: PaikkaRajaus): PaikkaEhdotus[] {
+  const osuu = typeof rajaus === 'function' ? rajaus : rajaus ? (r: Restaurant) => (r.cuisineCategories ?? []).includes(rajaus) : null
+  const rajattu = osuu ? pooli.filter((e) => osuu(e.r)) : pooli
+  const jarj = (l: PooliRivi[]) => l.sort((a, b) => b.pisteet - a.pisteet || (b.r.reviewCount ?? 0) - (a.r.reviewCount ?? 0))
+  const varmat = jarj(rajattu.filter((e) => e.auki))
+  const lista = varmat.length >= 5 ? varmat : [...varmat, ...jarj(rajattu.filter((e) => !e.auki))]
   return lista.slice(0, EHDOTUKSIA_ENINTAAN).map(({ r, kavelyMin }) => ({ r, kavelyMin }))
 }
 

@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { MapPin, Globe, Phone, Navigation, Map as MapIcon, X, Clock } from 'lucide-react'
 import type { Restaurant } from '@/lib/types'
 import type { TranslationKey } from '@/lib/i18n'
-import { SUB_TO_DB } from '@/lib/restaurant-subcats'
+import { SUB_CATS, matchesSubCat, type RestType } from '@/lib/ravintolalajit'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { isOpenNow, getTodayHours, helsinkiNow, openIntervalsForDate } from '@/lib/opening-hours'
 import { poimiPoydat, aukioloTieto, type PoimintaSlot } from '@/lib/poyta-poiminnat'
@@ -38,7 +38,6 @@ type RestItem = Restaurant | ChainGroup
 
 const PRICE_LABELS = ['', '€', '€€', '€€€', '€€€€']
 
-type RestType = 'ruokapaikat' | 'kahvilat' | 'baarit' | 'yokerhot'
 
 const TYPE_TABS: { id: RestType; tKey: TranslationKey; emoji: string; dbType: Restaurant['type'] | null }[] = [
   { id: 'ruokapaikat', tKey: 'restaurants.tab_food',  emoji: '🍽', dbType: 'ravintola' },
@@ -47,55 +46,6 @@ const TYPE_TABS: { id: RestType; tKey: TranslationKey; emoji: string; dbType: Re
   { id: 'yokerhot',    tKey: 'restaurants.tab_clubs', emoji: '🌃', dbType: 'yokerho'   },
 ]
 
-const SUB_CATS: Record<RestType, { id: string; tKey: TranslationKey; emoji: string }[]> = {
-  // Järjestys on myös NÄKYVYYSJÄRJESTYS: kategorialaatoista näytetään
-  // oletuksena 8 ensimmäistä (etusivun kaava), loput avautuvat napista.
-  // Kasvis POISTETTU 3.9.2026 (omistaja; mitattu: kategoriassa oli tasan
-  // 1 ravintola) — lähi-itä nostettiin kärkeen sen tilalle (31 paikkaa).
-  ruokapaikat: [
-    // Suosituimmat ja Michelin ovat KATEGORIOITA (omistaja 3.9.2026):
-    // laskeutumissivun 60 kortin seinä muuttui laataksi, ja Michelin on oma
-    // hakuaikomuksensa (29 paikkaa: 6 tähteä, 3 Bib, 20 oppaassa — mitattu).
-    { id: 'suosituimmat',   tKey: 'restaurants.most_popular', emoji: '⭐' },
-    { id: 'michelin',       tKey: 'restaurants.cat_michelin', emoji: '🏵️' },
-    { id: 'japanese',       tKey: 'cuisine.japanese',       emoji: '🍣' },
-    { id: 'pizza',          tKey: 'cuisine.pizza',          emoji: '🍕' },
-    { id: 'italian',        tKey: 'cuisine.italian',        emoji: '🍝' },
-    { id: 'asian',          tKey: 'cuisine.asian',          emoji: '🍜' },
-    { id: 'middle_eastern', tKey: 'cuisine.middle_eastern', emoji: '🧆' },
-    { id: 'awarded',        tKey: 'cuisine.awarded',        emoji: '🏆' },
-    { id: 'nordisk',        tKey: 'cuisine.nordisk',        emoji: '🇫🇮' },
-    { id: 'burger',         tKey: 'cuisine.burger',         emoji: '🍔' },
-    { id: 'seafood',        tKey: 'cuisine.seafood',        emoji: '🐟' },
-    { id: 'steak',          tKey: 'cuisine.steak',          emoji: '🥩' },
-    { id: 'indian',         tKey: 'cuisine.indian',         emoji: '🍛' },
-    { id: 'mexican',        tKey: 'cuisine.mexican',        emoji: '🌮' },
-    { id: 'african',        tKey: 'cuisine.african',        emoji: '🌍' },
-  ],
-  kahvilat: [
-    { id: 'suosituimmat', tKey: 'restaurants.most_popular',     emoji: '⭐' },
-    { id: 'klassikot',    tKey: 'restaurants.sub_klassikot',    emoji: '🎩' },
-    { id: 'ranskalaiset', tKey: 'restaurants.sub_ranskalaiset', emoji: '🥖' },
-    { id: 'boheemit',     tKey: 'restaurants.sub_boheemit',     emoji: '📖' },
-    { id: 'erikois',      tKey: 'restaurants.sub_erikois',      emoji: '☕' },
-    { id: 'paahtimo',     tKey: 'restaurants.sub_paahtimo',     emoji: '🔥' },
-    { id: 'brunssi',      tKey: 'restaurants.sub_brunssi',      emoji: '🥐' },
-  ],
-  baarit: [
-    { id: 'suosituimmat', tKey: 'restaurants.most_popular', emoji: '⭐' },
-    { id: 'cocktail', tKey: 'restaurants.sub_cocktail', emoji: '🍸' },
-    { id: 'olut',     tKey: 'restaurants.sub_olut',     emoji: '🍺' },
-    { id: 'viini',    tKey: 'restaurants.sub_viini',    emoji: '🍷' },
-    { id: 'urheilu',  tKey: 'restaurants.sub_urheilu',  emoji: '🏟' },
-  ],
-  yokerhot: [
-    { id: 'suosituimmat', tKey: 'restaurants.most_popular', emoji: '⭐' },
-    { id: 'klubi',   tKey: 'restaurants.sub_klubi',   emoji: '🎉' },
-    { id: 'karaoke', tKey: 'restaurants.sub_karaoke', emoji: '🎤' },
-    { id: 'tekno',   tKey: 'restaurants.sub_tekno',   emoji: '🎧' },
-    { id: 'katto',   tKey: 'restaurants.sub_katto',   emoji: '🌃' },
-  ],
-}
 
 // ── Helpers ───────────────────────────────────────────────
 
@@ -219,64 +169,6 @@ function formatOpeningHoursHuman(raw: string, t: (key: TranslationKey) => string
     .join(', ')
 }
 
-// Sub-category IDs differ between UI and Supabase for some baarit keys
-
-
-// Name-based overrides that are always definitive regardless of subCategories
-const NAME_OVERRIDES: Record<string, RegExp> = {
-  karaoke: /karaoke/i,
-  tekno:   /tekno|techno/i,
-  klubi:   /klubi|nightclub/i,
-}
-
-function matchesSubCat(r: Restaurant, restType: RestType, sub: string): boolean {
-  if (sub === 'all') return true
-  // Suosituimmat on kaikkien tyyppien kategoria: koko pooli, kuratointi on
-  // järjestys + katkaisu (TOP_PICKS) selausnäkymässä.
-  if (sub === 'suosituimmat') return true
-
-  // ruokapaikat uses cuisine categories — no change needed
-  if (restType === 'ruokapaikat') {
-    if (sub === 'awarded') return !!r.featured
-    // Suosituimmat: koko pooli — kuratointi on järjestys + katkaisu (TOP_PICKS).
-    if (sub === 'suosituimmat') return true
-    // Michelin: oppaan paikat — tähdet, Bib Gourmand, Green tai valikoima.
-    if (sub === 'michelin') return !!(r.michelinStars || r.bibGourmand || r.greenMichelin || r.michelinRecommended)
-    return r.cuisineCategories.includes(sub)
-  }
-
-  const name = r.name.toLowerCase()
-
-  // Name-based overrides always win — "Karaoke Bar X" is always karaoke
-  if (NAME_OVERRIDES[sub]?.test(name)) return true
-
-  // Supabase sub_categories is authoritative when present
-  const dbKey = SUB_TO_DB[sub] ?? sub
-  if (r.subCategories && r.subCategories.length > 0) {
-    return r.subCategories.includes(dbKey)
-  }
-
-  // Fallback text matching for venues not yet enriched
-  const text = `${name} ${r.description}`.toLowerCase()
-  if (restType === 'kahvilat') {
-    if (sub === 'klassikot') return /klassikko|perintei|1\d{3}|vanha|café fa/.test(text)
-    if (sub === 'ranskalaiset') return /ranskala|croque|baguette|patisserie|pâtisserie/.test(text)
-    if (sub === 'boheemit') return /boheemi|kirjasto|kirja|luova|indie|alternative/.test(text)
-    if (sub === 'erikois') return /specialty|specialt|single.origin|pour.over|v60|aeropress/.test(text)
-    if (sub === 'paahtimo') return /paahtim|roastery|paahto/.test(text)
-    if (sub === 'brunssi') return /brunssi|brunch/.test(text)
-  }
-  if (restType === 'baarit') {
-    if (sub === 'cocktail') return /cocktail|drinkki|mixolog/.test(text) || r.cuisineCategories.includes('cocktail')
-    if (sub === 'olut') return /olut|craft.beer|ipa|lager|ale|pint|taproom/.test(text) || r.cuisineCategories.includes('craft_beer')
-    if (sub === 'viini') return /viini|wine|viinikellari|vinoteca/.test(text)
-    if (sub === 'urheilu') return /sport|urheilu|hockey|futis|liiga/.test(text)
-  }
-  if (restType === 'yokerhot') {
-    if (sub === 'katto') return /katto|roof|sky/.test(text)
-  }
-  return false
-}
 
 // ── "Pöydät nyt" — kellonaikaan sidotut päiväpoiminnat ────────────────────
 // Ravintolasivu oli hakemisto: sama ruudukko aamulla ja illalla, eikä mikään
@@ -875,7 +767,7 @@ const GRID_TINTS: Record<string, string> = {
   seafood: '95,150,255', steak: '255,107,107', indian: '232,150,106', mexican: '232,192,106',
   middle_eastern: '175,130,255', african: '232,150,106',
   klassikot: '232,192,106', ranskalaiset: '175,130,255', boheemit: '95,217,166', erikois: '95,150,255', paahtimo: '255,107,107', brunssi: '232,192,106',
-  cocktail: '175,130,255', olut: '232,192,106', viini: '255,107,107', urheilu: '95,150,255',
+  cocktail: '175,130,255', olut: '232,192,106', pubi: '95,217,166', viini: '255,107,107', urheilu: '95,150,255',
   klubi: '175,130,255', karaoke: '255,107,107', tekno: '95,150,255', katto: '95,217,166',
 }
 
@@ -1801,7 +1693,9 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
                 16.12.2026: "kategorioita on ehkä liikaa ... tästä tulee ehkä
                 ähky"). Järjestys on SUB_CATS-listan. Avattu lista pysyy auki
                 käynnin ajan. */}
-            <div className="grid grid-cols-3 gap-2.5">
+            {/* Neljä laattaa (kahvilat) kahteen sarakkeeseen: kolmella
+                sarakkeella neljäs jäi yksin omalle rivilleen. */}
+            <div className={`grid gap-2.5 ${SUB_CATS[restType].length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {(kaikkiLajit ? SUB_CATS[restType] : SUB_CATS[restType].slice(0, RAVINTOLALAJEJA_NAKYVISSA)).map((cat) => (
                 <button key={cat.id} type="button" onClick={() => avaaKategoria(cat.id, 'arkki')}
                   className="flex flex-col items-center justify-center gap-2 min-h-[92px] rounded-[16px] py-3 px-1 active:scale-95 transition-transform"

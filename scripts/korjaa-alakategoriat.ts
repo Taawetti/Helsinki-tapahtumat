@@ -88,7 +88,12 @@ interface Rivi {
 
   let muutettu = 0, ennallaan = 0, virhe = 0
   const jakauma: Record<string, number> = {}
+  // Omistajan käsin hyväksymät leimat (data/baarilajit-hyvaksytyt.json,
+  // 17.12.2026) ohitetaan: niillä ei ole tekstitodistetta nimessä (Kuikka on
+  // olutbaari, Roskapankki pubi), ja tämä ajo poistaisi ne.
+  const hyvaksytyt = new Set((JSON.parse(readFileSync('data/baarilajit-hyvaksytyt.json', 'utf8')) as { muutokset: { avain: string }[] }).muutokset.map((m) => m.avain))
   for (const r of rivit) {
+    if (hyvaksytyt.has(r.venue_key)) { ennallaan++; continue }
     const vanhat = Array.isArray(r.sub_categories) ? r.sub_categories : []
     const teksti = [r.venue_key, r.cat ?? '', ...(r.cats ?? [])].join(' ')
     const sailyvat = vanhat.filter((s) => !KAIKKI_SUBIT.includes(s))

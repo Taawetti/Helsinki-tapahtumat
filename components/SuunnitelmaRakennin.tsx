@@ -13,18 +13,22 @@
 // mukaan (lib/syote rakennaSeuraavaksi): ei kirjastojen kielikahviloita.
 // Lajirivistä valittu laji näyttää kaikki sen lajin tapahtumat siltä päivältä.
 // Ravintolat ovat lähellä illan tapahtumaa ja auki silloin, kun sinne ehtisi
-// syömään.
+// syömään. Ravintolalistassa on samanlainen keittiörivi (pizza, japanilainen
+// ...): vain keittiöt, joita on tarjolla, ja valinta hakee kaikista ehdot
+// täyttävistä ravintoloista, ei vain listan 20 parhaasta. Yli 15 min kävelyn
+// päässä olevat paikat ovat listan lopussa otsikon "Kauempana" alla.
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { Event, Restaurant } from '@/lib/types'
 import {
   lisaaAskelKohtaan, tapahtumaAskel, ravintolaAskel, omaAskel, askeleenKesto, kloTunneiksi, tunnitKloksi,
   type Suunnitelma, type SovitettuAskel,
 } from '@/lib/suunnitelma'
 import {
-  alkuTunti, tapahtumanKohta, aikaEnnen, ehdotaPaikat, paaTapahtuma, paivanTapahtumat, KAHVILAN_KESTO_H,
+  alkuTunti, tapahtumanKohta, aikaEnnen, paikkaPooli, poolinKeittiot, poolinBaarilajit, baarilajiOsuu, ehdotaPoolista, kauempanaPoolista, paaTapahtuma, paivanTapahtumat, KAHVILAN_KESTO_H,
   tapahtumaLajit, lajinTapahtumat, LAJI_ILMAINEN,
 } from '@/lib/suunnitelma-rakennin'
+import { KEITTIOLAJIT, BAARILAJIT } from '@/lib/ravintolalajit'
 import { VIBES } from '@/lib/types'
 import type { TranslationKey } from '@/lib/i18n'
 import { rakennaSeuraavaksi } from '@/lib/syote'
@@ -200,6 +204,8 @@ const kelloksi = (paiva: string, h: number) => {
 export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva, nyt, onOmaLisatty, onSiirryOsioon, onVaihdaPaiva }: SheetProps) {
   /** Tapahtumalistan valittu laji; null = syötteen oma valikoima. */
   const [laji, setLaji] = useState<string | null>(null)
+  /** Ravintolalistan valittu keittiö; null = kaikki. */
+  const [keittio, setKeittio] = useState<string | null>(null)
   const { t, lang } = useLanguage()
   const kieli = lang === 'en' ? 'en' : 'fi'
   const tanaan = paiva === helsinkiToday()
@@ -263,18 +269,33 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
     return loppuun(tanaan ? Math.max(seuraavaTasavartti, 17) : 21, DUR_H.drinks)
   }, [vaihe, suunnitelma.askeleet, sovitetut, tanaan, nytTunti])
 
-  const paikkaRivit = useMemo(() => {
+  const pooli = useMemo(() => {
     if (!paikkaVaihe || ravintolat.tila !== 'valmis') return []
-    return ehdotaPaikat(ravintolat.data, {
+    return paikkaPooli(ravintolat.data, {
       laji: vaihe === 'baari' ? 'drinkit' : vaihe === 'kahvila' ? 'kahvi' : 'ruoka',
       hetki: kelloksi(paiva, paikkaSuunta.klo),
       lahella: paikkaSuunta.lahella,
       ohita: mukana,
     })
   }, [paikkaVaihe, ravintolat, vaihe, paiva, paikkaSuunta, mukana])
+  // Lajirivi ravintoloille (keittiöt) ja baareille (Cocktail, Olut, Pubit ...;
+  // 17.12.2026, kun omistaja oli käynyt baarien lajit läpi). Kahviloilla ei
+  // ole vielä luotettavia lajeja. Rivi näkyy vasta kun valittavaa on: yksi
+  // laji olisi sama lista kuin Kaikki.
+  const keittiot = useMemo(() => {
+    const k = vaihe === 'ravintola' ? poolinKeittiot(pooli) : vaihe === 'baari' ? poolinBaarilajit(pooli) : []
+    return k.length >= 2 ? k : []
+  }, [vaihe, pooli])
+  const valittuKeittio = keittio && keittiot.includes(keittio) ? keittio : null
+  // Yli 15 min kävelyn päässä olevat: lähellä olevien alla otsikolla
+  // "Kauempana", jotta mikään paikka ei jää piiloon (omistaja 17.12.2026).
+  const [paikkaRivit, kaukaRivit] = useMemo(() => {
+    const rajaus = valittuKeittio && vaihe === 'baari' ? baarilajiOsuu(valittuKeittio) : valittuKeittio
+    return [ehdotaPoolista(pooli, rajaus), kauempanaPoolista(pooli, rajaus)]
+  }, [pooli, valittuKeittio, vaihe])
 
   const avaa = (v: LisaaVaihe) => { track('category', { surface: PINTA, label: `lisaa:${v}` }); onVaihe(v) }
-  const sulje = () => { setLaji(null); onVaihe(null) }
+  const sulje = () => { setLaji(null); setKeittio(null); onVaihe(null) }
 
   function lisaaTapahtuma(e: Event) {
     lisaaAskelKohtaan(tapahtumaAskel(e), tapahtumanKohta(suunnitelma.askeleet, e.startTime), { paiva, pinta: PINTA })
@@ -310,6 +331,11 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
     <span aria-hidden className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-[22px] font-black text-white"
       style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>+</span>
   )
+  const lappu = 'shrink-0 h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap'
+  const lappuTyyli = (on: boolean) => on
+    ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+    : { background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.1)', color: 'rgba(var(--vasta-rgb),.85)' }
+  const lappurivi = 'flex gap-2 overflow-x-auto -mx-4 px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
   const tila = (teksti: string) => <p className="py-10 text-center text-[16px] font-semibold" style={{ color: 'rgba(var(--vasta-rgb),.62)' }}>{teksti}</p>
   const linkki = (teksti: string, osio: 'discover' | 'restaurants') => onSiirryOsioon && (
     <button type="button" onClick={() => { sulje(); onSiirryOsioon(osio) }}
@@ -341,7 +367,7 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
               <>
                 {/* Lajirivi: vain lajit, joissa on tapahtumia tälle päivälle. */}
                 {lajit.length > 0 && (
-                  <div className="flex gap-2 overflow-x-auto -mx-4 px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className={lappurivi}>
                     {[null, ...lajit].map((id) => {
                       const on = valittuLaji === id
                       const v = VIBES.find((x) => x.id === id)
@@ -349,10 +375,7 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
                       return (
                         <button key={id ?? 'kaikki'} type="button" aria-pressed={on}
                           onClick={() => { setLaji(id); if (id) track('category', { surface: PINTA, label: `laji:${id}` }) }}
-                          className="shrink-0 h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap"
-                          style={on
-                            ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
-                            : { background: 'rgba(var(--vasta-rgb),.06)', border: '1px solid rgba(var(--vasta-rgb),.1)', color: 'rgba(var(--vasta-rgb),.85)' }}>
+                          className={lappu} style={lappuTyyli(on)}>
                           {nimi}
                         </button>
                       )
@@ -400,13 +423,40 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
             : ravintolat.tila === 'virhe' ? tila(t('plan.list_error'))
             : (
               <>
-                {paikkaRivit.length === 0 && tila(t('plan.no_places'))}
-                {paikkaRivit.map(({ r, kavelyMin }) => {
+                {/* Keittiörivi: vain keittiöt, joita on juuri silloin auki (tai
+                    aukiolot tuntemattomia), lähellä tai kauempana. */}
+                {keittiot.length > 0 && (
+                  <div className={lappurivi}>
+                    {[null, ...keittiot].map((id) => {
+                      const on = valittuKeittio === id
+                      const k = (vaihe === 'baari' ? BAARILAJIT : KEITTIOLAJIT).find((x) => x.id === id)
+                      return (
+                        <button key={id ?? 'kaikki'} type="button" aria-pressed={on}
+                          onClick={() => { setKeittio(id); if (id) track('category', { surface: PINTA, label: `${vaihe === 'baari' ? 'baarilaji' : 'keittio'}:${id}` }) }}
+                          className={lappu} style={lappuTyyli(on)}>
+                          {k ? `${k.emoji} ${t(k.tKey)}` : t('common.all')}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {paikkaRivit.length === 0 && kaukaRivit.length === 0 && tila(t('plan.no_places'))}
+                {[...paikkaRivit.map((e) => ({ ...e, kaukana: false })), ...kaukaRivit.map((e) => ({ ...e, kaukana: true }))].map(({ r, kavelyMin, kaukana }, i) => {
                   const kuva = httpsKuva(r.image)
                   const arvosana = r.googleRating ? `⭐ ${r.googleRating.toFixed(1).replace('.', kieli === 'en' ? '.' : ',')}` : ''
-                  const matka = paikkaSuunta.lahella ? (kavelyMin !== undefined ? t('plan.walk_min').replace('{n}', String(kavelyMin)) : t('plan.walk_next')) : ''
+                  // Kauempana olevalle matka kilometreinä (kävelyarviosta 5 km/h):
+                  // "78 min kävely" ei ole tieto, jonka perusteella valitaan.
+                  const km = kaukana && kavelyMin !== undefined ? ((kavelyMin / 60) * 5).toFixed(1).replace('.', kieli === 'en' ? '.' : ',') : ''
+                  const matka = !paikkaSuunta.lahella ? '' : kaukana ? `${km} km` : kavelyMin !== undefined ? t('plan.walk_min').replace('{n}', String(kavelyMin)) : t('plan.walk_next')
+                  const otsikkoEnnen = kaukana && i === paikkaRivit.length
                   return (
-                    <button key={r.id} type="button" onClick={() => lisaaPaikka(r)} className={rivi} style={riviTyyli}>
+                    <Fragment key={r.id}>
+                    {otsikkoEnnen && (
+                      <p className={`px-1 pb-1 text-[13px] font-extrabold uppercase ${paikkaRivit.length > 0 ? 'pt-4' : 'pt-1'}`} style={{ color: 'rgba(var(--vasta-rgb),.5)', letterSpacing: '.08em' }}>
+                        {t('plan.farther')}
+                      </p>
+                    )}
+                    <button type="button" onClick={() => lisaaPaikka(r)} className={rivi} style={riviTyyli}>
                       {kuva
                         /* eslint-disable-next-line @next/next/no-img-element */
                         ? <img src={kuva} alt="" loading="lazy" decoding="async" className="w-16 h-16 rounded-xl object-cover shrink-0" />
@@ -418,6 +468,7 @@ export function LisaaAskelSheet({ vaihe, onVaihe, suunnitelma, sovitetut, paiva,
                       </span>
                       {plus}
                     </button>
+                    </Fragment>
                   )
                 })}
                 {linkki(t('plan.more_places'), 'restaurants')}

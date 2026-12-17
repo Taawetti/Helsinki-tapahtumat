@@ -362,16 +362,17 @@ const REST_CUISINE_SUBS = [
 // leimat kuin Ravintolat-välilehdellä; avaimet = venue_ratings.sub_categories).
 const REST_TYPE_ALASUBIT: Record<string, readonly { key: string; emoji: string; tKey: TranslationKey }[]> = {
   kahvila: [
+    // Samat kolme kuin Ravintolat-välilehdellä (lib/ravintolalajit SUB_CATS,
+    // karsittu 16.12.2026). Leimat boheemit, erikois ja brunssi ovat yhä
+    // tietokannassa, mutta eivät valittavissa.
     { key: 'klassikot',    emoji: '🎩', tKey: 'restaurants.sub_klassikot' },
-    { key: 'ranskalaiset', emoji: '🥖', tKey: 'restaurants.sub_ranskalaiset' },
-    { key: 'boheemit',     emoji: '📖', tKey: 'restaurants.sub_boheemit' },
-    { key: 'erikois',      emoji: '☕', tKey: 'restaurants.sub_erikois' },
+    { key: 'ranskalaiset', emoji: '🍰', tKey: 'restaurants.sub_ranskalaiset' },
     { key: 'paahtimo',     emoji: '🔥', tKey: 'restaurants.sub_paahtimo' },
-    { key: 'brunssi',      emoji: '🥐', tKey: 'restaurants.sub_brunssi' },
   ],
   baari: [
     { key: 'cocktail',   emoji: '🍸', tKey: 'restaurants.sub_cocktail' },
     { key: 'craft_beer', emoji: '🍺', tKey: 'restaurants.sub_olut' },
+    { key: 'pubi',       emoji: '🍻', tKey: 'restaurants.sub_pubi' },
     { key: 'wine',       emoji: '🍷', tKey: 'restaurants.sub_viini' },
     { key: 'sports',     emoji: '🏟', tKey: 'restaurants.sub_urheilu' },
     { key: 'karaoke',    emoji: '🎤', tKey: 'restaurants.sub_karaoke' },

@@ -355,6 +355,14 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
         🗓 {t('nav.suunnitelma')}
         {sovitetut.length > 0 && <span className="text-white/30 text-[14px] font-bold ml-2">· {sovitetut.length} {t('plan.steps')}</span>}
       </h1>
+      {/* PUHELIN: yksi rivi kertoo, mitä sivulla tehdään (omistaja 16.12.2026:
+          ei erillistä ohjelaatikkoa). Toinen vihje on "+ Lisää askel" -napin
+          alla, kun askelia on yksi. */}
+      {tyhja && (
+        <p className="md:hidden -mt-2 text-[15px] font-medium leading-snug" style={{ color: 'rgba(var(--vasta-rgb),.62)' }}>
+          {t('plan.hint_empty')}
+        </p>
+      )}
       {/* Omat suunnitelmat -palkki: täytetyssä tilassa aina; tyhjässä vain kun
           tallessa on muitakin (ensikertalaisen tyhjä tila pysyy ennallaan).
           "+ Uusi" vain täytetyssä — tyhjästä ei ole mitä tallentaa. */}
@@ -585,6 +593,13 @@ function SuunnitelmaNakyma({ onAvaaTapahtuma, onSiirryOsioon }: Props) {
             style={{ border: '1.5px solid var(--kor)', background: 'transparent', color: 'var(--kor-vaalea2)' }}>
             + {t('plan.add_any')}
           </button>
+          {/* Jako ilmestyy vasta kahdella askeleella; yhdellä kerrotaan miksi
+              toinen kannattaa lisätä. */}
+          {sovitetut.length === 1 && (
+            <p className="md:hidden -mt-2 text-center text-[15px] font-medium leading-snug" style={{ color: 'rgba(var(--vasta-rgb),.62)' }}>
+              {t('plan.hint_one')}
+            </p>
+          )}
 
           {/* PUHELIN: jako heti askelten alla, kun jaettavaa on (vähintään
               kaksi askelta); nimi kysytään tässä, koska sitä tarvitaan vasta
