@@ -1,0 +1,575 @@
+{
+ "hyvaksytty": "2026-12-17",
+ "kuka": "omistaja, baarilistan läpikäynti (150 arvostelluinta baaria)",
+ "huom": "Käsin hyväksytyt leimat. scripts/korjaa-alakategoriat.ts ei saa poistaa näitä, vaikka nimessä ei olisi tekstitodistetta.",
+ "muutokset": [
+  {
+   "avain": "bierhuis rotterdam",
+   "nimi": "Bierhuis Rotterdam",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "teerenpeli",
+   "nimi": "Teerenpeli",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "william k",
+   "nimi": "William K",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "william k. kurvi",
+   "nimi": "William K. Kurvi",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "one pint pub",
+   "nimi": "One Pint Pub",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "bier-bier",
+   "nimi": "Bier-Bier",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "ølhus københavn",
+   "nimi": "Ølhus København",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "juova hanahuone",
+   "nimi": "Juova Hanahuone",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "the riff",
+   "nimi": "The Riff",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "praha",
+   "nimi": "Praha",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "sivukirjasto",
+   "nimi": "Sivukirjasto",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "bar oljenkorsi",
+   "nimi": "Bar Oljenkorsi",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "malja",
+   "nimi": "Malja",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "tommy knocker",
+   "nimi": "Tommy Knocker",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "solmu",
+   "nimi": "Solmu",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "flying dutch",
+   "nimi": "Flying Dutch",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "maltainen riekko",
+   "nimi": "Maltainen Riekko",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "villi wäinö",
+   "nimi": "Villi Wäinö",
+   "lisaa": [
+    "craft_beer",
+    "klubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "iltakoulu",
+   "nimi": "Iltakoulu",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "la komia",
+   "nimi": "La Komia",
+   "lisaa": [
+    "craft_beer",
+    "cocktail"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "amsterdam",
+   "nimi": "Amsterdam",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "sailor's",
+   "nimi": "Sailor's",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "kallion b12",
+   "nimi": "Kallion B12",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "rytmi",
+   "nimi": "Rytmi",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "sköne",
+   "nimi": "Sköne",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "bar '52",
+   "nimi": "Bar '52",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "helsing bar",
+   "nimi": "Helsing Bar",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "mendocino",
+   "nimi": "Mendocino",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "kuikka",
+   "nimi": "Kuikka",
+   "lisaa": [
+    "craft_beer"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "ateljée bar hotel torni",
+   "nimi": "Ateljée Bar Hotel Torni",
+   "lisaa": [
+    "cocktail",
+    "katto"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "ateljee bar",
+   "nimi": "Ateljee Bar",
+   "lisaa": [
+    "cocktail",
+    "katto"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "holiday bar",
+   "nimi": "Holiday Bar",
+   "lisaa": [
+    "cocktail"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "wallis",
+   "nimi": "Wallis",
+   "lisaa": [
+    "karaoke"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "pataässä",
+   "nimi": "Pataässä",
+   "lisaa": [
+    "karaoke"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "anna.k",
+   "nimi": "Anna.K",
+   "lisaa": [
+    "karaoke"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "apéro",
+   "nimi": "Apéro",
+   "lisaa": [
+    "wine"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "bar teos",
+   "nimi": "Bar Teos",
+   "lisaa": [
+    "wine"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "pub peräkammari",
+   "nimi": "Pub Peräkammari",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": [
+    "cocktail"
+   ]
+  },
+  {
+   "avain": "hemingway's",
+   "nimi": "Hemingway's",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": [
+    "cocktail"
+   ]
+  },
+  {
+   "avain": "kustaa vaasa",
+   "nimi": "Kustaa Vaasa",
+   "lisaa": [],
+   "poista": [
+    "wine"
+   ]
+  },
+  {
+   "avain": "molly malone's",
+   "nimi": "Molly Malone's",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "henry’s pub",
+   "nimi": "Henry’s Pub",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "oiva",
+   "nimi": "Oiva",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "kitty's public house",
+   "nimi": "Kitty's Public House",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "pub ikkuna",
+   "nimi": "Pub Ikkuna",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "the old irish pub",
+   "nimi": "The Old Irish Pub",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "shamrock",
+   "nimi": "Shamrock",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "bar chaplin",
+   "nimi": "Bar Chaplin",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "roskapankki",
+   "nimi": "Roskapankki",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "eke's pub saloon",
+   "nimi": "Eke's Pub Saloon",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "black bird",
+   "nimi": "Black Bird",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "majava baari",
+   "nimi": "Majava Baari",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "pub hertas",
+   "nimi": "Pub Hertas",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "molly malones toppari",
+   "nimi": "Molly Malones Toppari",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "public corner",
+   "nimi": "Public Corner",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "alppilan kultainen kulaus",
+   "nimi": "Alppilan Kultainen Kulaus",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "sirdie",
+   "nimi": "Sirdie",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "om'pu",
+   "nimi": "Om'pu",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "sörkan ruusu",
+   "nimi": "Sörkan Ruusu",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "eerikin kulma",
+   "nimi": "Eerikin kulma",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "thirsty scholar",
+   "nimi": "Thirsty Scholar",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "o'malleys",
+   "nimi": "O'Malleys",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "korson yötupa",
+   "nimi": "Korson Yötupa",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "pub porthan",
+   "nimi": "Pub Porthan",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "oggelby",
+   "nimi": "Oggelby",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "wanha kettu",
+   "nimi": "Wanha kettu",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "iggy's",
+   "nimi": "Iggy's",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "ugari",
+   "nimi": "Ugari",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "base bar",
+   "nimi": "Base Bar",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  },
+  {
+   "avain": "bar molotow",
+   "nimi": "Bar Molotow",
+   "lisaa": [
+    "pubi"
+   ],
+   "poista": []
+  }
+ ]
+}

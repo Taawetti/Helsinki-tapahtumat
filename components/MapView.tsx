@@ -337,6 +337,7 @@ const REST_TYPE_ALASUBIT: Record<string, readonly { key: string; emoji: string; 
   baari: [
     { key: 'cocktail',   emoji: '🍸', tKey: 'restaurants.sub_cocktail' },
     { key: 'craft_beer', emoji: '🍺', tKey: 'restaurants.sub_olut' },
+    { key: 'pubi',       emoji: '🍻', tKey: 'restaurants.sub_pubi' },
     { key: 'wine',       emoji: '🍷', tKey: 'restaurants.sub_viini' },
     { key: 'sports',     emoji: '🏟', tKey: 'restaurants.sub_urheilu' },
     { key: 'karaoke',    emoji: '🎤', tKey: 'restaurants.sub_karaoke' },

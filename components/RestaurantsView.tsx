@@ -79,6 +79,12 @@ const SUB_CATS: Record<RestType, { id: string; tKey: TranslationKey; emoji: stri
     { id: 'suosituimmat', tKey: 'restaurants.most_popular', emoji: '⭐' },
     { id: 'cocktail', tKey: 'restaurants.sub_cocktail', emoji: '🍸' },
     { id: 'olut',     tKey: 'restaurants.sub_olut',     emoji: '🍺' },
+    // Pubit lisätty 17.12.2026 (omistajan valinta). Olutbaarit on paikoille,
+    // joissa olut on pääasia (Kaisla, Bier-Bier, omistajan nimeämät); Pubit
+    // kerää korttelibaarit ja irkkupubit. Ilman sitä 150 arvostelluimmasta
+    // baarista 26 tunnettua pubia (Molly Malone's, Roskapankki, Sirdie) ei
+    // ollut missään lajissa. Kantaleima on 'pubi'.
+    { id: 'pubi',     tKey: 'restaurants.sub_pubi',     emoji: '🍻' },
     { id: 'viini',    tKey: 'restaurants.sub_viini',    emoji: '🍷' },
     { id: 'urheilu',  tKey: 'restaurants.sub_urheilu',  emoji: '🏟' },
   ],
@@ -223,6 +229,10 @@ const NAME_OVERRIDES: Record<string, RegExp> = {
   klubi:   /klubi|nightclub/i,
 }
 
+/** Pubin tekstivarapolku: vain NIMESTÄ (kuvauksessa "pub" on usein Googlen
+ *  yleisluokka). "public" ei ole pubi, "Public House" on. */
+const PUBI_NIMI = /\bpub\b|\bpubi\b|public house|\bkrouvi\b|kapakka/
+
 function matchesSubCat(r: Restaurant, restType: RestType, sub: string): boolean {
   if (sub === 'all') return true
   // Suosituimmat on kaikkien tyyppien kategoria: koko pooli, kuratointi on
@@ -263,6 +273,7 @@ function matchesSubCat(r: Restaurant, restType: RestType, sub: string): boolean 
   if (restType === 'baarit') {
     if (sub === 'cocktail') return /cocktail|drinkki|mixolog/.test(text) || r.cuisineCategories.includes('cocktail')
     if (sub === 'olut') return /olut|craft.beer|ipa|lager|ale|pint|taproom/.test(text) || r.cuisineCategories.includes('craft_beer')
+    if (sub === 'pubi') return PUBI_NIMI.test(name)
     if (sub === 'viini') return /viini|wine|viinikellari|vinoteca/.test(text)
     if (sub === 'urheilu') return /sport|urheilu|hockey|futis|liiga/.test(text)
   }
@@ -869,7 +880,7 @@ const GRID_TINTS: Record<string, string> = {
   seafood: '95,150,255', steak: '255,107,107', indian: '232,150,106', mexican: '232,192,106',
   middle_eastern: '175,130,255', african: '232,150,106',
   klassikot: '232,192,106', ranskalaiset: '175,130,255', boheemit: '95,217,166', erikois: '95,150,255', paahtimo: '255,107,107', brunssi: '232,192,106',
-  cocktail: '175,130,255', olut: '232,192,106', viini: '255,107,107', urheilu: '95,150,255',
+  cocktail: '175,130,255', olut: '232,192,106', pubi: '95,217,166', viini: '255,107,107', urheilu: '95,150,255',
   klubi: '175,130,255', karaoke: '255,107,107', tekno: '95,150,255', katto: '95,217,166',
 }
 

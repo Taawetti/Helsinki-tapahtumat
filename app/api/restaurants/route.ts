@@ -19,6 +19,7 @@ import {
 import { HELSINKI_NIGHTCLUBS, samaKatu } from '@/lib/helsinki-nightclubs'
 import { ravintolanEsittely } from '@/lib/kuratoidut-esittelyt'
 import { pakotettuTyyppi as haePakotettuTyyppi } from '@/lib/venue-type-overrides'
+import { onPiilotettu } from '@/lib/piilotetut-paikat'
 import { supabase } from '@/lib/supabase'
 import { matchReasons, reasonsWeight } from '@/lib/restaurant-reasons'
 import { dedupeOsmVenues } from '@/lib/osm-dedupe'
@@ -873,7 +874,10 @@ export async function GET(req: NextRequest) {
     return Object.keys(updates).length > 0 ? { ...r, ...updates } : r
   })
 
-  let restaurants = restaurants_enriched
+  // Omistajan piilottamat paikat pois ennen mitään muuta (lib/piilotetut-paikat).
+  // Suodatus on välimuistikerrosten jälkeen, joten lista vaikuttaa heti
+  // julkaisusta ilman välimuistiavaimen vaihtoa.
+  let restaurants = restaurants_enriched.filter((r) => !onPiilotettu(r))
 
   // Kuvien varajärjestys: OSM-kuva → elävä Google-kuva (yllä) → oman
   // NETTISIVUN esittelykuva. Google-kuvista 49 % oli lahonnut (mitattu
