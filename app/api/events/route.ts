@@ -3,6 +3,10 @@ import { isCompetitorUrl, onMaksunkeruuUrl, siistiLinkki } from '@/lib/event-lin
 import { taydennaKoordinaatit } from '@/lib/venue-coords'
 import { Event, SourceStatus } from '@/lib/types'
 import { getEventImage, fetchImagesCached } from '@/lib/venue-images'
+import { parempiKuva } from '@/lib/kuvakoko'
+import { paivitaHktKuvat } from '@/lib/teatterikuvat'
+import { etsiPaikanKuva } from '@/lib/paikkakuvat'
+import { haeHktKuvat } from '@/lib/teatterikuvat-haku'
 import { helsinkiDateOf, normalizeHelsinkiTimestamp, helsinkiToday } from '@/lib/helsinki-time'
 import { decodeHtmlEntities, httpsKuva } from '@/lib/utils'
 import { classifyEvent, extractYsoIds } from '@/lib/event-classify'
@@ -147,6 +151,11 @@ export async function GET(req: NextRequest) {
   // vertailu ja hätäkytkin). CDN-avain eroaa parametrin takia → ei sotke
   // normaalia välimuistia.
   const ohitaVarasto = searchParams.get('varasto') === '0'
+  // Teatterikuvien haku käyntiin heti: se ehtii valmiiksi lähteiden haun aikana.
+  // Myös pikatulokselle (quick=1), jotta kortin kuva ei vaihdu pienestä isoon,
+  // kun koko data saapuu: välimuistista kuvat tulevat heti, ja kylmänä
+  // pikatulos odottaa enintään 0,3 s.
+  const hktKuvat = haeHktKuvat(quick ? 300 : 2500)
 
   // ── LinkedEvents: per-day chunk fetching ──────────────────────────────
   // LinkedEvents `start=` matches also events STILL ONGOING at that date
@@ -513,7 +522,10 @@ export async function GET(req: NextRequest) {
                 ...new Set([...(existing?.vibes ?? safeClassify(existing)), ...safeClassify(e)]),
               ]
               if (e.location?.lat && e.location?.lon && !existing?.location?.lat) upgrades.location = e.location
-              if (e.image && !existing?.image) upgrades.image = e.image
+              // Kuva: puuttuvan tilalle, ja lippukaupan 222 px:n listakuvan
+              // tilalle, kun toinen lähde (paikan oma sivu) tuo oikean kuvan.
+              // Iso kuva ei vaihdu toiseen (lib/kuvakoko).
+              if (parempiKuva(existing?.image, e.image)) upgrades.image = e.image
               if (e.ticketUrl && !existing?.ticketUrl) upgrades.ticketUrl = e.ticketUrl
               // infoUrlia EI aiemmin päivitetty lainkaan, joten kilpailijan
               // osoite jäi kortille vaikka toinen lähde tiesi järjestäjän
@@ -649,6 +661,13 @@ export async function GET(req: NextRequest) {
 
     events.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
 
+    // Kaupunginteatterin esityksillä ainoa kuva on lippukaupan 222 px:n
+    // listakuva: tilalle teatterin oman ohjelmistosivun kuva (lib/teatterikuvat).
+    // Välimuistissa vuorokauden; kylmänä odotetaan enintään 2,5 s, ja virheessä
+    // kuvat jäävät ennalleen. Ennen sarjakuvan lainausta, jotta lainattu kuva
+    // on jo se parempi.
+    paivitaHktKuvat(events, await hktKuvat)
+
     // Sarja-tason kuvan lainaus: monipäiväisen festarin/sarjan yksi instanssi voi
     // olla kuvaton (esim. festivals-lähteen "Craft Beer Garden … – CoolHead Brew"
     // lauantaina), kun sama sarja on TOISENA päivänä KUVALLISENA toisesta lähteestä
@@ -698,6 +717,15 @@ export async function GET(req: NextRequest) {
         const fallback = getEventImage(e.location?.name, e.categories, venueMap, {})
         if (fallback) e.image = fallback
       }
+    }
+
+    // Yhä kuvaton: paikan oma kuva erilliseen kenttään (lib/paikkakuvat).
+    // Se EI ole tapahtuman kuva: nostot ja syötteen kärki katsovat vain
+    // image-kenttää, ja kortti näyttää paikan kuvan pienessä kehyksessä.
+    for (const e of events) {
+      if (e.image) continue
+      const kuva = etsiPaikanKuva(e.location?.name)
+      if (kuva) e.paikanKuva = kuva
     }
 
     // Kategorialuokitus KERRAN täällä (venue-kartta + lähdekategoriat +

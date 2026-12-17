@@ -92,7 +92,7 @@ export default function InstallSheet({ open, onClose }: Props) {
       footer={
         <a href={lataaHref}
           className="flex items-center justify-center gap-1.5 min-h-11 text-[14px] font-black"
-          style={{ color: '#a3abff' }}>
+          style={{ color: 'var(--kor-vaalea)' }}>
           {t('install.guide')} →
         </a>
       }
@@ -108,7 +108,7 @@ export default function InstallSheet({ open, onClose }: Props) {
         {muoto === 'native' && (
           <button type="button" onClick={asenna}
             className="flex items-center justify-center gap-2 w-full h-14 rounded-[16px] font-black text-white text-[16px] transition-all active:scale-[.99]"
-            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 12px 32px -8px rgba(91,101,230,.55)' }}>
+            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.55)' }}>
             <Download size={20} />
             {t('install.button')}
           </button>
@@ -117,12 +117,12 @@ export default function InstallSheet({ open, onClose }: Props) {
         {muoto === 'inapp' && (
           <>
             <p className="text-[15px] leading-[1.5] font-semibold text-white flex items-start gap-2">
-              <ExternalLink size={18} className="shrink-0 mt-0.5" style={{ color: '#a3abff' }} />
+              <ExternalLink size={18} className="shrink-0 mt-0.5" style={{ color: 'var(--kor-vaalea)' }} />
               <span>{t('install.inapp_hint')}</span>
             </p>
             <button type="button" onClick={kopioiLinkki} aria-live="polite"
               className="flex items-center justify-center gap-2 w-full h-14 rounded-[16px] font-black text-[16px] transition-all active:scale-[.99]"
-              style={{ border: '1px solid rgba(107,118,255,.35)', background: 'rgba(107,118,255,.08)', color: '#c7caff' }}>
+              style={{ border: '1px solid rgba(var(--kor-rgb),.35)', background: 'rgba(var(--kor-rgb),.08)', color: 'var(--kor-vaalea2)' }}>
               {kopioitu ? <Check size={20} /> : <Copy size={20} />}
               {kopioitu ? t('install.link_copied') : t('install.copy_link')}
             </button>
@@ -134,11 +134,11 @@ export default function InstallSheet({ open, onClose }: Props) {
             {askeleet.map((teksti, i) => (
               <li key={i} className="flex items-start gap-3">
                 <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-black text-white"
-                  style={{ background: '#6b76ff' }}>
+                  style={{ background: 'var(--kor)' }}>
                   {i + 1}
                 </span>
                 <span className="text-[15px] leading-[1.5] font-semibold text-white/90 pt-0.5">
-                  {muoto === 'ios' && i === 1 && <Share size={15} className="inline -mt-0.5 mr-1.5" style={{ color: '#a3abff' }} />}
+                  {muoto === 'ios' && i === 1 && <Share size={15} className="inline -mt-0.5 mr-1.5" style={{ color: 'var(--kor-vaalea)' }} />}
                   {teksti}
                 </span>
               </li>

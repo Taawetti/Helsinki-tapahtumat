@@ -143,11 +143,11 @@ export function ListSheet({ open, onClose, title, rivit }: { open: boolean; onCl
             type="button"
             onClick={r.onClick}
             className="w-full text-left flex items-center gap-3.5 min-h-[60px] px-3 py-2.5 rounded-[14px] text-white transition-colors active:bg-white/6"
-            style={r.active ? { background: 'rgba(107,118,255,.12)' } : undefined}
+            style={r.active ? { background: 'rgba(var(--kor-rgb),.12)' } : undefined}
           >
             {r.emoji && <span className="text-[24px] leading-none w-8 text-center shrink-0">{r.emoji}</span>}
             <span className="min-w-0 flex flex-col gap-0.5">
-              <span className="text-[16px] font-extrabold" style={{ letterSpacing: '-0.01em', color: r.active ? '#c7caff' : '#fff' }}>{r.title}</span>
+              <span className="text-[16px] font-extrabold" style={{ letterSpacing: '-0.01em', color: r.active ? 'var(--kor-vaalea2)' : '#fff' }}>{r.title}</span>
               {r.sub && <span className="text-[13px] font-medium truncate" style={{ color: 'rgba(255,255,255,.5)' }}>{r.sub}</span>}
             </span>
           </button>

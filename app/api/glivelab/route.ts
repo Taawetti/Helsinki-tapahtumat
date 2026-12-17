@@ -35,7 +35,9 @@ function parseDDM(s: string): string {
   return parseFinnishDate(s)
 }
 
-async function scrape(): Promise<{ title: string; date: string; time: string; ticketUrl: string }[]> {
+interface Keikka { title: string; date: string; time: string; ticketUrl: string; image: string | null; soldOut: boolean }
+
+async function scrape(): Promise<Keikka[]> {
   const res = await fetch('https://glivelab.fi/events/', {
     next: { revalidate: 3600, tags: ['events'] },
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Helsinki-Tapahtumat/1.0)' },
@@ -44,7 +46,7 @@ async function scrape(): Promise<{ title: string; date: string; time: string; ti
   if (!res.ok) throw new Error('HTTP ' + res.status)
 
   const html = await res.text()
-  const results: { title: string; date: string; time: string; ticketUrl: string }[] = []
+  const results: Keikka[] = []
 
   // Each event: anchor link to /events/[slug]/ with event details nearby
   const blockRe = /<a\s+href="(https:\/\/glivelab\.fi\/events\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g
@@ -62,15 +64,25 @@ async function scrape(): Promise<{ title: string; date: string; time: string; ti
     const timeM = inner.match(/\b(\d{2}):(\d{2})\b/)
     const time = timeM ? `${timeM[1]}:${timeM[2]}` : '19:00'
 
-    // Title: everything after the date/weekday, before the time
-    const cleaned = inner
-      .replace(/\b\d{1,2}\.\d{1,2}\.\s*(ma|ti|ke|to|pe|la|su)?\s*/i, '')
+    // OTSIKKO <h2 class="title">-elementistä. Sivun teksti on nykyään muotoa
+    // "Osmo Ikonen: Joulujuhlat 16.12. Wed 19:00 Sold out" (otsikko ENNEN
+    // päivää, viikonpäivä englanniksi), ja vanha "kaikki päivän ja kellon
+    // välistä" -sääntö jätti otsikon perään viikonpäivän: tuotannossa
+    // "Suistamon Sähkö Thu" (todettu 16.12.2026). Vanha sääntö jää varalle.
+    const h2 = m[2].match(/<h2[^>]*class="[^"]*title[^"]*"[^>]*>([\s\S]*?)<\/h2>/)
+    const otsikko = h2 ? decodeHTML(h2[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() : ''
+    const cleaned = otsikko || inner
+      .replace(/\b\d{1,2}\.\d{1,2}\.\s*(ma|ti|ke|to|pe|la|su|mon|tue|wed|thu|fri|sat|sun)?\s*/i, '')
       .replace(/\b\d{2}:\d{2}\b.*$/, '')
       .replace(/Osta\s+liput[!.]?/i, '')
       .trim()
     if (!cleaned || cleaned.length < 3) continue
 
-    results.push({ title: cleaned.slice(0, 120), date, time, ticketUrl: href })
+    // Kuva on listassa taustakuvana (S3, noin 140 kt): ei erillistä hakua.
+    const kuva = m[2].match(/background-image:\s*url\(\s*['"]?(https:\/\/[^'")\s]+)['"]?\s*\)/)?.[1] ?? null
+    const soldOut = /\b(?:sold\s*out|loppuunmyyty)\b/i.test(inner)
+
+    results.push({ title: cleaned.slice(0, 120), date, time, ticketUrl: href, image: kuva, soldOut })
   }
   return results
 }
@@ -82,7 +94,7 @@ export async function GET(req: NextRequest) {
   const startTs = new Date(start).getTime()
   const endTs = new Date(end).getTime() + 86400000
 
-  let lineup: { title: string; date: string; time: string; ticketUrl: string }[] = []
+  let lineup: Keikka[] = []
   let scrapeError: string | null = null
   try {
     lineup = await scrape()
@@ -104,11 +116,12 @@ export async function GET(req: NextRequest) {
       id: `glivelab-${e.date.replace(/-/g, '')}-${e.title.slice(0, 20).replace(/\W+/g, '-').toLowerCase()}`,
       title: e.title,
       shortDescription: `G Livelab – ${VENUE.address}, Helsinki`,
-      description: '',
+      description: e.soldOut ? 'Tämä keikka on loppuunmyyty.' : '',
+      ...(e.soldOut ? { soldOut: true } : {}),
       startTime: hkiISO(e.date, Number(e.time.slice(0, 2)), Number(e.time.slice(3, 5))),
       endTime: null,
       location: { name: VENUE.name, streetAddress: VENUE.address, city: VENUE.city, lat: VENUE.lat, lon: VENUE.lon },
-      image: null,
+      image: e.image,
       isFree: false,
       price: null,
       ticketUrl: e.ticketUrl,

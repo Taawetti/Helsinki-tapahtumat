@@ -23,6 +23,10 @@ export interface Event {
   endTime: string | null
   location: EventLocation | null
   image: string | null
+  /** Tapahtumapaikan kuva, kun tapahtumalla ei ole omaa kuvaa (lib/paikkakuvat).
+   *  EI tapahtuman kuva: ei vaikuta nostoihin eikä kärkeen, ja syötteen kortti
+   *  näyttää sen pienessä kehyksessä. */
+  paikanKuva?: string | null
   isFree: boolean
   price: string | null
   ticketUrl: string | null

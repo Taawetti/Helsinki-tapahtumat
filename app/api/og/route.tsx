@@ -43,6 +43,67 @@ export async function GET(req: NextRequest) {
   // joten tunnusrivin pitää olla ISO ja kortilla oma tunnistettava motiivi
   // (aikajanan numeropallot + kisko — sama kieli kuin tuotteessa).
   // Geneerinen malli alla jää tapahtuma- ja laskeutumissivuille ennalleen.
+  // UUSI SUUNNITELMAKORTTI (16.12.2026): kuvassa ovat illan oikeat askeleet,
+  // "18.45 Ha Noi Quan". Vanhassa kortissa askelten tilalla oli kolme harmaata
+  // palkkia, eikä kuva kertonut, mihin ollaan menossa (omistaja: "haluan että
+  // se on kiva tapahtumakortti"). Askeleet tulevat a-parametreina muodossa
+  // kellonaika|nimi. WhatsApp kutistaa kuvan noin 320 px leveäksi, joten
+  // rivejä on enintään neljä ja teksti on isoa. Ilman a-parametreja piirretään
+  // vanha kortti (alla), jotta vanhat osoitteet toimivat.
+  const askelRivit = searchParams.getAll('a').map((r) => {
+    const i = r.indexOf('|')
+    const klo = (i < 0 ? '' : r.slice(0, i)).replace(':', '.').slice(0, 5)
+    const nimi = (i < 0 ? r : r.slice(i + 1)).trim()
+    return { klo: /^\d{1,2}\.\d{2}$/.test(klo) ? klo : '', nimi: nimi.length > 27 ? `${nimi.slice(0, 26).trimEnd()}…` : nimi }
+  }).filter((r) => r.nimi)
+  if (searchParams.get('malli') === 'suunnitelma' && askelRivit.length > 0) {
+    const RIVEJA = 4
+    const nakyvat = askelRivit.length > RIVEJA ? askelRivit.slice(0, RIVEJA - 1) : askelRivit
+    const loput = askelRivit.length - nakyvat.length
+    return new ImageResponse(
+      (
+        <div style={{
+          width: '1200px', height: '630px', display: 'flex', flexDirection: 'column', background: '#080b10',
+          fontFamily: 'system-ui, sans-serif', position: 'relative', overflow: 'hidden', padding: '44px 60px',
+        }}>
+          <div style={{
+            position: 'absolute', inset: 0, display: 'flex',
+            background: 'radial-gradient(95% 90% at 15% 5%, rgba(107,118,255,.45) 0%, rgba(107,118,255,.14) 42%, rgba(8,11,16,0) 72%)',
+          }} />
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '6px', background: '#6b76ff', display: 'flex' }} />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px', position: 'relative' }}>
+            <img src={`${req.nextUrl.origin}/icon-192.png?v=4`} width={68} height={68} style={{ borderRadius: '16px', border: '2px solid rgba(255,255,255,.18)' }} alt="" />
+            <span style={{ color: 'white', fontSize: '36px', fontWeight: 800, letterSpacing: '-0.01em' }}>Mitä tänään?</span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: '22px', position: 'relative' }}>
+            <div style={{ display: 'flex', fontSize: title.length > 26 ? '54px' : '68px', fontWeight: 800, color: 'white', lineHeight: 1.08, letterSpacing: '-0.02em' }}>
+              {title.length > 44 ? `${title.slice(0, 43).trimEnd()}…` : title}
+            </div>
+            {date ? <div style={{ display: 'flex', color: '#a3abff', fontSize: '32px', fontWeight: 700, marginTop: '6px' }}>{date}</div> : null}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '26px', position: 'relative' }}>
+            {nakyvat.map((r, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '26px' }}>
+                <div style={{ display: 'flex', width: '150px', color: '#a3abff', fontSize: '46px', fontWeight: 800 }}>{r.klo}</div>
+                <div style={{ display: 'flex', color: 'white', fontSize: '46px', fontWeight: 700 }}>{r.nimi}</div>
+              </div>
+            ))}
+            {loput > 0 ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '26px' }}>
+                <div style={{ display: 'flex', width: '150px' }} />
+                <div style={{ display: 'flex', color: 'rgba(255,255,255,.6)', fontSize: '40px', fontWeight: 700 }}>{`+ ${loput} muuta`}</div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ),
+      { width: 1200, height: 630 }
+    )
+  }
+
   if (searchParams.get('malli') === 'suunnitelma') {
     const pallo = (nro: string) => (
       <div style={{

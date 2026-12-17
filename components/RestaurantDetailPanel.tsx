@@ -303,7 +303,7 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
             {www && (
               <a href={www} target="_blank" rel="noopener noreferrer"
                 className="flex items-center justify-center gap-2 h-[52px] rounded-[14px] text-white font-extrabold text-[15px] transition-colors"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 10px 24px -8px rgba(91,101,230,.6)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 10px 24px -8px rgba(var(--kor-hehku-rgb),.6)' }}>
                 <Globe size={17} />
                 <span className="truncate">{t('common.website')}</span>
               </a>
@@ -311,8 +311,8 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
             <button onClick={suunnitelmaKlik}
               className={`flex items-center justify-center gap-2 h-[52px] px-2 rounded-[14px] font-extrabold text-[15px] leading-tight text-center transition-all active:scale-[.99] ${www ? '' : 'col-span-2'}`}
               style={suunnitelmassa
-                ? { background: 'rgba(107,118,255,.14)', border: '1.5px solid rgba(107,118,255,.7)', color: '#c7caff' }
-                : { background: 'rgba(107,118,255,.08)', border: '1.5px solid rgba(107,118,255,.45)', color: '#a3abff' }}>
+                ? { background: 'rgba(var(--kor-rgb),.14)', border: '1.5px solid rgba(var(--kor-rgb),.7)', color: 'var(--kor-vaalea2)' }
+                : { background: 'rgba(var(--kor-rgb),.08)', border: '1.5px solid rgba(var(--kor-rgb),.45)', color: 'var(--kor-vaalea)' }}>
               {suunnitelmassa ? `✓ ${t('plan.added')}` : `🗓 ${t('plan.add')}`}
             </button>
           </div>
@@ -321,7 +321,7 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
           <div className="space-y-3 bg-white/4 rounded-xl p-4 border border-white/6">
             {tanaan && (
               <div className="flex items-start gap-3 text-sm">
-                <Clock size={15} className="text-[#6b76ff] mt-0.5 shrink-0" />
+                <Clock size={15} className="text-[color:var(--kor)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   <p className={open ? 'text-emerald-400 font-semibold' : 'text-white/80'}>{t('date.today')} {tanaan}</p>
                   {r.openingHours && (
@@ -332,13 +332,13 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
             )}
             {r.address && (
               <div className="flex items-start gap-3 text-sm">
-                <MapPin size={15} className="text-[#6b76ff] mt-0.5 shrink-0" />
+                <MapPin size={15} className="text-[color:var(--kor)] mt-0.5 shrink-0" />
                 <span className="text-white/80">{r.address}</span>
               </div>
             )}
             {phone && (
               <div className="flex items-center gap-3 text-sm">
-                <Phone size={15} className="text-[#6b76ff] shrink-0" />
+                <Phone size={15} className="text-[color:var(--kor)] shrink-0" />
                 <a href={`tel:${phone}`} className="text-white/80 hover:text-white transition-colors">{phone}</a>
               </div>
             )}
@@ -366,7 +366,7 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
                       <div key={star} className="flex items-center gap-2.5">
                         <span className="text-white/45 text-[10.5px] font-bold w-3 text-right">{star}</span>
                         <div className="flex-1 h-[5px] rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,.07)' }}>
-                          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#6b76ff,#8b93ff)' }} />
+                          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,var(--kor),var(--kor-vaalea))' }} />
                         </div>
                         <span className="text-white/30 text-[10px] w-8 text-right tabular-nums">{pct}%</span>
                       </div>
@@ -410,7 +410,7 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
                       const isNow = h.hour === curHour
                       return (
                         <div key={i} className="flex-1 rounded-t-[3px]" title={`${h.hour}:00`}
-                          style={{ height: `${Math.max(Math.round((h.index / maxIdx) * 100), 4)}%`, background: isNow ? '#6b76ff' : 'rgba(255,255,255,.14)' }} />
+                          style={{ height: `${Math.max(Math.round((h.index / maxIdx) * 100), 4)}%`, background: isNow ? 'var(--kor)' : 'rgba(255,255,255,.14)' }} />
                       )
                     })}
                   </div>
@@ -452,7 +452,7 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
                 ))}
                 {google.menuUrl && (
                   <a href={google.menuUrl} target="_blank" rel="noopener noreferrer"
-                    className="inline-block text-[11.5px] font-bold pt-1" style={{ color: '#a3abff' }}>
+                    className="inline-block text-[11.5px] font-bold pt-1" style={{ color: 'var(--kor-vaalea)' }}>
                     {t('restaurants.full_menu')}
                   </a>
                 )}
@@ -486,14 +486,14 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
               <button onClick={suunnitelmaKlik}
                 className="w-full py-3 rounded-xl font-black text-[13.5px] transition-all active:scale-[.99]"
                 style={suunnitelmassa
-                  ? { background: 'rgba(107,118,255,.14)', border: '1px solid rgba(107,118,255,.4)', color: '#a3abff' }
+                  ? { background: 'rgba(var(--kor-rgb),.14)', border: '1px solid rgba(var(--kor-rgb),.4)', color: 'var(--kor-vaalea)' }
                   : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', color: 'rgba(255,255,255,.85)' }}>
                 {suunnitelmassa ? `✓ ${t('plan.added')}` : `🗓 ${t('plan.add')}`}
               </button>
               {www && (
                 <a href={www} target="_blank" rel="noopener noreferrer"
                   className="flex items-center justify-center gap-2 text-white font-bold text-sm py-3.5 rounded-xl transition-colors"
-                  style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                  style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                   <Globe size={15} />
                   <span className="truncate">{t('common.website')}</span>
                   <ExternalLink size={13} className="opacity-70 shrink-0" />
@@ -518,7 +518,7 @@ export default function RestaurantDetailPanel({ r, tyyli, onClose, onShowOnMap }
               {transitUrl && (
                 <a href={transitUrl} target="_blank" rel="noopener noreferrer"
                   className="flex items-center justify-center gap-1.5 font-medium text-sm py-3 rounded-xl border transition-colors"
-                  style={{ background: 'rgba(107,118,255,.1)', borderColor: 'rgba(107,118,255,.2)', color: '#a3abff' }}>
+                  style={{ background: 'rgba(var(--kor-rgb),.1)', borderColor: 'rgba(var(--kor-rgb),.2)', color: 'var(--kor-vaalea)' }}>
                   <Navigation size={14} />
                   {t('detail.directions')}
                 </a>

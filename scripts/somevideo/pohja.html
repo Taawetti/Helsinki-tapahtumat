@@ -292,8 +292,9 @@ function piirraAvaus(t, A) {
     ctx.font = `900 ${koko}px Inter`
     const viimeinen = ri === koukku.length - 1 && koukku.length > 1
     const jako = viimeinen ? r.lastIndexOf(' ') : -1
-    const alku = jako > 0 ? r.slice(0, jako + 1) : r
-    const loppu = jako > 0 ? r.slice(jako + 1) : ''
+    // Yhden sanan viimeinen rivi ("joulutori") on kokonaan aksenttivärillä.
+    const alku = !viimeinen ? r : jako > 0 ? r.slice(0, jako + 1) : ''
+    const loppu = !viimeinen ? '' : jako > 0 ? r.slice(jako + 1) : r
     y += koko * 1.02
     ctx.fillStyle = '#ffffff'
     ctx.fillText(alku, TURVA.vasen, y)
@@ -306,6 +307,8 @@ function piirraAvaus(t, A) {
 }
 
 // ── tapahtuma ──────────────────────────────────────────────────────────────
+const AIKA_KOKO = 84   // kellonaikalapun teksti (otsikko on 58–96 px)
+const MERKKI_KOKO = 56 // Ilmainen / Loppuunmyyty
 function asettelu(i) {
   if (ASETTELU.has(i)) return ASETTELU.get(i)
   const k = SPEC.kohteet[i]
@@ -315,7 +318,7 @@ function asettelu(i) {
   const suhde = kuva ? kuva.width / kuva.height : 16 / 9
   // Suora alku: ensimmäisen kortin yläpuolelle iso päivä (omistaja 21.11.2026).
   const kaistaY = TURVA.yla + 44 + (SPEC.suora && i === 0 ? PAIVA_TILA : 0)
-  const pillit = k.aika || k.ilmainen || k.loppuunmyyty ? 88 : 0
+  const pillit = k.aika || k.ilmainen || k.loppuunmyyty ? Math.round(AIKA_KOKO * 1.28 + 30) : 0
   const teksti = 90 + pillit + otsikko.rivit.length * otsikko.koko * 1.06 + 20 + paikka.rivit.length * paikka.koko * 1.25
   const kaistaH = Math.max(420, Math.min(W / suhde, 820, TURVA.ala - kaistaY - teksti))
   const a = { otsikko, paikka, pillit, kaistaY, kaistaH, tekstiY: kaistaY + kaistaH }
@@ -415,9 +418,24 @@ function piirraKohde(i, tKoko, A) {
   if (L.pillit) {
     const dy = nousu(0.08)
     let x = TURVA.vasen
-    if (k.aika) x += tarra(k.aika, x, y - 6 + dy, 46, 800, '#ffffff', '#0a0a0f').lev + 16
-    if (k.ilmainen) x += tarra('Ilmainen', x, y - 6 + dy, 46, 800, VARI.ilmainenTeksti, '#062b1f').lev + 16
-    if (k.loppuunmyyty) tarra('Loppuunmyyty', x, y - 6 + dy, 46, 800, 'rgba(239,68,68,0.92)', '#ffffff')
+    // Kellonaika lähes otsikon kokoisena (omistaja 15.12.2026: 46 px:n lappu jäi
+    // 1,5 sekunnin kortissa kokonaan huomaamatta). Muut merkit pienempinä sen
+    // vieressä, rivin keskelle tasattuna; liian leveä rivi pienenee kokonaisena.
+    const osat = []
+    if (k.aika) osat.push([k.aika, AIKA_KOKO, '#ffffff', '#0a0a0f'])
+    if (k.ilmainen) osat.push(['Ilmainen', MERKKI_KOKO, VARI.ilmainenTeksti, '#062b1f'])
+    if (k.loppuunmyyty) osat.push(['Loppuunmyyty', MERKKI_KOKO, 'rgba(239,68,68,0.92)', '#ffffff'])
+    const rivinLeveys = (s) => osat.reduce((summa, [tx, koko]) => {
+      ctx.font = `800 ${koko * s}px Inter`
+      return summa + ctx.measureText(tx).width + 2 * koko * s * 0.32
+    }, 0) + 16 * (osat.length - 1)
+    let s = 1
+    while (s > 0.6 && rivinLeveys(s) > TEKSTI_LEVEYS) s -= 0.05
+    const rivinKorkeus = AIKA_KOKO * 1.28
+    for (const [tx, koko, tausta, vari] of osat) {
+      const kk = koko * s
+      x += tarra(tx, x, y - 6 + dy + (rivinKorkeus - kk * 1.28) / 2, kk, 800, tausta, vari).lev + 16
+    }
     y += L.pillit
   }
   {

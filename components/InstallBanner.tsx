@@ -32,8 +32,15 @@ import {
 } from '@/lib/install'
 
 const alwaysFalse = () => false
+/** Näin pitkän selauksen jälkeen (px) kehote näytetään syöte-etusivulla: noin kaksi korttia. */
+const SELAUSKYNNYS = 1200
 
-export default function InstallBanner() {
+export default function InstallBanner({ odotaSelausta = false }: {
+  /** Syöte-etusivu: kehote tulee vasta, kun kävijä on selannut syötettä.
+   *  Heti näytettynä se peitti ensimmäisen kortin sydämen, pääpainikkeen ja
+   *  kellonajan eli juuri sen, mitä varten etusivu uudistettiin. */
+  odotaSelausta?: boolean
+}) {
   const { t, lang } = useLanguage()
   const prompt = useSyncExternalStore(subscribeInstall, getInstallPrompt, getInstallPromptServer)
   const installed = useSyncExternalStore(subscribeInstall, isInstalled, alwaysFalse)
@@ -50,9 +57,18 @@ export default function InstallBanner() {
     setLaite(isInAppBrowser() ? 'inapp' : detectPlatform() === 'ios' ? 'ios' : 'native')
   }, [])
 
+  const [selattu, setSelattu] = useState(false)
+  useEffect(() => {
+    if (!odotaSelausta || selattu) return
+    const onScroll = () => { if (window.scrollY > SELAUSKYNNYS) setSelattu(true) }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [odotaSelausta, selattu])
+
   // native-muoto vaatii promptin; ios/inapp eivät (niissä ei promptia tule)
   const muoto = laite === 'native' ? (prompt ? 'native' : null) : laite
-  if (!muoto || dismissed || installed) return null
+  if (!muoto || dismissed || installed || (odotaSelausta && !selattu)) return null
 
   async function handleInstall() {
     // Jaettu kehote (lib/install): tyhjentää tapahtuman käytön jälkeen ja
@@ -69,7 +85,7 @@ export default function InstallBanner() {
   const lataaHref = lang === 'en' ? '/en/download' : '/lataa'
 
   return (
-    <div className="fixed bottom-24 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-80 z-40 bg-[#131a2e] border border-[#6b76ff]/40 rounded-2xl p-4 shadow-2xl shadow-black/60 animate-slide-up">
+    <div className="fixed bottom-24 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-80 z-40 bg-[#131a2e] border border-[color:var(--kor)]/40 rounded-2xl p-4 shadow-2xl shadow-black/60 animate-slide-up">
       <div className="flex items-start gap-3">
         {/* Oikea sovelluskuvake eikä kirjain: banneri kehottaa asentamaan
             sovelluksen, joten sen on näytettävä se kuvake joka kotinäytölle
@@ -84,7 +100,7 @@ export default function InstallBanner() {
               <p className="text-white/50 text-xs mt-0.5">{t('install.desc')}</p>
               <button
                 onClick={handleInstall}
-                className="mt-3 flex items-center gap-1.5 bg-[#6b76ff] hover:bg-[#5059e6] text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors"
+                className="mt-3 flex items-center gap-1.5 bg-[color:var(--kor)] hover:bg-[color:var(--kor2)] text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors"
               >
                 <Download size={12} />
                 {t('install.button')}
@@ -95,11 +111,11 @@ export default function InstallBanner() {
           {muoto === 'ios' && (
             <>
               <p className="text-white/50 text-xs mt-0.5 leading-relaxed">
-                <Share size={11} className="inline -mt-0.5 mr-1 text-[#a3abff]" />
+                <Share size={11} className="inline -mt-0.5 mr-1 text-[color:var(--kor-vaalea)]" />
                 {t('install.ios_hint')}
               </p>
               <Link href={lataaHref} onClick={handleDismiss}
-                className="mt-2.5 inline-flex items-center gap-1.5 text-[#a3abff] hover:text-white text-xs font-bold transition-colors">
+                className="mt-2.5 inline-flex items-center gap-1.5 text-[color:var(--kor-vaalea)] hover:text-white text-xs font-bold transition-colors">
                 {t('install.guide')} →
               </Link>
             </>
@@ -108,11 +124,11 @@ export default function InstallBanner() {
           {muoto === 'inapp' && (
             <>
               <p className="text-white/50 text-xs mt-0.5 leading-relaxed">
-                <ExternalLink size={11} className="inline -mt-0.5 mr-1 text-[#a3abff]" />
+                <ExternalLink size={11} className="inline -mt-0.5 mr-1 text-[color:var(--kor-vaalea)]" />
                 {t('install.inapp_hint')}
               </p>
               <Link href={lataaHref} onClick={handleDismiss}
-                className="mt-2.5 inline-flex items-center gap-1.5 text-[#a3abff] hover:text-white text-xs font-bold transition-colors">
+                className="mt-2.5 inline-flex items-center gap-1.5 text-[color:var(--kor-vaalea)] hover:text-white text-xs font-bold transition-colors">
                 {t('install.guide')} →
               </Link>
             </>

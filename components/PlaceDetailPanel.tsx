@@ -292,7 +292,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
           <div className="space-y-3 bg-white/4 rounded-xl p-4 border border-white/6">
             {(tanaan || (paikka.bottomChip && !paikka.bottomChip.startsWith('★'))) && (
               <div className="flex items-start gap-3 text-sm">
-                <Clock size={15} className="text-[#0072C6] mt-0.5 shrink-0" />
+                <Clock size={15} className="text-[color:var(--info)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   {/* Pubivisoissa bottomChip on seuraava peliaika — se on
                       kävijälle se olennainen kellotieto ja tulee ensin. */}
@@ -314,7 +314,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
             )}
             {(paikka.address || paikka.name) && (
               <div className="flex items-start gap-3 text-sm">
-                <MapPin size={15} className="text-[#0072C6] mt-0.5 shrink-0" />
+                <MapPin size={15} className="text-[color:var(--info)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-white/80 font-medium">{paikka.name}</p>
                   {paikka.address && <p className="text-white/40 text-xs mt-0.5">{paikka.address}, Helsinki</p>}
@@ -323,7 +323,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
             )}
             {paikka.rating != null && (
               <div className="flex items-center gap-3 text-sm">
-                <Star size={15} className="text-[#0072C6] shrink-0" />
+                <Star size={15} className="text-[color:var(--info)] shrink-0" />
                 <span className="text-white/80">
                   {paikka.rating.toFixed(1)} / 5
                   {paikka.reviews ? <span className="text-white/40"> ({paikka.reviews})</span> : null}
@@ -332,7 +332,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
             )}
             {paikka.phone && (
               <div className="flex items-center gap-3 text-sm">
-                <Phone size={15} className="text-[#0072C6] shrink-0" />
+                <Phone size={15} className="text-[color:var(--info)] shrink-0" />
                 <a href={`tel:${paikka.phone}`} className="text-white/80 hover:text-white transition-colors">{paikka.phone}</a>
               </div>
             )}
@@ -367,7 +367,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
             <button onClick={suunnitelmaKlik}
               className="w-full py-3 rounded-xl font-black text-[13.5px] transition-all active:scale-[.99]"
               style={suunnitelmassa
-                ? { background: 'rgba(107,118,255,.14)', border: '1px solid rgba(107,118,255,.4)', color: '#a3abff' }
+                ? { background: 'rgba(var(--kor-rgb),.14)', border: '1px solid rgba(var(--kor-rgb),.4)', color: 'var(--kor-vaalea)' }
                 : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', color: 'rgba(255,255,255,.85)' }}>
               {suunnitelmassa ? `✓ ${t('plan.added')}` : `🗓 ${t('plan.add')}`}
             </button>
@@ -379,7 +379,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
                   try { domain = new URL(www).hostname.replace(/^www\./, '') } catch { /* ei osoite */ }
                   track('external_click', { surface: 'guide', label: paikka.name, meta: domain })
                 }}
-                className="flex items-center justify-center gap-2 bg-[#0072C6] hover:bg-[#0060a8] text-white font-bold text-sm py-3.5 rounded-xl transition-colors">
+                className="flex items-center justify-center gap-2 bg-[color:var(--info-nappi)] hover:bg-[color:var(--info-nappi2)] text-[color:var(--info-teksti)] font-bold text-sm py-3.5 rounded-xl transition-colors">
                 <Globe size={15} />
                 <span className="truncate">{t('common.website')}</span>
                 <ExternalLink size={13} className="opacity-70 shrink-0" />
@@ -392,7 +392,7 @@ export default function PlaceDetailPanel({ paikka, guideSlug, onClose }: Props) 
                 {t('detail.map')}
               </a>
               <a href={transitUrl} target="_blank" rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 bg-[#0072C6]/10 hover:bg-[#0072C6]/20 text-[#4da6e8] font-medium text-sm py-3 rounded-xl border border-[#0072C6]/20 transition-colors">
+                className="flex items-center justify-center gap-1.5 bg-[color:var(--info)]/10 hover:bg-[color:var(--info)]/20 text-[color:var(--info-vaalea)] font-medium text-sm py-3 rounded-xl border border-[color:var(--info)]/20 transition-colors">
                 <Navigation size={14} />
                 {t('detail.directions')}
               </a>

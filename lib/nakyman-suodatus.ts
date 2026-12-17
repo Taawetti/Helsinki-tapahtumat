@@ -7,6 +7,7 @@
 
 import type { Event, PriceFilter } from './types'
 import { CATEGORIES, NEIGHBORHOODS } from './types'
+import { etsiAlue, alueOf } from './alueet'
 import { getEventVibes } from './event-classify'
 import { hakutermit, osuuHakuun } from './hakusynonyymit'
 import { onYoelamaa, poimintaJarjestys, jarjestaKeikkalista } from './picks'
@@ -94,6 +95,10 @@ export function suodataNakyma(tulevat: readonly Event[], s: NakymanSuodatus): Ev
   // Kaupunginosa: tapahtuman koordinaatit kaupunginosan rajauksessa — sama
   // bbox jota SEO-sivut käyttävät. Koordinaatiton tapahtuma ei voi osua.
   if (s.hood) {
+    // Puhelimen valikon alue (lib/alueet): useita kaupunginosia yhtenä,
+    // rajat eivät mene päällekkäin.
+    const alue = etsiAlue(s.hood)
+    if (alue) result = result.filter((e) => alueOf(e.location?.lat, e.location?.lon)?.id === alue.id)
     const hood = NEIGHBORHOODS.find((n) => n.id === s.hood)
     if (hood) {
       const [minLon, minLat, maxLon, maxLat] = hood.bbox.split(',').map(Number)

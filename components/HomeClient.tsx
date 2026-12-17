@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { Fragment, useState, useCallback, useMemo, useEffect, useRef, useSyncExternalStore, useDeferredValue } from 'react'
-import { Loader2, Heart, Bell, Plus, ChevronLeft, Download, Ellipsis } from 'lucide-react'
+import { Loader2, Heart, Bell, Plus, ChevronLeft, ChevronDown, Search, Download, Ellipsis, X, House, Utensils, Map as KarttaKuvake, CalendarDays } from 'lucide-react'
 import { Event, Activity, Restaurant, DateFilter, PriceFilter, VIBES, NEIGHBORHOODS, NEIGHBORHOOD_INESSIVE } from '@/lib/types'
 import { getEventVibes } from '@/lib/event-classify'
 import { haversineKm, getDateRange, formatTime, tuntematonAika } from '@/lib/utils'
@@ -13,8 +13,11 @@ import { onTulossa } from '@/lib/tulevat'
 import { suodataNakyma, jarjestaNakyma } from '@/lib/nakyman-suodatus'
 import { ryhmitaSarjat, type Sarjaryhma } from '@/lib/tapahtumaperhe'
 import SarjaKortti from '@/components/SarjaKortti'
+import TapahtumaRivi, { SarjaRivi, RiviSkeletonit } from '@/components/TapahtumaRivi'
+import { ALUEET, etsiAlue } from '@/lib/alueet'
+import { lajivalikonLaatat, type Laatta } from '@/lib/lajivalikko'
 import MuseoOsio from '@/components/MuseoOsio'
-import { helsinkiDateOf, helsinkiToday, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
+import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
 import { track } from '@/lib/track'
@@ -38,6 +41,11 @@ import PosterCard from '@/components/PosterCard'
 import InstallBanner from '@/components/InstallBanner'
 import InstallSheet from '@/components/InstallSheet'
 import VibePanel from '@/components/VibePanel'
+import Syote from '@/components/Syote'
+import { AVAA_VALILEHTI_AVAIN } from '@/lib/avaa-valilehti'
+import { rakennaSeuraavaksi, alkaenHetki, valittavatTunnit, type AlkaenKlo } from '@/lib/syote'
+import { esikatseluNyt } from '@/lib/esikatselukello'
+import PaivaSheet from '@/components/PaivaSheet'
 import DatePicker from '@/components/DatePicker'
 import EiTiedaModal, { EiTiedaMode } from '@/components/EiTiedaModal'
 import GuideInlineView, { GUIDE_META, naytettavatOppaat, type GuideSlug, type GuidePayload } from '@/components/GuideInlineView'
@@ -242,6 +250,8 @@ export default function HomeClient({
   poistunutTapahtuma,
   initialNostot,
   heroAsHeading = true,
+  syote = false,
+  syoteOdottaaKokoDataa = false,
 }: {
   /** "✦ Tulossa" — kärkinostot (lib/nostot), palvelimella haettu joka
    *  renderillä (myös jaetun linkin ja laskeutumissivujen kautta tultaessa),
@@ -312,6 +322,17 @@ export default function HomeClient({
    *  26.8.2026: /saunat tuotti kaksi h1:tä, joista ensimmäinen oli HELSINKI.
    *  Etusivulla otsikko on aito h1 eikä tähän kosketa. */
   heroAsHeading?: boolean
+  /** SYÖTE-ETUSIVU (16.12.2026). Puhelimella (< 768 px) etusivu on isojen
+   *  korttien syöte (components/Syote) ja yläosassa on yksi nappirivi: päivä,
+   *  lajit, kartta. Nostokortti, lajiruudukko, päivänappirivi, Lista/Kartta-
+   *  kytkin ja poimintaruudukko jäävät työpöydälle. Tosi vain varsinaisella
+   *  etusivulla (HomeShell); laskeutumissivut ovat ennallaan.
+   *  Erottelu on CSS:llä (md:), ei JavaScriptillä: palvelin ei tiedä ruudun
+   *  leveyttä, ja eri puu palvelimella ja selaimessa olisi hydraatiovirhe. */
+  syote?: boolean
+  /** Jaetun tapahtumalinkin sivu: siemen on pelkkä LinkedEvents-siemen, joten
+   *  syöte näyttää korttien paikat, kunnes koko data on tullut (ks. HomeShell). */
+  syoteOdottaaKokoDataa?: boolean
   preloadedData: {
     today: PreloadedDateRange
     tomorrow: PreloadedDateRange
@@ -504,7 +525,7 @@ export default function HomeClient({
     return {
       grid: tee('grid'), picks: tee('picks'), search: tee('search'), hero: tee('hero'),
       map: tee('map'), idea: tee('idea'), guide: tee('guide'), venue: tee('venue'),
-      eitieda: tee('eitieda'), plan: tee('plan'), promo: tee('promo'),
+      eitieda: tee('eitieda'), plan: tee('plan'), promo: tee('promo'), feed: tee('feed'),
     }
   }, [])
   const [showFilters, setShowFilters] = useState(false)
@@ -529,6 +550,35 @@ export default function HomeClient({
   const [eiTiedaMode, setEiTiedaMode] = useState<EiTiedaMode>('general')
   const [showJarjestajaForm, setShowJarjestajaForm] = useState(false)
   const [showVibePanel, setShowVibePanel] = useState(false)
+  // Syöte-etusivun yläosa: päivävalikko, haun avaus suurennuslasista ja
+  // yläosan liuku piiloon alaspäin selatessa (omistaja 16.12.2026: napit
+  // "häiritsevät myös kun scrollaa feediä"). Ylöspäin selaus tuo sen takaisin.
+  const [paivaSheet, setPaivaSheet] = useState(false)
+  const [hakuAuki, setHakuAuki] = useState(false)
+  const [ylaPiilossa, setYlaPiilossa] = useState(false)
+  useEffect(() => {
+    if (!syote) return
+    let viime = window.scrollY
+    let odottaa = false
+    const onScroll = () => {
+      if (odottaa) return
+      odottaa = true
+      requestAnimationFrame(() => {
+        odottaa = false
+        const y = window.scrollY
+        const d = y - viime
+        if (y < 80) setYlaPiilossa(false)
+        else if (d > 14) setYlaPiilossa(true)
+        else if (d < -14) setYlaPiilossa(false)
+        if (Math.abs(d) > 14 || y < 80) viime = y
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [syote])
+  useEffect(() => {
+    if (hakuAuki) document.querySelector<HTMLInputElement>('#mobiilihaku input')?.focus()
+  }, [hakuAuki])
   // Mobiilin bottom sheetit (HANDOFF-mobiili §1, §2, §9): ⋯-valikko,
   // Kaupunginosat, Oppaat. Työpöydällä samat toiminnot ovat pudotusvalikoina.
   const [sheet, setSheet] = useState<'more' | 'hoods' | 'guides' | 'install' | null>(null)
@@ -928,10 +978,14 @@ export default function HomeClient({
   // mitään, joten osiotilasto oli tosiasiassa vain mobiilikäyttäjien tilasto
   // (havaittu 28.8.2026). Yksi funktio molemmille, jotta ne eivät voi ajautua
   // erilleen uudestaan.
+  /** Mistä syötteestä Uutta Helsingissä avattiin kortilla; null = näkymä
+   *  avattiin välilehdestä tai omalta sivultaan (ks. avaaUutta alla). */
+  const [uuttaLahde, setUuttaLahde] = useState<'discover' | 'restaurants' | null>(null)
   const handleTab = useCallback((tab: typeof mobileTab) => {
     // Osiot ovat React-tilaa, eivät osoitteita, joten sivulatausmittaus ei näe
     // niitä lainkaan. Tämä on ainoa tapa tietää mitä osiota käytetään.
     track('section', { label: tab })
+    setUuttaLahde(null)
     setMobileTab(tab)
     if (tab === 'discover') {
       setMode('discover'); setKoCat(null)
@@ -951,8 +1005,14 @@ export default function HomeClient({
   // Kartta/Suosikit avataan yläpalkin pyöreistä napeista TAI discover-näkymän
   // Lista⇄Kartta-kytkimestä; muistetaan mistä tultiin niin ‹-paluunappi vie
   // takaisin oikealle sivulle. src kertoo mittauksessa sisäänkäynnin.
+  /** Kartta avattiin alavalikosta: se näyttää AINA tapahtumat, myös
+   *  Ravintolat-välilehdeltä tultaessa (omistaja 16.12.2026: "haluan että
+   *  siinä on aina tapahtuma ekana"). Ravintolat saa kartalle kartan omasta
+   *  valikosta (Näytä myös) tai ravintolan infokortin Kartalla-napista. */
+  const [karttaNavista, setKarttaNavista] = useState(false)
   const openOverlayMode = useCallback((m: 'map' | 'favorites', src?: string) => {
     track(m === 'map' ? 'map_open' : 'section', { label: m, meta: src })
+    setKarttaNavista(m === 'map' && src === 'nav')
     setMode((prev) => {
       if (prev !== 'map' && prev !== 'favorites') setPageBack(prev)
       return m
@@ -965,15 +1025,76 @@ export default function HomeClient({
     setMobileTab(pageBack as typeof mobileTab)
   }, [pageBack])
 
+  // Uutta Helsingissä avataan puhelimella valikoista (Lajit ja ravintoloiden
+  // Selaa), ei alavalikosta. Muistetaan kummasta näkymästä tultiin,
+  // jotta ←-nappi ja paluuele vievät takaisin sinne ja alavalikko korostaa
+  // sen välilehden. Tila (uuttaLahde) on määritelty handleTabin yllä.
+  const avaaUutta = useCallback((lahde: 'discover' | 'restaurants') => {
+    track('section', { label: 'uutta', meta: lahde === 'discover' ? 'lajit' : 'selaa' })
+    setUuttaLahde(lahde)
+    setMode('uutta')
+    setMobileTab('uutta')
+    window.scrollTo(0, 0)
+  }, [])
+  const suljeUutta = useCallback(() => {
+    const lahde = uuttaLahde ?? 'discover'
+    setUuttaLahde(null)
+    setMode(lahde)
+    setMobileTab(lahde)
+  }, [uuttaLahde])
+
   // Selaimen paluuele / Androidin paluunappi kuorii näkymiä yksi kerrallaan
   // (hooks/useTaaksepain): välilehti → kartta → opas/kategoria → haku.
   // Suodattimet (päivä, aihepiiri, hinta) EIVÄT ole paluuaskelia — vain
   // "ruudulta tuntuvat" tilat. Paneelit ja modaalit rekisteröityvät itse.
   useTaaksepain(mobileTab !== 'discover', () => { setMode('discover'); setMobileTab('discover'); setKoCat(null) })
   useTaaksepain(mode === 'map', goBack)
+  useTaaksepain(mode === 'uutta' && uuttaLahde !== null, suljeUutta)
+
+  // Fonttikokeilu (app/globals.css): osoitteen ?fontti=a|b|0 valitsee
+  // vaihtoehdon ja jää voimaan istunnon ajaksi, jotta sovellusta voi selata.
+  useEffect(() => {
+    const t0 = setTimeout(() => {
+      try {
+        const p = new URLSearchParams(window.location.search).get('fontti')
+        if (p === 'a' || p === 'b' || p === '0') sessionStorage.setItem('mt-fontti', p)
+        const valinta = sessionStorage.getItem('mt-fontti')
+        if (valinta) document.documentElement.dataset.fontti = valinta
+      } catch { /* privaattitila */ }
+    }, 0)
+    return () => clearTimeout(t0)
+  }, [])
+
+  // Jaetun suunnitelman "Avaa sovelluksessa" (components/JaettuSuunnitelma)
+  // jättää kertakäyttöisen merkin: sovellus aukeaa suoraan Suunnitelma-
+  // välilehdelle, jossa kaverin kopio jo odottaa. Luetaan timeout-callbackissa
+  // mountin jälkeen: ensimmäinen piirto on sama kuin palvelimella.
+  useEffect(() => {
+    const t0 = setTimeout(() => {
+      try {
+        if (sessionStorage.getItem(AVAA_VALILEHTI_AVAIN) !== 'suunnitelma') return
+        sessionStorage.removeItem(AVAA_VALILEHTI_AVAIN)
+        setMode('suunnitelma')
+        setMobileTab('suunnitelma')
+        track('section', { label: 'suunnitelma', meta: 'jaettu' })
+      } catch { /* privaattitila */ }
+    }, 0)
+    return () => clearTimeout(t0)
+  }, [])
   useTaaksepain(!!guideView, () => setGuideView(null))
   useTaaksepain(!!koCat, () => setKoCat(null))
   useTaaksepain(hakuIkkuna, () => setKeyword(''))
+  // Kellonaikavalinta päivänapin valikosta (puhelimen syöte, lib/syote
+  // rakennaSeuraavaksi): "Nyt" tai tasatunti, josta alkaen tapahtumat
+  // näytetään kellon mukaan. Valinta kuuluu sille näkymälle, jossa se tehtiin:
+  // kun päivä vaihtuu mitä tahansa reittiä, valinta raukeaa itsestään.
+  // Paluuele poistaa valinnan.
+  const [alkaen, setAlkaen] = useState<{ klo: AlkaenKlo; nakyma: string } | null>(null)
+  const nakymaAvain = `${dateFilter}|${customDate}|${customDateEnd}`
+  const yksiPaiva = dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow'
+    || (dateFilter === 'custom' && !!customDate && (!customDateEnd || customDateEnd === customDate))
+  const alkaenKlo = alkaen && alkaen.nakyma === nakymaAvain && yksiPaiva ? alkaen.klo : null
+  useTaaksepain(alkaenKlo !== null, () => setAlkaen(null))
 
   // Menneet piiloon: päättynyt tapahtuma ei kuulu millekään listalle.
   // Ilman endTimeä tapahtuma lasketaan käynnissä olevaksi 3 h alusta (sama
@@ -984,7 +1105,7 @@ export default function HomeClient({
   // vaihdetaan selaimen kelloon (ISR-sivu voi olla minuutteja vanha).
   const [nowTs, setNowTs] = useState<number | null>(preloadedData.luotu ?? null)
   // eslint-disable-next-line react-hooks/set-state-in-effect -- nowTs asetetaan mountissa SSR-hydraatioristiriidan välttämiseksi (vrt. kommentti yllä)
-  useEffect(() => { setNowTs(Date.now()) }, [])
+  useEffect(() => { setNowTs(esikatseluNyt()) }, [])
   const upcomingEvents = useMemo(() => {
     if (!nowTs) return events
     // Sääntö on lib/tulevat: palvelimen siemen (lib/ensiruudun-siemen)
@@ -1073,6 +1194,52 @@ export default function HomeClient({
     [upcomingEvents]
   )
 
+  // Kellonajasta alkaen (puhelimen syöte): syötteen omat kortit kellon mukaan
+  // (lib/syote rakennaSeuraavaksi). Kun tältä päivältä alkaa enää vähän,
+  // lista jatkuu huomiseen: huominen haetaan vasta silloin, samalla osoitteella
+  // kuin Huomenna-päivänappi (esiladattu, hooks/useEvents esilataaNaapurit).
+  const [huominen, setHuominen] = useState<Event[] | null>(null)
+  const [huominenEpaonnistui, setHuominenEpaonnistui] = useState(false)
+  const tamaPaiva = !customDate && (dateFilter === 'today' || dateFilter === 'tonight')
+  const nakymanPaiva = getDateRange(dateFilter, customDate, customDateEnd).start
+  const seuraavaksi = useMemo(
+    () => (syote && alkaenKlo !== null && nowTs
+      ? rakennaSeuraavaksi(baseEvents, huominen, alkaenHetki(alkaenKlo, nakymanPaiva, nowTs), { jatka: tamaPaiva, koosteet: !osittainen })
+      : null),
+    [syote, alkaenKlo, nakymanPaiva, nowTs, baseEvents, huominen, tamaPaiva, osittainen],
+  )
+  const kaipaaHuomista = !!seuraavaksi?.kaipaaHuomista && !loading
+  const huominenHaussa = kaipaaHuomista && !huominen && !huominenEpaonnistui
+  useEffect(() => {
+    if (!huominenHaussa) return
+    let peruttu = false
+    fetch(`/api/events?${tapahtumaHakuParams({ dateFilter: 'tomorrow', page: 1, municipality })}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { events?: Event[] }) => { if (!peruttu) setHuominen(d.events ?? []) })
+      .catch(() => { if (!peruttu) setHuominenEpaonnistui(true) })
+    return () => { peruttu = true }
+  }, [huominenHaussa, municipality])
+  const valitseAlkaen = useCallback((klo: AlkaenKlo | null) => {
+    if (klo !== null) {
+      // Tuore kello: sovellus on voinut olla auki tunteja.
+      setNowTs(esikatseluNyt())
+      setHuominenEpaonnistui(false)
+      track('category', { surface: 'syote', label: `alkaen:${klo}` })
+    }
+    setAlkaen(klo === null ? null : { klo, nakyma: nakymaAvain })
+    setPaivaSheet(false)
+    window.scrollTo(0, 0)
+  }, [nakymaAvain])
+  /** Valikon tunnit; null = näkymä kattaa monta päivää, kellonaikaa ei kysytä. */
+  const alkaenTunnit = useMemo(
+    () => (yksiPaiva && nowTs
+      ? valittavatTunnit({ tanaan: tamaPaiva, ilta: dateFilter === 'tonight', nytMinuutit: helsinkiMinutesOfDay(new Date(nowTs).toISOString()) })
+      : null),
+    [yksiPaiva, nowTs, tamaPaiva, dateFilter],
+  )
+  const kloTeksti = (h: number) => `${h}${lang === 'en' ? ':' : '.'}00`
+  const alkaenTeksti = alkaenKlo === null ? '' : alkaenKlo === 'nyt' ? t('feed.time_from_now') : t('feed.time_from').replace('{klo}', kloTeksti(alkaenKlo))
+
   // "✦ ILLAN NOSTOT" — pyyhkäisyheron 5 nostoa. Portti on lib/picksissä,
   // koska iltapushi käyttää TÄSMÄLLEEN samaa: tässä komponentissa toistettu
   // portti oli ajautunut erilleen pushin portista, ja hero päästi tapahtuman
@@ -1131,6 +1298,25 @@ export default function HomeClient({
     return undefined // päivämerkintä hoituu kortin päiväprefiksillä muissa ikkunoissa
   }, [nowTs, t])
 
+  // Puhelimen Lajit-valikon laatat: lajit ja oppaat samassa ruudukossa.
+  const lajivalikko = useMemo(() => {
+    const { karki, loput } = lajivalikonLaatat(VIBES.map((x) => x.id), naytettavatOppaat())
+    const laatta = (l: Laatta) => {
+      if (l.tyyppi === 'opas') {
+        const g = GUIDE_META[l.slug as GuideSlug]
+        return { avain: `opas:${l.slug}`, emoji: g.emoji, nimi: t(g.titleKey) }
+      }
+      if (l.id === 'ilmainen') return { avain: 'laji:ilmainen', emoji: '🎁', nimi: t('discover.free_events') }
+      const vb = VIBES.find((x) => x.id === l.id)
+      return { avain: `laji:${l.id}`, emoji: vb?.emoji ?? '', nimi: vb ? t(vb.tKey as TranslationKey) : l.id }
+    }
+    return { karki: karki.map(laatta), loput: loput.map(laatta) }
+  }, [t])
+
+  /** Näkymä kattaa useita päiviä (viikonloppu, viikko, väli): kortin ja
+   *  rivin kellonaikalapussa näkyy myös päivä. */
+  const montaPaivaa = !(dateFilter === 'today' || dateFilter === 'tonight' || dateFilter === 'tomorrow' || (dateFilter === 'custom' && !customDateEnd))
+
   // Kategorian pystylista (koCat): ruudukon/aihepiirin napautus avaa tämän
   const koCatEvents = useMemo(() => {
     if (!koCat) return []
@@ -1162,7 +1348,7 @@ export default function HomeClient({
   } => {
     if (mapTarget) return {}
 
-    if (pageBack === 'restaurants') {
+    if (pageBack === 'restaurants' && !karttaNavista) {
       return {
         initialLayers: { events: false, restaurants: true, activities: false },
         initialRestType: REST_VALILEHTI_KARTALLE[restSuodatin.restType] ?? 'ravintola',
@@ -1197,7 +1383,7 @@ export default function HomeClient({
       ?? (priceFilter === 'free' ? 'ilmainen' : null)
     const ryhma = valinta ? (VIBE_KARTAN_RYHMAKSI[valinta] ?? valinta) : null
     return ryhma && KARTAN_RYHMAT.includes(ryhma) ? { initialEventGroup: ryhma } : {}
-  }, [mapTarget, pageBack, guideView, restSuodatin, koCat, activeVibes, priceFilter])
+  }, [mapTarget, pageBack, karttaNavista, guideView, restSuodatin, koCat, activeVibes, priceFilter])
 
   // Kartalle menevä tapahtumadata. Kun listan aihepiiriä EI voi ilmaista
   // kartan suodattimella (standup, museo, työpaja, festivaali, underground,
@@ -1278,6 +1464,20 @@ export default function HomeClient({
 
   // "Parhaat poiminnat" -otsikko elää aikavälin mukaan: Illan / Huomisen /
   // Viikon / Viikonlopun / oma väli "25.–27.7. parhaat poiminnat".
+  // Poistuneen tapahtuman ilmoitus näkyy (ks. JSX): syöte-etusivulla se on
+  // otsikkolohkon ainoa puhelimella näkyvä osa.
+  const poistoIlmoitusNakyy = !!poistunutTapahtuma && !poistoIlmoitusSuljettu && (poistunutTapahtuma.nimi ? haku.trim() === alkuHaku : !hakuIkkuna)
+  // Syöte-etusivun päivänapin teksti: valinta näkyy napissa itsessään.
+  const paivaNappi = (() => {
+    const fmt = (d: string) => { const p = d.split('-'); return `${parseInt(p[2], 10)}.${parseInt(p[1], 10)}.` }
+    if (customDate) return customDateEnd && customDateEnd !== customDate ? `${fmt(customDate)}–${fmt(customDateEnd)}` : fmt(customDate)
+    if (dateFilter === 'tonight') return t('date.tonight_short')
+    if (dateFilter === 'tomorrow') return t('date.tomorrow')
+    if (dateFilter === 'weekend') return t('date.weekend')
+    if (dateFilter === 'week') return t('date.week_short')
+    if (dateFilter === 'month') return t('date.month')
+    return t('date.today')
+  })()
   const picksHeading = (() => {
     if (dateFilter === 'today' || dateFilter === 'tonight') return t('discover.picks_today')
     if (dateFilter === 'tomorrow') return t('discover.picks_tomorrow')
@@ -1366,9 +1566,11 @@ export default function HomeClient({
   )
 
   return (
-    <div className="min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0" style={{ background: '#0a0a0c' }}>
+    <div className={`min-h-screen text-white pb-[calc(80px_+_env(safe-area-inset-bottom,0px))] md:pb-0 ${syote ? 'teema-mv' : ''}`} style={{ background: '#0a0a0c' }}>
       {/* ── HEADER ── */}
-      <header className="sticky top-0 z-30 border-b border-white/5" style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
+      {/* Karttanäkymässä yläpalkki on puhelimella piilossa: kartta täyttää
+          ruudun (16.12.2026). Pois pääsee alavalikosta tai paluueleellä. */}
+      <header className={`sticky top-0 z-30 border-b border-white/5 ${mode === 'map' ? 'hidden md:block' : ''} ${syote ? 'syote-yla' : ''} ${syote && ylaPiilossa && (mode === 'discover' || mode === 'restaurants') && !hakuAuki && !keyword ? 'piilossa' : ''}`} style={{ background: 'rgba(10,10,12,0.96)', backdropFilter: 'blur(20px)' }}>
         {/* ── Mobile header row 1: logo + actions ── */}
         {/* HANDOFF-mobiili §1 (24.9.2026): kuudesta 31 px napista jäi kaksi
             44 px nappia — ♥ Suosikit ja ⋯. Kieli, Lisää tapahtuma,
@@ -1383,20 +1585,34 @@ export default function HomeClient({
             <Logo size={16} />
           </button>
           <div className="flex items-center gap-2">
+            {/* Syöte-etusivu: haku on suurennuslasi, kenttä aukeaa alle. */}
+            {syote && (
+              <button
+                onClick={() => setHakuAuki((a) => !a)}
+                aria-label={t('feed.search')}
+                aria-expanded={hakuAuki || !!keyword}
+                className="w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all"
+                style={hakuAuki || keyword
+                  ? { borderColor: 'rgba(var(--kor-rgb),.45)', background: 'rgba(var(--kor-rgb),.15)', color: 'var(--kor-vaalea2)' }
+                  : { borderColor: 'rgba(255,255,255,.08)', background: 'rgba(255,255,255,.04)', color: 'rgba(255,255,255,.7)' }}
+              >
+                <Search size={20} />
+              </button>
+            )}
             <button
               onClick={() => openOverlayMode('favorites')}
               title={t('fav.title')}
               aria-label={t('fav.title')}
               className="relative w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all"
               style={{
-                borderColor: mode === 'favorites' || favCount > 0 ? 'rgba(107,118,255,.45)' : 'rgba(255,255,255,.08)',
-                background: mode === 'favorites' ? 'rgba(107,118,255,.15)' : favCount > 0 ? 'rgba(107,118,255,.08)' : 'rgba(255,255,255,.04)',
-                color: '#6b76ff',
+                borderColor: mode === 'favorites' || favCount > 0 ? 'rgba(var(--kor-rgb),.45)' : 'rgba(255,255,255,.08)',
+                background: mode === 'favorites' ? 'rgba(var(--kor-rgb),.15)' : favCount > 0 ? 'rgba(var(--kor-rgb),.08)' : 'rgba(255,255,255,.04)',
+                color: 'var(--kor)',
               }}
             >
-              <Heart size={20} fill={favCount > 0 ? '#6b76ff' : 'none'} />
+              <Heart size={20} fill={favCount > 0 ? 'var(--kor)' : 'none'} />
               {favCount > 0 && (
-                <span className="absolute -top-[5px] -right-[5px] min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white" style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{favCount}</span>
+                <span className="absolute -top-[5px] -right-[5px] min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white" style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>{favCount}</span>
               )}
             </button>
             <button
@@ -1410,7 +1626,7 @@ export default function HomeClient({
           </div>
         </div>
         {/* ── Mobile header row 2: search (48 px, 14 px kulmat) ── */}
-        <div className="md:hidden px-4 pb-3">
+        <div id="mobiilihaku" className={`${syote && !hakuAuki && !keyword ? 'hidden' : 'md:hidden'} px-4 pb-3`}>
           <SearchBar
             size="lg"
             value={keyword}
@@ -1423,6 +1639,35 @@ export default function HomeClient({
             onSelectRestaurant={handleSelectRestaurant}
           />
         </div>
+        {/* ── Syöte-etusivun nappirivi: päivä · lajit (kartta siirtyi
+            alavalikkoon 16.12.2026) ──
+            Korvaa puhelimella viiden päivänapin rivin, Lista/Kartta-kytkimen
+            ja lajiruudukon (omistajan valinta 16.12.2026: "yksi nappirivi"). */}
+        {syote && mode === 'discover' && !hakuIkkuna && (
+          <div className="md:hidden flex gap-2 px-4 pb-2.5">
+            {(() => {
+              const paivaValittu = !!customDate || dateFilter !== 'today' || alkaenKlo !== null
+              const lajiValittu = !!koCat
+              const tyyli = (on: boolean) => on
+                ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+                : { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.1)', color: '#fff' }
+              const luokka = 'min-w-0 h-11 px-2.5 rounded-full text-[15px] font-black flex items-center justify-center gap-1'
+              const vibe = VIBES.find((x) => x.id === koCat)
+              return (
+                <>
+                  <button onClick={() => { setNowTs(esikatseluNyt()); setPaivaSheet(true) }} aria-haspopup="dialog" className={`${luokka} flex-1`} style={tyyli(paivaValittu)}>
+                    {/* Kellonaika valittuna nappi näyttää sen: "Tänään 19.00" ei mahdu
+                        (katkesi muotoon "Tänään 1…"), ja päivä näkyy otsikosta. */}
+                    <span className="truncate">{alkaenKlo === null ? paivaNappi : `⏰ ${alkaenKlo === 'nyt' ? t('feed.time_now') : kloTeksti(alkaenKlo)}`}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
+                  </button>
+                  <button onClick={() => setShowVibePanel(true)} aria-haspopup="dialog" className={`${luokka} flex-1`} style={tyyli(lajiValittu)}>
+                    <span className="truncate">{vibe ? `${vibe.emoji} ${t(vibe.tKey as TranslationKey)}` : koCat === 'ilmainen' ? t('common.free') : t('feed.categories')}</span><ChevronDown size={16} className="shrink-0 opacity-70" />
+                  </button>
+                </>
+              )
+            })()}
+          </div>
+        )}
 
         {/* ── Desktop header: single row ── */}
         {/* max-w-7xl (ei 6xl): mitattu 24.9.2026 — 1152 px rivillä hakukenttä jäi
@@ -1435,10 +1680,16 @@ export default function HomeClient({
           </button>
 
           <div className="flex gap-0.5 bg-white/5 rounded-xl p-1">
-            {(['discover', 'idea', 'restaurants', 'uutta', 'suunnitelma'] as AppMode[]).map((m) => (
+            {/* IDEA-VÄLILEHTI POISTETTU VALIKOISTA (omistaja 16.12.2026: "idea sivu
+                on nyt ehkä turha kun on tämä syöte"). Mitattu 16.11.–15.12.2026,
+                2 228 käyntiä: sivu avattiin 63 kertaa, sieltä avattiin tapahtuma
+                5 kertaa ja "Kiinnostaa" painettiin kerran. Näkymän koodi
+                (IdeaView, mode 'idea') on tallessa; palautus = lisää 'idea'
+                tähän ja alanavin listaan. */}
+            {(['discover', 'restaurants', 'uutta', 'suunnitelma'] as AppMode[]).map((m) => (
               <button key={m} onClick={() => handleTab(m as typeof mobileTab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${mode === m ? 'text-white' : 'text-white/35 hover:text-white/65'}`}
-                style={mode === m ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)' } : {}}>
+                style={mode === m ? { background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' } : {}}>
                 <span className="hidden xl:inline">{m === 'discover' ? '🏠' : m === 'idea' ? '🎲' : m === 'restaurants' ? '🍽' : m === 'uutta' ? '🆕' : '🗓'} </span>
                 {m === 'discover' ? t('nav.home') : m === 'idea' ? t('nav.idea') : m === 'restaurants' ? t('nav.restaurants') : m === 'uutta' ? t('nav.uutta') : t('nav.suunnitelma')}
               </button>
@@ -1462,7 +1713,7 @@ export default function HomeClient({
           <button
             onClick={handleBellClick}
             title={pushEnabled ? t('nav.notif_off') : t('nav.notif_on')}
-            className={`shrink-0 p-2 rounded-xl border transition-all ${pushEnabled ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15 text-[#a3abff]' : 'border-white/8 text-white/40 bg-white/4 hover:text-white/70'}`}
+            className={`shrink-0 p-2 rounded-xl border transition-all ${pushEnabled ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15 text-[color:var(--kor-vaalea)]' : 'border-white/8 text-white/40 bg-white/4 hover:text-white/70'}`}
           >
             <Bell size={15} />
           </button>
@@ -1471,7 +1722,7 @@ export default function HomeClient({
           <button
             onClick={() => openOverlayMode('map')}
             title={t('nav.map')}
-            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'map' ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
+            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'map' ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
           >
             <span className="text-[15px] leading-none">🗺</span>
           </button>
@@ -1479,11 +1730,11 @@ export default function HomeClient({
           <button
             onClick={() => openOverlayMode('favorites')}
             title={t('fav.title')}
-            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'favorites' ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
+            className={`relative shrink-0 p-2 rounded-xl border transition-all ${mode === 'favorites' ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15' : 'border-white/8 bg-white/4 hover:text-white/70'}`}
           >
-            <Heart size={15} fill={favCount > 0 ? '#6b76ff' : 'none'} style={{ color: '#6b76ff' }} />
+            <Heart size={15} fill={favCount > 0 ? 'var(--kor)' : 'none'} style={{ color: 'var(--kor)' }} />
             {favCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center text-white" style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>{favCount}</span>
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center text-white" style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>{favCount}</span>
             )}
           </button>
 
@@ -1494,7 +1745,7 @@ export default function HomeClient({
           <button onClick={() => setShowJarjestajaForm((p) => !p)}
             title={t('form.add_event_cta')}
             aria-label={t('form.add_event_cta')}
-            className={`relative shrink-0 flex items-center gap-1.5 p-2 xl:pl-2.5 xl:pr-3 rounded-xl border text-[12.5px] font-bold transition-all ${showJarjestajaForm ? 'border-[#6b76ff]/60 bg-[#6b76ff]/15 text-[#a3abff]' : 'border-white/8 text-white/55 bg-white/4 hover:text-white/85'}`}>
+            className={`relative shrink-0 flex items-center gap-1.5 p-2 xl:pl-2.5 xl:pr-3 rounded-xl border text-[12.5px] font-bold transition-all ${showJarjestajaForm ? 'border-[color:var(--kor)]/60 bg-[color:var(--kor)]/15 text-[color:var(--kor-vaalea)]' : 'border-white/8 text-white/55 bg-white/4 hover:text-white/85'}`}>
             <Plus size={15} strokeWidth={2.5} />
             {/* Teksti vasta xl:stä (1280 px) ylöspäin. Mitattu 768 px:llä (25.8.):
                 teksti kasvatti yläpalkin 877 px:iin ja sivu sai vaakavierityksen;
@@ -1517,7 +1768,7 @@ export default function HomeClient({
               className="shrink-0 w-11 h-11 md:w-[34px] md:h-[34px] rounded-full flex items-center justify-center border transition-all border-white/10 bg-white/8 hover:bg-white/14">
               <ChevronLeft size={18} className="text-white" />
             </button>
-            <Heart size={22} fill="#6b76ff" style={{ color: '#6b76ff' }} />
+            <Heart size={22} fill="currentColor" style={{ color: 'var(--kor)' }} />
             <h1 className="font-black text-white leading-none" style={{ fontSize: 'clamp(1.6rem,5vw,2.4rem)', letterSpacing: '-0.03em' }}>
               {t('fav.title')}
             </h1>
@@ -1531,7 +1782,7 @@ export default function HomeClient({
               <p className="text-white/15 text-sm">{t('fav.hint')}</p>
               <button onClick={() => { setMode('discover'); setMobileTab('discover'); setKoCat(null) }}
                 className="px-5 py-2.5 rounded-full text-sm font-black text-white"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                 {t('fav.browse')}
               </button>
             </div>
@@ -1559,7 +1810,7 @@ export default function HomeClient({
                       )}
                       <div className="flex-1 p-4 space-y-1.5 min-w-0">
                         <div className="flex items-start gap-2 justify-between">
-                          <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: 'rgba(107,118,255,.12)', color: '#a3abff' }}>
+                          <span className="text-[11px] font-black px-2 py-0.5 rounded-full" style={{ background: 'rgba(var(--kor-rgb),.12)', color: 'var(--kor-vaalea)' }}>
                             {dateStr} {timeStr}
                           </span>
                           {e.isFree && (
@@ -1581,7 +1832,7 @@ export default function HomeClient({
                                 { surface: 'venue', eventId: e.id, label: e.title })
                             }}
                             className="inline-block text-[11px] font-black px-3 py-1 rounded-full text-white"
-                            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                             {canBuyTickets(e) ? `${t('detail.buy_tickets')} →` : `${t('common.more_info')} →`}
                           </a>
                         )}
@@ -1600,12 +1851,12 @@ export default function HomeClient({
 
           {/* City headline. mobiili-cq: otsikko skaalautuu sarakkeen (cqw) eikä
               ikkunan mukaan alle 768 px (HANDOFF-mobiili §2). */}
-          <div className="mobiili-cq">
+          <div className={`mobiili-cq ${syote && !poistoIlmoitusNakyy ? 'hidden md:block' : ''}`}>
             {(() => {
               // Sama ulkoasu kummassakin tapauksessa — vaihtuu vain elementti.
               const HeroTag = heroAsHeading ? 'h1' : 'div'
               return (
-                <HeroTag className="font-black text-white leading-none select-none text-[clamp(2.8rem,12cqw,8rem)] md:text-[clamp(2.8rem,12vw,8rem)]"
+                <HeroTag className={`${syote ? 'hidden md:block ' : ''}font-black text-white leading-none select-none text-[clamp(2.8rem,12cqw,8rem)] md:text-[clamp(2.8rem,12vw,8rem)]`}
                   style={{ letterSpacing: '-0.04em' }}>
                   {municipality.toUpperCase()}
                   {/* SEO (5.11.2026): H1 oli pelkkä kaupungin nimi. Näkymätön
@@ -1617,7 +1868,7 @@ export default function HomeClient({
             {/* MOBIILI: yksi alarivi vihreällä pisteellä — "{päivä} · {n}
                 tapahtumaa tänään". Korvaa erillisen tilarivin heron yläpuolella
                 (se on alla hidden md:flex). */}
-            <p className="md:hidden mt-1.5 flex items-center gap-2 text-[12px] font-bold uppercase" style={{ color: 'rgba(255,255,255,.45)', letterSpacing: '.06em' }}>
+            <p className={`${syote ? 'hidden' : 'md:hidden flex'} mt-1.5 items-center gap-2 text-[12px] font-bold uppercase`} style={{ color: 'rgba(255,255,255,.45)', letterSpacing: '.06em' }}>
               <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#5fd9a6', boxShadow: '0 0 8px rgba(95,217,166,.8)', animation: 'pulse-glow 2s ease-in-out infinite' }} />
               <span className="min-w-0 truncate">
                 {/* Numeerinen kuukausi: "torstai 24. syyskuuta · 233 tapahtumaa tänään"
@@ -1656,8 +1907,8 @@ export default function HomeClient({
             {/* Poistuneen tapahtuman ilmoitus (ks. poistunutTapahtuma). Näkyy
                 niin kauan kuin kävijä on laskeutumistilassa: nimellä haettaessa
                 alkuperäinen haku, ilman nimeä etusivu ennen omaa hakua. */}
-            {poistunutTapahtuma && !poistoIlmoitusSuljettu && (poistunutTapahtuma.nimi ? haku.trim() === alkuHaku : !hakuIkkuna) && (
-              <div role="status" className="mt-3 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 max-w-xl"
+            {poistoIlmoitusNakyy && poistunutTapahtuma && (
+              <div role="status" className={`${syote ? 'md:mt-3' : 'mt-3'} flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 max-w-xl`}
                 style={{ background: 'rgba(255,190,90,.07)', border: '1px solid rgba(255,190,90,.22)' }}>
                 <span aria-hidden className="text-[14px] leading-5 shrink-0">ℹ️</span>
                 <p className="text-[12.5px] md:text-[13px] leading-snug flex-1 min-w-0" style={{ color: 'rgba(255,255,255,.78)' }}>
@@ -1683,14 +1934,14 @@ export default function HomeClient({
               tuloksissa näkyy (omistaja 25.8.2026). Valinta säilyy tilassa ja
               palaa näkyviin kun hakukenttä tyhjennetään. */}
           {!hakuIkkuna && (
-          <div className="flex flex-col md:flex-row md:items-center gap-2">
+          <div className={`${syote ? 'hidden md:flex' : 'flex'} flex-col md:flex-row md:items-center gap-2`}>
           {/* MOBIILI (HANDOFF-mobiili §2, 24.9.2026): päivächipit vaaka-
               vieritettävänä rivinä 44 px pillereinä + 📅-chip, ja Lista⇄Kartta
               koko leveyden kytkimenä alla. Korvaa päivä-pudotusvalikon
               (MobileDateMenu, 31.8.) ja erillisen kalenteri-ikonin. Aktiivinen
               chip vieritetään näkyviin (mobiiliChipitRef). Työpöydällä
               pilleririvi säilyy ennallaan. */}
-          <div ref={mobiiliChipitRef} className="flex md:hidden gap-2 overflow-x-auto scrollbar-none -mx-4 px-4 pb-0.5 items-center min-w-0">
+          <div ref={mobiiliChipitRef} className={`${syote ? 'hidden' : 'flex md:hidden'} gap-2 overflow-x-auto scrollbar-none -mx-4 px-4 pb-0.5 items-center min-w-0`}>
             {([
               { d: 'today' as DateFilter, label: t('date.today') },
               { d: 'tonight' as DateFilter, label: '🌙 ' + t('date.tonight_short') },
@@ -1704,7 +1955,7 @@ export default function HomeClient({
                   onClick={() => { setDateFilter(d); setCustomDate(''); setCustomDateEnd('') }}
                   className={`shrink-0 h-11 px-[18px] rounded-full text-[14px] font-black whitespace-nowrap transition-all ${on ? 'text-white' : 'text-white/70'}`}
                   style={on
-                    ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 4px 16px -4px rgba(91,101,230,.4)' }
+                    ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),.4)' }
                     : { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.1)' }}>
                   {label}
                 </button>
@@ -1713,7 +1964,7 @@ export default function HomeClient({
             {/* 📅-chip avaa nykyisen kalenterin; valittu päivä näkyy chipin tekstinä.
                 Kuukausi-ikkuna (laskeutumissivuilta) näytetään omana aktiivisena chippinä. */}
             {dateFilter === 'month' && !customDate && (
-              <span className="shrink-0 h-11 px-[18px] rounded-full text-[14px] font-black text-white flex items-center" style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>📅 {t('date.month')}</span>
+              <span className="shrink-0 h-11 px-[18px] rounded-full text-[14px] font-black text-white flex items-center" style={{ background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }}>📅 {t('date.month')}</span>
             )}
             <DatePicker chip size="md" value={customDate} valueEnd={customDateEnd} onChangeRange={handleRangeChange} onChange={(v) => { setCustomDate(v); setCustomDateEnd(''); setDateFilter(v ? 'custom' : 'today') }} />
           </div>
@@ -1732,7 +1983,7 @@ export default function HomeClient({
                   className={`shrink-0 px-4 py-2 rounded-full text-sm font-black transition-all ${
                     isActive ? 'text-white' : 'text-white/35 bg-white/5 hover:bg-white/8 hover:text-white/65'
                   }`}
-                  style={isActive ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 4px 16px -4px rgba(91,101,230,.4)' } : {}}>
+                  style={isActive ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),.4)' } : {}}>
                   {label}
                 </button>
               )
@@ -1742,16 +1993,18 @@ export default function HomeClient({
           {/* Lista⇄Kartta-kytkin — kartta on saman suodatetun listan
               näkymätila, ei erillinen piilossa oleva sivu (omistaja 8/2026).
               Kiinteä peukalovyöhykkeellä päivärivin oikeassa reunassa. */}
-          <ListMapToggle view="list" onMap={() => openOverlayMode('map', 'toggle')} />
+          <div className={syote ? 'hidden md:block md:shrink-0' : 'contents'}>
+            <ListMapToggle view="list" onMap={() => openOverlayMode('map', 'toggle')} />
+          </div>
           </div>
           )}
 
           {/* Aktiivinen filtteripalkki — ilmestyy kun kategoria valittu */}
           {(activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && (
             <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl"
-              style={{ background: 'rgba(107,118,255,.08)', border: '1px solid rgba(107,118,255,.2)' }}>
+              style={{ background: 'rgba(var(--kor-rgb),.08)', border: '1px solid rgba(var(--kor-rgb),.2)' }}>
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-black text-[13px]" style={{ color: '#a3abff' }}>
+                <span className="font-black text-[13px]" style={{ color: 'var(--kor-vaalea)' }}>
                   {activeFilterLabel}
                 </span>
                 {/* Osittaisella datalla (siemen/pikatulos) lukumäärä on väärä:
@@ -1780,7 +2033,7 @@ export default function HomeClient({
           {loading && baseEvents.length === 0 && (
             <div className="space-y-5">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+                <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
                 <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)', letterSpacing: '-0.01em' }}>{t('discover.loading_events')}</span>
               </div>
               {[0, 1, 2].map(i => (
@@ -1833,7 +2086,7 @@ export default function HomeClient({
                    ennenaikainen "Ei tuloksia" */
                 <div className="space-y-4">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+                    <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
                     <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)', letterSpacing: '-0.01em' }}>{t('discover.loading_events')}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -1907,8 +2160,30 @@ export default function HomeClient({
                   )}
                 </div>
               ) : (
-                /* Responsiivinen ruudukko: 2 mobiili · 3 tabletti · 4 desktop */
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start">
+                <>
+                {/* PUHELIMEN SYÖTE-ETUSIVU: tiiviit rivit ruudukon tilalla
+                    (components/TapahtumaRivi). Ruudukko jää työpöydälle ja
+                    hakusivuille (/tapahtumat/keikka), joihin kosketaan vasta
+                    Search Console -vertailun jälkeen. */}
+                {syote && (
+                  <div className="md:hidden -mt-1">
+                    {avattuSarja && (
+                      <div className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 mb-1 border border-[#f59e0b]/40 bg-[#f59e0b]/10">
+                        <p className="text-white font-black text-[15px]">🎪 {avattuSarja.nimi} <span className="text-white/50 font-semibold">· {avattuSarja.tapahtumat.length} {t('series.shows')}</span></p>
+                        <button type="button" onClick={() => setAvattuSarja(null)} aria-label={t('common.close')}
+                          className="text-white/60 text-[16px] font-bold w-11 h-11 rounded-lg">✕</button>
+                      </div>
+                    )}
+                    {(avattuSarja ? avattuSarja.tapahtumat : ryhmitaSarjat(koCatEvents)).map((r) => (
+                      'tyyppi' in r
+                        ? <SarjaRivi key={r.avain} ryhma={r} onOpen={avaaSarja} />
+                        : <TapahtumaRivi key={r.id} event={r} onOpen={avaa.grid} naytaPaiva={montaPaivaa} />
+                    ))}
+                    {osittainen && !avattuSarja && <RiviSkeletonit n={3} />}
+                  </div>
+                )}
+                {/* Responsiivinen ruudukko: 2 mobiili · 3 tabletti · 4 desktop */}
+                <div className={`${syote ? 'hidden md:grid' : 'grid'} grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start`}>
                   {/* Festivaalisarja eri paikoissa (HCF 2026: 11 näytöstä/pv) yhtenä
                       korttina — ei hakusanan ollessa päällä, koska silloin käyttäjä
                       on jo sarjan sisällä ja haluaa nähdä näytökset. */}
@@ -1931,6 +2206,7 @@ export default function HomeClient({
                   ))}
                   {osittainen && !avattuSarja && <KorttiSkeletonit n={4} />}
                 </div>
+                </>
               )}
               {/* Museo on ainoa peruskategoria jossa PAIKAT kuuluvat tapahtumien
                   perään (omistaja 23.9.2026) — ks. components/MuseoOsio. */}
@@ -1959,15 +2235,79 @@ export default function HomeClient({
               {/* "✦ TULOSSA": kärkinosto ennen heroa (omistaja 27.10.2026, ansaintamalli).
                   Esiladattu palvelimella, joten näkyy heti — ei odota tapahtumahakua. */}
               {initialNostot && initialNostot.length > 0 && (
-                <TulossaNosto nostot={initialNostot} onOpen={avaa.promo} />
+                syote
+                  ? <div className="hidden md:block"><TulossaNosto nostot={initialNostot} onOpen={avaa.promo} /></div>
+                  : <TulossaNosto nostot={initialNostot} onOpen={avaa.promo} />
+              )}
+
+              {/* SYÖTE (puhelin): otsikko + isot kortit parhaasta alkaen.
+                  ✦ Tulossa -nosto on syötteen sisällä toisen kortin jälkeen,
+                  jotta ensimmäinen ruutu on päivän vahvin tapahtuma. */}
+              {syote && (
+                <div className="md:hidden">
+                  {(() => {
+                    const SyoteTag = heroAsHeading ? 'h1' : 'h2'
+                    const tanaan = dateFilter === 'today' || dateFilter === 'tonight'
+                    return (
+                      <div className="pb-1">
+                        <SyoteTag className="text-[22px] font-black text-white" style={{ letterSpacing: '-0.01em' }}>
+                          <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{picksHeading}
+                          {heroAsHeading && <span className="sr-only"> – {t('feed.h1_place')} – {t('seo.h1_suffix')}</span>}
+                        </SyoteTag>
+                        <p className="text-[16px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
+                          {tanaan ? paivaOtsikkoLyhyt(new Date(), lang === 'en' ? 'en' : 'fi') : ''}
+                          {osittainen
+                            ? `${tanaan ? ' · ' : ''}${t('discover.fetching_short')}`
+                            : !loading && baseEvents.length > 0
+                              ? `${tanaan ? ' · ' : ''}${baseEvents.length} ${tanaan ? t('discover.events_today') : t('discover.events_count')}`
+                              : ''}
+                        </p>
+                        {/* Kellonaikavalinta näkyy vain, kun se on päällä: valinta
+                            tehdään päivänapin valikosta, ja tästä sen saa pois. */}
+                        {alkaenKlo !== null && (
+                          <button type="button" onClick={() => valitseAlkaen(null)} aria-label={`${alkaenTeksti}. ${t('feed.time_clear')}`}
+                            className="mt-3 h-11 pl-4 pr-3 rounded-full text-[16px] font-black text-white inline-flex items-center gap-2"
+                            style={{ background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }}>
+                            <span>⏰ {alkaenTeksti}</span><X size={18} className="shrink-0 opacity-80" aria-hidden />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })()}
+                  {loading || (syoteOdottaaKokoDataa && osittainen) ? (
+                    <div aria-hidden className="pt-3">
+                      {[0, 1].map((i) => (
+                        <div key={i} className="pb-7">
+                          <div className="-mx-4 aspect-[4/3] animate-pulse" style={{ background: 'rgba(255,255,255,.05)' }} />
+                          <div className="h-6 w-2/3 rounded-lg mt-4 animate-pulse" style={{ background: 'rgba(255,255,255,.07)' }} />
+                          <div className="h-5 w-1/3 rounded-lg mt-2 animate-pulse" style={{ background: 'rgba(255,255,255,.05)' }} />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <Syote
+                      key={alkaenKlo === null ? 'parhaat' : `alkaen-${alkaenKlo}`}
+                      seuraavaksi={seuraavaksi}
+                      huominenHaussa={huominenHaussa}
+                      tyhjaTeksti={tamaPaiva ? undefined : t('feed.time_empty')}
+                      events={baseEvents}
+                      osittainen={osittainen}
+                      onOpen={avaa.feed}
+                      onNaytaKaikki={() => { setKoCat('kaikki'); window.scrollTo(0, 0) }}
+                      naytaPaiva={montaPaivaa}
+                      valiin={initialNostot && initialNostot.length > 0 ? <TulossaNosto nostot={initialNostot} onOpen={avaa.promo} /> : undefined}
+                      kuvatOdottavat={!!selectedEvent}
+                    />
+                  )}
+                </div>
               )}
 
               {/* HERO: 🎸 Illan keikat — pyyhkäistävä, 5 nostoa */}
-              {!loading && <HeroSwiper events={heroGigs} onOpen={avaa.hero} />}
+              {!loading && (syote ? <div className="hidden md:block"><HeroSwiper events={heroGigs} onOpen={avaa.hero} eiKuvaaPuhelimella /></div> : <HeroSwiper events={heroGigs} onOpen={avaa.hero} />)}
 
               {/* Kategoriaruudukko */}
               {!loading && baseEvents.length > 0 && (
-                <section>
+                <section className={syote ? 'hidden md:block' : undefined}>
                   <div className="flex items-baseline justify-between mb-3">
                     {/* Otsikko elää päivävalinnan mukana — "Tapahtumat tänään"
                         Huomenna-suodattimella oli virhe */}
@@ -2011,10 +2351,10 @@ export default function HomeClient({
                     <button onClick={() => setShowVibePanel(true)}
                       aria-label={t('discover.all_vibes')}
                       className="flex md:hidden flex-col items-center justify-center gap-2 min-h-[84px] rounded-[16px] py-4 px-1 transition-transform active:scale-95"
-                      style={{ background: 'rgba(107,118,255,.08)', border: '1.5px dashed rgba(107,118,255,.45)' }}>
+                      style={{ background: 'rgba(var(--kor-rgb),.08)', border: '1.5px dashed rgba(var(--kor-rgb),.45)' }}>
                       {/* +N = aihepiiripaneelin laatat (VIBES + Ilmaiseksi) miinus näkyvät 7 */}
-                      <span className="text-[24px] leading-none font-black" style={{ color: '#a3abff' }}>+{VIBES.length + 1 - (HOME_GRID_TILES.length - 1)}</span>
-                      <span className="text-[12px] font-black text-center leading-tight" style={{ color: '#a3abff' }}>{t('discover.more_tiles')}</span>
+                      <span className="text-[24px] leading-none font-black" style={{ color: 'var(--kor-vaalea)' }}>+{VIBES.length + 1 - (HOME_GRID_TILES.length - 1)}</span>
+                      <span className="text-[12px] font-black text-center leading-tight" style={{ color: 'var(--kor-vaalea)' }}>{t('discover.more_tiles')}</span>
                     </button>
                   </div>
                   {/* "Kaikki tapahtumat"- ja "Ilmaiseksi"-leveät napit POISTETTU
@@ -2032,7 +2372,7 @@ export default function HomeClient({
                   pilleriä ja niiden pudotusvalikot; Kaikki aihepiirit on
                   ruudukon "+6 lisää" -laatassa. */}
               {!loading && baseEvents.length > 0 && (
-                <div className="grid grid-cols-2 gap-2.5 md:hidden">
+                <div className={`${syote ? 'hidden' : 'grid md:hidden'} grid-cols-2 gap-2.5`}>
                   <button onClick={() => setSheet('hoods')} aria-haspopup="dialog"
                     className="flex items-center justify-center gap-2 h-[52px] rounded-[16px] text-[15px] font-black text-white transition-transform active:scale-[.98]"
                     style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
@@ -2113,19 +2453,19 @@ export default function HomeClient({
               {/* Parhaat poiminnat — iso ruudukko (korvaa vaakakarusellit). Otsikko
                   elää aikavälin mukaan; sisältö kuratoitu (kuvalliset/keikat/festarit). */}
               {!loading && bestPicks.length > 0 && (
-                <section>
+                <section className={syote ? 'hidden md:block' : undefined}>
                   <div className="flex items-center md:items-baseline gap-2 mb-3">
                     <h2 className="font-black text-white text-[19px] md:text-[18px]" style={{ letterSpacing: '-0.02em' }}>
                       {picksHeading}
                     </h2>
-                    <span className="text-[14px]" style={{ color: '#a3abff' }}>✦</span>
+                    <span className="text-[14px]" style={{ color: 'var(--kor-vaalea)' }}>✦</span>
                     {osittainen && <HakuKesken />}
                     {/* Seuraavaksi — pieni linkki otsikon oikealla (omistaja
                         6.9.2026): ei saa sekoittua ▾-valikkopillereihin.
                         Mobiilissa 44 px napautusalue (HANDOFF-mobiili §2). */}
                     <button onClick={() => { setShowHoodMenu(false); setShowGuideMenu(false); setKoCat('seuraavaksi'); window.scrollTo(0, 0) }}
                       className="ml-auto shrink-0 min-h-11 md:min-h-0 py-2.5 md:py-0 text-[14px] md:text-[13px] font-black transition-colors hover:brightness-125"
-                      style={{ color: '#a3abff' }}>
+                      style={{ color: 'var(--kor-vaalea)' }}>
                       ⏰ {t('next.pill')} →
                     </button>
                   </div>
@@ -2169,8 +2509,8 @@ export default function HomeClient({
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="font-black text-white text-[22px]" style={{ letterSpacing: '-0.02em' }}>
                 📍 {t('discover.events_in')} {lang === 'en'
-                  ? (NEIGHBORHOODS.find((n) => n.id === hoodFilter)?.name ?? '')
-                  : (NEIGHBORHOOD_INESSIVE[hoodFilter] ?? '')}
+                  ? (etsiAlue(hoodFilter)?.nimiEn ?? NEIGHBORHOODS.find((n) => n.id === hoodFilter)?.name ?? '')
+                  : (etsiAlue(hoodFilter)?.inessiivi ?? NEIGHBORHOOD_INESSIVE[hoodFilter] ?? '')}
               </h2>
               {osittainen && discoverEvents.length > 0 ? (
                 <HakuKesken />
@@ -2178,7 +2518,7 @@ export default function HomeClient({
                 <span className="text-[13px] font-bold text-white/35">{discoverEvents.length}</span>
               )}
               <div className="relative">
-                <button onClick={() => setShowHoodMenu((v) => !v)}
+                <button onClick={() => (etsiAlue(hoodFilter) ? setSheet('hoods') : setShowHoodMenu((v) => !v))}
                   className="text-[12px] font-bold px-3 py-1.5 rounded-full transition-colors"
                   style={{ background: 'rgba(255,255,255,.06)', color: 'rgba(255,255,255,.6)', border: '1px solid rgba(255,255,255,.1)' }}>
                   {t('common.change')}
@@ -2199,7 +2539,7 @@ export default function HomeClient({
               paikkahaku ("Paikan kaikki tapahtumat") näytti 2–3 s tyhjää. */}
           {(haku || hoodFilter || activeVibes.length > 0 || activeCategories.length > 0 || priceFilter !== 'all') && discoverEvents.length === 0 && (loading || fetchingFull || hakuKesken || osittainen) && (
             <div className="flex items-center justify-center gap-2 py-10">
-              <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(107,118,255,.2)', borderTopColor: '#6b76ff', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
+              <div style={{ width: 13, height: 13, borderRadius: '50%', border: '1.5px solid rgba(var(--kor-rgb),.2)', borderTopColor: 'var(--kor)', animation: 'spin 0.75s linear infinite', flexShrink: 0 }} />
               <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,.55)' }}>{t('discover.loading_events')}</span>
             </div>
           )}
@@ -2244,7 +2584,16 @@ export default function HomeClient({
                   </button>
                 </div>
               )}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start">
+              {/* Puhelimen syöte-etusivu: hakutulokset samoina riveinä kuin
+                  lajinäkymä. Haku kattaa useita päiviä, joten päivä näkyy. */}
+              {syote && (
+                <div className="md:hidden -mt-1">
+                  {discoverEvents.slice(0, nayttoRaja).map((e) => (
+                    <TapahtumaRivi key={e.id} event={e} onOpen={avaa.search} naytaPaiva={!!haku || montaPaivaa} />
+                  ))}
+                </div>
+              )}
+              <div className={`${syote ? 'hidden md:grid' : 'grid'} grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start`}>
                 {discoverEvents.slice(0, nayttoRaja).map(e => (
                   <PosterCard key={e.id} event={e} onClick={avaa.search}
                     distance={geo.coords && e.location?.lat && e.location?.lon
@@ -2266,7 +2615,7 @@ export default function HomeClient({
               <p className="text-white/50 text-sm font-semibold">{error}</p>
               <button onClick={() => window.location.reload()}
                 className="rounded-xl px-5 py-3 font-black text-white"
-                style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)' }}>
+                style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                 {t('common.retry')}
               </button>
             </div>
@@ -2333,8 +2682,10 @@ export default function HomeClient({
 
       {/* ══ MAP ══ */}
       {mode === 'map' && (
-        <main className="px-2 pt-2 pb-0">
-          <div className="flex items-center gap-3 px-2 pb-2">
+        <main className="md:px-2 md:pt-2 pb-0">
+          {/* Lista⇄Kartta-rivi vain työpöydällä: puhelimella kartta on
+              alavalikon välilehti. */}
+          <div className="hidden md:flex items-center gap-3 px-2 pb-2">
             {/* Paluunuoli VAIN työpöydällä (omistaja 24.9.2026): mobiilissa se on
                 turha — alanavi ja paluuele (useTaaksepain) hoitavat paluun, ja
                 nuoli työnsi koko leveyden Lista⇄Kartta-kytkimen ruudun yli. */}
@@ -2373,11 +2724,12 @@ export default function HomeClient({
       )}
 
       {/* ══ RESTAURANTS ══ */}
-      {mode === 'restaurants' && <RestaurantsView onShowOnMap={(lat, lon, name) => handleShowOnMap(lat, lon, name, 'restaurant')} jumpToId={jumpToRestaurant?.id} jumpToKey={jumpToRestaurant} onSuodatinMuutos={setRestSuodatin} alkuValinta={restSuodatin} otsikkoH2={!heroAsHeading} />}
+      {mode === 'restaurants' && <RestaurantsView onShowOnMap={(lat, lon, name) => handleShowOnMap(lat, lon, name, 'restaurant')} jumpToId={jumpToRestaurant?.id} jumpToKey={jumpToRestaurant} onSuodatinMuutos={setRestSuodatin} alkuValinta={restSuodatin} otsikkoH2={!heroAsHeading} syote={syote}
+        onAvaaUutta={syote ? () => avaaUutta('restaurants') : undefined} />}
 
       {/* ══ ACTIVITIES ══ */}
       {/* ══ UUTTA HELSINGISSÄ ══ */}
-      {mode === 'uutta' && <UuttaView />}
+      {mode === 'uutta' && <UuttaView onTakaisin={uuttaLahde ? suljeUutta : undefined} rajaus={uuttaLahde === 'restaurants' ? 'ruoka' : undefined} />}
 
       {/* ══ SUUNNITELMA ══ */}
       {mode === 'suunnitelma' && <SuunnitelmaView onAvaaTapahtuma={avaa.plan} onSiirryOsioon={handleTab} />}
@@ -2388,24 +2740,41 @@ export default function HomeClient({
           teksti 11 px / 800, Suunnitelma-välilehdessä askelten lukumäärä. */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/7"
         style={{ background: 'rgba(10,10,12,0.94)', backdropFilter: 'blur(18px)', height: 'calc(80px + env(safe-area-inset-bottom, 0px))', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-        <div className="grid grid-cols-5 h-full">
+        {/* KARTTA UUTTA-VÄLILEHDEN TILALLA (omistaja 16.12.2026). Uutta: "se on
+            hyvä mutta siellä ei uusiudu hirveän usein" (noin 10 kohdetta
+            kuukaudessa; 16.11.–16.12.2026 välilehden avasi 22 kävijää noin
+            1 400:sta, eikä kukaan palannut toisena päivänä). Se avataan nyt
+            valikoista: Lajit (tapahtumat) ja Selaa (ravintolat); syötteen
+            kortti kokeiltiin ja hylättiin. Kartan sisältö vaihtuu joka päivä,
+            ja alavalikosta se aukeaa joka välilehdeltä tapahtumilla
+            (karttaNavista); paluuele vie takaisin lähtövälilehdelle. */}
+        <div className="grid grid-cols-4 h-full">
           {([
-            { tab: 'discover' as const,     emoji: '🏠', labelKey: 'nav.home'        },
-            { tab: 'idea' as const,          emoji: '🎲', labelKey: 'nav.idea'        },
-            { tab: 'restaurants' as const,   emoji: '🍽', labelKey: 'nav.restaurants' },
-            { tab: 'uutta' as const,         emoji: '🆕', labelKey: 'nav.uutta'       },
-            { tab: 'suunnitelma' as const,   emoji: '🗓', labelKey: 'nav.suunnitelma' },
-          ] as const).map(({ tab, emoji, labelKey }) => {
-            const isActive = mobileTab === tab
+            // VIIVAKUVAKKEET EMOJIEN TILALLA (malli, omistaja 16.12.2026:
+            // "useissa kännykkäsovelluksissa ei ole tällaisia, esim.
+            // Instagram"). Emojit (🏠 🍽 🗺 🗓) piirtää puhelin itse, joten ne
+            // näyttivät erilaisilta eri puhelimissa, toivat ruudun pysyvimpään
+            // kohtaan omat värinsä eivätkä voineet näyttää valintaa. Nämä
+            // ovat samaa sarjaa kuin yläpalkin suurennuslasi ja sydän.
+            // Valittu: sininen, paksumpi viiva ja ohut liukuviiva yläreunassa.
+            { tab: 'discover' as const,     Kuvake: House,         labelKey: 'nav.home'        },
+            { tab: 'restaurants' as const,   Kuvake: Utensils,      labelKey: 'nav.restaurants' },
+            { tab: 'map' as const,           Kuvake: KarttaKuvake,  labelKey: 'map.toggle_map'  },
+            { tab: 'suunnitelma' as const,   Kuvake: CalendarDays,  labelKey: 'nav.suunnitelma' },
+          ] as const).map(({ tab, Kuvake, labelKey }) => {
+            // Valikosta avattu Uutta korostaa välilehden, josta sinne tultiin.
+            const isActive = (mobileTab === 'uutta' && uuttaLahde ? uuttaLahde : mobileTab) === tab
             return (
-              <button key={tab} onClick={() => handleTab(tab)}
-                className="relative flex flex-col items-center justify-center gap-[5px] transition-all"
-                style={{ color: isActive ? '#6b76ff' : 'rgba(255,255,255,0.55)' }}>
-                <span className="relative text-[22px] leading-none" style={isActive ? { filter: 'drop-shadow(0 0 8px rgba(91,101,230,.5))' } : {}}>
-                  {emoji}
+              <button key={tab} onClick={() => { if (tab !== 'map') handleTab(tab); else if (mode !== 'map') openOverlayMode('map', 'nav') }}
+                aria-current={isActive ? 'page' : undefined}
+                className="relative flex flex-col items-center justify-center gap-[6px] transition-all"
+                style={{ color: isActive ? 'var(--kor-vaalea)' : 'rgba(255,255,255,0.6)' }}>
+                {isActive && <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 h-[2px] w-8 rounded-full" style={{ background: 'var(--rengas)' }} />}
+                <span className="relative leading-none">
+                  <Kuvake aria-hidden size={25} strokeWidth={isActive ? 2.3 : 1.7} />
                   {tab === 'suunnitelma' && suunnitelmaAskeleita > 0 && (
                     <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white"
-                      style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', filter: 'none' }}>
+                      style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
                       {suunnitelmaAskeleita}
                     </span>
                   )}
@@ -2427,13 +2796,47 @@ export default function HomeClient({
         open={showVibePanel}
         active={koCat ? [koCat] : []}
         onToggle={(id) => {
+          // Lajien käyttö tilastoihin: ennen tätä napautuksia ei kirjattu,
+          // joten valikon järjestystä ei voinut perustaa käyttöön.
+          if (id !== 'kaikki') track('category', { surface: 'lajit', label: id })
           setKoCat(id === 'kaikki' ? null : id)
           setShowVibePanel(false)
         }}
+        puhelin={syote ? {
+          ...lajivalikko,
+          onOpas: (slug) => { track('guide_open', { surface: 'lajit', label: slug }); setShowVibePanel(false); setKoCat(null); setGuideView(slug as GuideSlug) },
+        } : undefined}
         onClear={() => setKoCat(null)}
         onClose={() => setShowVibePanel(false)}
         onShowAll={() => { setKoCat('kaikki'); setShowVibePanel(false) }}
+        alaosa={syote ? (
+          // Kaupunginosat ja Uutta ovat lajivalikon alaosassa (omistajan
+          // valinta 16.12.2026: "kaikki napin taakse"). Oppaat-nappi poistui:
+          // oppaat ovat laattoina lajien joukossa (lib/lajivalikko).
+          <div className="grid grid-cols-2 gap-2.5 md:hidden">
+            <button onClick={() => { setShowVibePanel(false); setSheet('hoods') }} aria-haspopup="dialog"
+              className="col-span-2 flex items-center gap-2.5 h-[52px] px-4 rounded-[16px] text-[15px] font-black text-white"
+              style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+              <span className="text-[18px] leading-none">📍</span>{t('discover.neighborhoods')}
+              <span aria-hidden className="ml-auto opacity-60">→</span>
+            </button>
+            {/* Uutta Helsingissä: oma rivi eikä lajiruutu, koska se avaa toisen
+                näkymän eikä rajaa päivän tapahtumia (omistaja 16.12.2026). */}
+            <button onClick={() => { setShowVibePanel(false); avaaUutta('discover') }}
+              className="col-span-2 flex items-center gap-2.5 h-[52px] px-4 rounded-[16px] text-[15px] font-black text-white"
+              style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+              <span className="text-[18px] leading-none">🆕</span>{t('uutta.title')}
+              <span aria-hidden className="ml-auto opacity-60">→</span>
+            </button>
+          </div>
+        ) : undefined}
       />
+      {syote && (
+        <PaivaSheet open={paivaSheet} onClose={() => setPaivaSheet(false)} dateFilter={dateFilter} customDate={customDate}
+          alkaen={alkaenKlo} tunnit={alkaenTunnit} naytaNyt={tamaPaiva} onAlkaen={valitseAlkaen}
+          onPika={(d) => { setDateFilter(d); setCustomDate(''); setCustomDateEnd(''); setPaivaSheet(false); window.scrollTo(0, 0) }}
+          onPaiva={(pv) => { setCustomDate(pv); setCustomDateEnd(''); setDateFilter('custom'); setPaivaSheet(false); window.scrollTo(0, 0) }} />
+      )}
 
       {/* Mobiilin bottom sheetit (HANDOFF-mobiili §1, §2, §9). Renderöidään
           vain kun tarvitaan — ListSheet on aina DOM:issa auki/kiinni-
@@ -2453,11 +2856,19 @@ export default function HomeClient({
         ]} />
       <InstallSheet open={sheet === 'install'} onClose={() => setSheet(null)} />
       <ListSheet open={sheet === 'hoods'} onClose={() => setSheet(null)} title={t('discover.neighborhoods')}
-        rivit={NEIGHBORHOODS.map((n) => ({
-          // Vain nimi (omistaja 24.9.2026: ei kuvia eikä olettamia sisällöstä).
-          id: n.id, title: n.name, active: hoodFilter === n.id,
-          onClick: () => { setSheet(null); setHoodFilter(n.id); window.scrollTo(0, 0) },
-        }))} />
+        rivit={syote
+          // Syöte-etusivu: 14 kaupunginosaa tiivistettynä 7 alueeksi, joiden
+          // rajat eivät mene päällekkäin (lib/alueet). Toinen rivi kertoo,
+          // mitä alue sisältää (paikannimiä, ei olettamia sisällöstä).
+          ? ALUEET.map((a) => ({
+            id: a.id, title: lang === 'en' ? a.nimiEn : a.nimi, sub: a.sisaltaa, active: hoodFilter === a.id,
+            onClick: () => { track('category', { surface: 'alueet', label: a.id }); setSheet(null); setKoCat(null); setGuideView(null); setHoodFilter(a.id); window.scrollTo(0, 0) },
+          }))
+          : NEIGHBORHOODS.map((n) => ({
+            // Vain nimi (omistaja 24.9.2026: ei kuvia eikä olettamia sisällöstä).
+            id: n.id, title: n.name, active: hoodFilter === n.id,
+            onClick: () => { setSheet(null); setHoodFilter(n.id); window.scrollTo(0, 0) },
+          }))} />
       <ListSheet open={sheet === 'guides'} onClose={() => setSheet(null)} title={t('discover.guides')}
         rivit={naytettavatOppaat().map((slug) => {
           const g = GUIDE_META[slug]
@@ -2487,7 +2898,7 @@ export default function HomeClient({
         etaisyysKm={karttaSijainti && selectedEvent?.location?.lat != null && selectedEvent.location.lon != null
           ? haversineMeters(karttaSijainti[0], karttaSijainti[1], selectedEvent.location.lat, selectedEvent.location.lon) / 1000
           : null}/>
-      <InstallBanner/>
+      <InstallBanner odotaSelausta={syote} />
 
       {showEiTieda && (
         <EiTiedaModal
@@ -2563,7 +2974,7 @@ function HakuKesken() {
   // Lyhyt sana: otsikkorivillä ("← Takaisin · 🎸 Keikka · …") pitkä teksti
   // rivittyi 390 px:ssä kahdelle riville (mitattu 24.9.2026).
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] font-bold whitespace-nowrap" style={{ color: '#a3abff' }} aria-live="polite">
+    <span className="inline-flex items-center gap-1.5 text-[12px] font-bold whitespace-nowrap" style={{ color: 'var(--kor-vaalea)' }} aria-live="polite">
       <Loader2 size={12} className="animate-spin" />
       {t('discover.fetching_short')}
     </span>
@@ -2599,7 +3010,7 @@ function ListMapToggle({ view, onList, onMap }: {
         <button key={v}
           onClick={v === 'list' ? onList : onMap}
           className={`flex-1 md:flex-none h-[42px] md:h-auto px-3 md:py-1.5 rounded-full text-[14px] md:text-xs font-black transition-all whitespace-nowrap ${view === v ? 'text-white' : 'text-white/55 md:text-white/40 hover:text-white/70'}`}
-          style={view === v ? { background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 2px 10px -2px rgba(91,101,230,.5)' } : {}}>
+          style={view === v ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 2px 10px -2px rgba(var(--kor-hehku-rgb),.5)' } : {}}>
           {emoji} {t(key)}
         </button>
       ))}

@@ -62,6 +62,9 @@ import {
   kindFromGoogleCategory,
   neighborhoodOf,
   OPENING_HEADLINE,
+  onPaikanAvautumisjuttu,
+  rajaaRuokapaikkoihin,
+  tamanKuunMaara,
   type OpeningInput,
 } from '../lib/new-in-helsinki'
 import enrichedFile from '../data/new-places-enriched.json'
@@ -104,13 +107,18 @@ import websiteImages from '../data/website-images.json'
 import { credibilityScore } from '../lib/credibility'
 import { matchNewsToRestaurants, toNewsReason, type NewsLike } from '../lib/restaurant-news-match'
 import { parseLepakkomiesEvents } from '../lib/lepakkomies-parse'
+import { parseTavastiaAikataulut, tavastianAlku } from '../lib/tavastia-parse'
+import { parseOopperaSivu, oopperaJatkuu, oopperanKuva, oopperanAika } from '../lib/ooppera-parse'
+import { rakennaRavintolasyote, ravintolanKuva, kortinEsittely, RAVINTOLASYOTE_ENINTAAN } from '../lib/ravintolasyote'
+import { onPikkukuva, parempiKuva } from '../lib/kuvakoko'
+import { parseHktOhjelmisto, hktKuvaehdokkaat, parseOgKuva, paivitaHktKuvat, otsikkoAvain } from '../lib/teatterikuvat'
 import { buildDeterministicArc } from '../lib/group-arc'
 import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti, lapsiSignaali } from '../lib/audience'
 import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPaikka, heroJarjestys, onKlubi, onIsoStandupTaiUrheilu, paikkaporras } from '../lib/picks'
 import { mapAspEvent, onAllasLiveKeikka } from '../lib/allas'
 import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtumaperhe'
 import { kirjattavaAsennusPinta, asennusMuoto } from '../lib/install'
-import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
+import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
 import { ohjelmatyyppi } from '../lib/event-classify'
 import { getEventVibes } from '../lib/event-classify'
@@ -142,6 +150,15 @@ import { poimintaJarjestys, poimintaPisteet } from '../lib/picks'
 import { onYoelamaa } from '../lib/picks'
 import { valitsePoiminnat } from '../lib/picks'
 import { ensiruudunSiemen, SIEMENEN_KOKO, suodatettuSiemen, hakuSiemen, SUODATETUN_SIEMENEN_KOKO } from '../lib/ensiruudun-siemen'
+import { rakennaSyote, rakennaSeuraavaksi, alkaenHetki, valittavatTunnit, syoteKuva, vuorotteleLajit, syotteenLaji, valitseKarki, syotteenSiemen, onKestotapahtuma, SYOTE_ENINTAAN, SEURAAVAKSI_TAYTTO, kortinAika } from '../lib/syote'
+import { kellonSiirto } from '../lib/esikatselukello'
+import { paikkaAvain, etsiPaikanKuva, valitsePaikka, onOmaKuva } from '../lib/paikkakuvat'
+import paikkakuvaData from '../data/paikkakuvat.json'
+import { lajivalikonLaatat } from '../lib/lajivalikko'
+import { ALUEET, alueOf } from '../lib/alueet'
+import { tapahtumanKohta, ruokaAikaEnnen, aikaEnnen, KAHVILAN_KESTO_H, ehdotaPaikat, paikkaPooli, poolinKeittiot, poolinBaarilajit, baarilajiOsuu, ehdotaPoolista, kauempanaPoolista, EHDOTUKSIA_ENINTAAN, kuuluuPaivaan, paaTapahtuma, vieraanPaivanTapahtumat, EHDOTUS_KAVELY_MAX, tapahtumaLajit, lajinTapahtumat, LAJI_ILMAINEN } from '../lib/suunnitelma-rakennin'
+import { SUB_CATS as RAVINTOLALAJIT, KEITTIOLAJIT, matchesSubCat } from '../lib/ravintolalajit'
+import { onPiilotettu, PIILOTETUT_PAIKAT } from '../lib/piilotetut-paikat'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
@@ -2341,6 +2358,182 @@ for (const c of lepisChecks) {
   else failures.push(`✗ lepakkomies-parseri: ${c.name} → ${JSON.stringify(lepisItems)}`)
 }
 
+// Tavastian ja Semifinalin kellonajat (lib/tavastia-parse). Fixture on
+// typistetty tavastiaklubi.fi:n korttilistasta 16.12.2026: sama keikka on
+// sivulla myös päivälistassa (class="item") ILMAN aikataulua.
+const TAVASTIA_FIXTURE = `
+<a href="https://tavastiaklubi.fi/events/2026-12-19/arttu-wiskari/120783/" class="tiketti-list-item location-tavastia-klubi status-on_sale " data-search="arttu wiskari" data-begin-date="2026-12-19">
+  <h3 class="len-13"> Arttu Wiskari </h3>
+  <div class="details"> <div class="date"> la 19.12. </div> <div class="info">
+    <div class="tickets"> Liput <br> 34 € / 36 € </div>
+    <div class="timetable"> <div> <div class="time">20.00</div> <div class="name">Ovet</div> </div> <div class="secondary"> <div>21.30</div> <div>Arttu Wiskari</div> </div> </div>
+  </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2026-12-26/tatskatyttojen-tapsantanssit/121000/" class="tiketti-list-item location-tavastia-klubi status-on_sale ">
+  <h3> Tatskatyttöjen Tapsantanssit </h3>
+  <div class="timetable"> <div> <div class="time">23.30</div> <div class="name">Ovet</div> </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2026-12-31/erika-vikman/121111/" class="tiketti-list-item location-tavastia-klubi status-sold_out ">
+  <h3> Erika Vikman </h3>
+</a>
+<a href="https://tavastiaklubi.fi/events/2027-01-05/kolme-bandia/121222/" class="tiketti-list-item location-tavastia-klubi ">
+  <div class="timetable"> <div> <div class="time">19.00</div> <div class="name">Ovet</div> </div>
+    <div class="secondary"> <div>21.15</div> <div>Pää &amp; Esiintyjä</div> </div>
+    <div class="secondary"> <div>20.00</div> <div>Lämppäri</div> </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2027-01-09/yoklubi/121333/" class="tiketti-list-item location-tavastia-klubi ">
+  <div class="timetable"> <div> <div class="time">23.00</div> <div class="name">Ovet</div> </div>
+    <div class="secondary"> <div>00.30</div> <div>DJ Yö</div> </div> </div>
+</a>
+<a href="https://tavastiaklubi.fi/events/2026-12-19/arttu-wiskari/120783/" class="item" data-search="arttu wiskari">
+  <div class="title"> Arttu Wiskari </div> <div class="timetable"> <div> <div class="time">12.00</div> <div class="name">Ovet</div> </div> </div>
+</a>`
+const tavAjat = parseTavastiaAikataulut(TAVASTIA_FIXTURE)
+const tavWiskari = tavastianAlku(tavAjat.get('120783'))
+const tavYoklubi = tavastianAlku(tavAjat.get('121000'))
+const tavEiAikaa = tavastianAlku(tavAjat.get('121111'))
+const tavKolme = tavastianAlku(tavAjat.get('121222'))
+const tavYonYli = tavastianAlku(tavAjat.get('121333'))
+const tavChecks: { name: string; ok: boolean }[] = [
+  { name: 'aikataulu vain korttilistasta (päivälistan rivi ei korvaa)', ok: tavAjat.get('120783')?.ovet === '20:00' && tavAjat.size === 4 },
+  { name: 'ovet 20.00 + esiintyjä 21.30 → alku 21:30, tarkka aika', ok: tavWiskari.klo === '21:30' && tavWiskari.arvio === false },
+  { name: 'infokortin teksti nimeää molemmat ajat', ok: tavWiskari.kuvaus === 'Ovet klo 20.00. Esitys alkaa klo 21.30.' },
+  { name: 'vain ovet 23.30 → 23:30 arviona (ei enää kiinteä 19)', ok: tavYoklubi.klo === '23:30' && tavYoklubi.arvio === true && tavYoklubi.kuvaus === 'Ovet klo 23.30.' },
+  { name: 'ei aikataulua → 19:00 arviona, ei tekstiä', ok: tavEiAikaa.klo === '19:00' && tavEiAikaa.arvio === true && tavEiAikaa.kuvaus === '' },
+  { name: 'useita esiintyjiä → illan ensimmäinen lavalle nousu, vaikka sivu listaa pääesiintyjän ensin', ok: tavKolme.klo === '20:00' && tavKolme.arvio === false },
+  { name: 'useita esiintyjiä → teksti luettelee kaikki, entiteetti purettu', ok: tavKolme.kuvaus === 'Ovet klo 19.00. Lavalla: 21.15 Pää & Esiintyjä, 20.00 Lämppäri.' },
+  { name: 'esiintyjä aamuyöllä (ovet 23.00, 00.30) → ovien aika arviona, päivä ei siirry', ok: tavYonYli.klo === '23:00' && tavYonYli.arvio === true },
+]
+for (const c of tavChecks) {
+  if (c.ok) pass++
+  else failures.push(`✗ tavastia-parseri: ${c.name} → ${JSON.stringify([...tavAjat])} ${JSON.stringify([tavWiskari, tavYoklubi, tavEiAikaa, tavKolme, tavYonYli])}`)
+}
+
+// Kansallisoopperan näytöskalenteri (lib/ooppera-parse). Rivit ovat
+// typistettyjä oopperabaletti.fi/wp-json/ooppera/events -vastauksesta 16.12.2026.
+const OOPPERA_SRCSET = 'https://oopperabaletti.fi/app/uploads/2026/03/D-382x215.jpg 382w, https://oopperabaletti.fi/app/uploads/2026/03/D-300x169.jpg 300w, https://oopperabaletti.fi/app/uploads/2026/03/D-1024x576.jpg 1024w, https://oopperabaletti.fi/app/uploads/2026/03/D-768x432.jpg 768w, https://oopperabaletti.fi/app/uploads/2026/03/D-2048x1152.jpg 2048w'
+const OOPPERA_FIXTURE = { hasMore: false, events: [
+  { id: 321528, title: 'Oopperan ja Baletin Joulu', link: 'https://oopperabaletti.fi/ohjelmisto/oopperan-ja-baletin-joulu/', excerpt: 'Päänäyttämöllä säihkyy koko perheen jouluspektaakkeli.', meta: 'Konsertti', location: 'Päänäyttämö', status: 'some_left', price: 74, buy_link: 'https://shop.oopperabaletti.fi/fi/select-your-own-seat/25850/', title_override: '', start_date: '2026-12-16 19:00', media: { image_landscape: 'https://oopperabaletti.fi/app/uploads/2026/03/D-382x215.jpg', image_landscape_srcset: OOPPERA_SRCSET } },
+  { id: 321511, title: 'Pähkinänsärkijä ja Hiirikuningas', link: 'https://oopperabaletti.fi/ohjelmisto/pahkinansarkija/', excerpt: 'Odotettu joulunajan perinne perheen ja ystävien kesken.', meta: 'Baletti', location: 'Päänäyttämö', status: 'full', price: false, buy_link: 'https://shop.oopperabaletti.fi/x/', title_override: '', start_date: '2026-12-18 19:00', media: { image_landscape: 'https://oopperabaletti.fi/a-382x215.jpg', image_landscape_srcset: null } },
+  { id: 321629, title: 'Oopperan teetanssit', link: 'https://oopperabaletti.fi/ohjelmisto/teetanssit/', excerpt: '', meta: 'Maksuttomat', location: 'Päälämpiö', status: 'free', price: false, buy_link: false, title_override: '', start_date: '2027-01-13 15:00:00', media: null },
+  { id: 321458, title: 'La Calisto', link: 'https://oopperabaletti.fi/ohjelmisto/la-calisto/', excerpt: 'Barokkiooppera.', meta: 'Nykyooppera', location: 'Tekniikan museo', status: 'buy', price: 52, buy_link: 'https://shop.oopperabaletti.fi/y/', title_override: 'La Calisto &amp; ystävät', start_date: '2027-07-17 19:00', media: null },
+  { id: 333245, title: 'Miniooppera Reininkulta', link: 'https://oopperabaletti.fi/ohjelmisto/reininkulta/', excerpt: '', meta: 'Lapsille', location: 'Parvilämpiö', status: 'buy', price: 13, buy_link: 'https://shop.oopperabaletti.fi/z/', title_override: '', start_date: '2027-01-18 15:00:00', media: null },
+  { id: 1, title: 'Rikkinäinen', link: 'https://oopperabaletti.fi/x/', start_date: 'pian' },
+] }
+const oopEv = parseOopperaSivu(OOPPERA_FIXTURE)
+const oopJoulu = oopEv.find((e) => e.id === 'ooppera-321528')
+const oopPahkis = oopEv.find((e) => e.id === 'ooppera-321511')
+const oopTee = oopEv.find((e) => e.id === 'ooppera-321629')
+const oopCalisto = oopEv.find((e) => e.id === 'ooppera-321458')
+const oopMini = oopEv.find((e) => e.id === 'ooppera-333245')
+const oopTaysi = { events: Array.from({ length: 20 }, (_, i) => ({ id: i, start_date: `2026-12-${String(i + 1).padStart(2, '0')} 19:00` })) }
+let oopVirhe = false
+try { parseOopperaSivu({ code: 'rest_error' }) } catch { oopVirhe = true }
+const oopChecks: { name: string; ok: boolean }[] = [
+  { name: 'jokainen näytös oma rivinsä omalla tunnisteellaan, rikkinäinen rivi pois', ok: oopEv.length === 5 && new Set(oopEv.map((e) => e.id)).size === 5 },
+  { name: 'oikea kellonaika Helsingin talviajassa, ei arvio', ok: oopJoulu?.startTime === '2026-12-16T19:00:00+02:00' && !oopJoulu.startTimeApprox },
+  { name: 'kesäaika ja sekunnillinen aikamuoto', ok: oopCalisto?.startTime === '2027-07-17T19:00:00+03:00' && oopTee?.startTime === '2027-01-13T15:00:00+02:00' && oopanAikaOk() },
+  { name: 'hinta, lippulinkki ja sali', ok: oopJoulu?.price === '74 €' && oopJoulu.ticketUrl === 'https://shop.oopperabaletti.fi/fi/select-your-own-seat/25850/' && oopJoulu.location?.name === 'Kansallisooppera' && oopJoulu.description.includes('Sali: Päänäyttämö.') },
+  { name: 'kuva srcsetistä 1024 px, ei 382 px:n pikkukuva; ilman srcsetiä varakuva', ok: oopJoulu?.image === 'https://oopperabaletti.fi/app/uploads/2026/03/D-1024x576.jpg' && oopPahkis?.image === 'https://oopperabaletti.fi/a-382x215.jpg' && oopanKuvaOk() },
+  { name: 'lyhytkuvaus on asiarivi: "koko perheen" -esittely ei tee illan päänäytöksestä lastentapahtumaa', ok: oopJoulu?.shortDescription === 'Konsertti · Päänäyttämö' && !!oopJoulu && !isOutsideTargetAudience(oopJoulu) && !!oopPahkis && !isOutsideTargetAudience(oopPahkis) && !classifyEvent(oopPahkis).includes('museo') },
+  { name: 'baletti ja ooppera ovat rakenteisesti esittävää taidetta, konsertti keikka', ok: !!oopPahkis && ohjelmatyyppi(oopPahkis).includes('teatteri') && !!oopCalisto && ohjelmatyyppi(oopCalisto).includes('teatteri') && !!oopJoulu && ohjelmatyyppi(oopJoulu).includes('keikka') },
+  { name: 'loppuunmyyty: soldOut ja maininta kuvauksessa, ei hintaa', ok: oopPahkis?.soldOut === true && oopPahkis.price === null && oopPahkis.description.includes('loppuunmyyty') },
+  { name: 'maksuton: isFree, ei lippulinkkiä kauppaan', ok: oopTee?.isFree === true && oopTee.price === null && oopTee.ticketUrl === 'https://oopperabaletti.fi/ohjelmisto/teetanssit/' && oopTee.shortDescription === 'Kansallisooppera ja -baletti · Päälämpiö' },
+  { name: 'talon ulkopuolinen paikka omalla nimellään ja osoitteellaan, otsikon korvaus ja entiteetti', ok: oopCalisto?.location?.name === 'Tekniikan museo' && oopCalisto.location.streetAddress === 'Viikintie 1' && oopCalisto.title === 'La Calisto & ystävät' },
+  { name: 'Lapsille-luokka on lastentapahtuma', ok: !!oopMini && isOutsideTargetAudience(oopMini) },
+  { name: 'sivutus: täysi sivu välin sisällä jatkuu, välin jälkeen tai vajaa sivu ei', ok: oopperaJatkuu(oopTaysi, '2026-12-31') && !oopperaJatkuu(oopTaysi, '2026-12-19') && !oopperaJatkuu(OOPPERA_FIXTURE, '2027-12-31') },
+  { name: 'virhevastaus ilman events-listaa heittää (ei hiljaista tyhjää)', ok: oopVirhe },
+]
+function oopanAikaOk(): boolean { return oopperanAika('2026-12-16')  === null && oopperanAika('2026-13-40 19:00') === null }
+function oopanKuvaOk(): boolean { return oopperanKuva({ image_landscape_srcset: 'https://x/a-300x169.jpg 300w, https://x/a-600x338.jpg 600w' }) === 'https://x/a-600x338.jpg' && oopperanKuva(null) === null }
+for (const c of oopChecks) {
+  if (c.ok) pass++
+  else failures.push(`✗ ooppera-parseri: ${c.name} → ${JSON.stringify(oopEv.map((e) => ({ ...e, description: e.description.slice(0, 60) })))}`)
+}
+
+// Paikallinen palvelin ei kirjoita tuotannon lähdevarastoon (lib/lahdevarasto).
+const varastoChecks: { name: string; ok: boolean }[] = [
+  { name: 'oma kone (ei VERCEL-muuttujaa) → ei kirjoitusta', ok: varastoonSaaKirjoittaa({}) === false && varastoonSaaKirjoittaa({ NODE_ENV: 'production' }) === false },
+  { name: 'Vercelin tuotanto → kirjoitus sallittu (myös jos VERCEL_ENV puuttuisi)', ok: varastoonSaaKirjoittaa({ VERCEL: '1', VERCEL_ENV: 'production' }) === true && varastoonSaaKirjoittaa({ VERCEL: '1' }) === true },
+  { name: 'Vercelin esikatselujulkaisu (haaran testiversio) → ei kirjoitusta tuotannon varastoon', ok: varastoonSaaKirjoittaa({ VERCEL: '1', VERCEL_ENV: 'preview' }) === false },
+  { name: 'tietoinen poikkeus LAHDEVARASTO_KIRJOITUS=1', ok: varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '1' }) === true && varastoonSaaKirjoittaa({ LAHDEVARASTO_KIRJOITUS: '0' }) === false },
+  { name: 'esikatselu: LAHDEVARASTO_OHITA_LAHTEET ohittaa vain nimetyt, tunnetut lähteet; oletuksena ei mitään', ok: ohitettavatLahteet({}).size === 0 && [...ohitettavatLahteet({ LAHDEVARASTO_OHITA_LAHTEET: 'venues, culture,olematon,' })].join() === 'venues,culture' },
+]
+for (const c of varastoChecks) {
+  if (c.ok) pass++
+  else failures.push(`✗ lähdevaraston kirjoitussuoja: ${c.name}`)
+}
+
+// Puhelimen ravintolasyöte (lib/ravintolasyote).
+{
+  const rs = (id: string, o: Partial<Restaurant> = {}): Restaurant => ({
+    id, name: `Paikka ${id}`, description: '', cuisines: [], cuisineCategories: [], address: 'Katu 1', city: 'Helsinki',
+    image: `https://x.fi/${id}.jpg`, www: null, phone: null, type: 'ravintola', ...o,
+  } as Restaurant)
+  const muoto = (k: ReturnType<typeof rakennaRavintolasyote>) => k.map((x) => (x.tyyppi === 'paikka' ? x.r.id : x.tyyppi === 'kooste' ? `[${x.id}:${x.lkm}]` : '|')).join(' ')
+  const poiminnat = ['p1', 'p2', 'p3', 'p4'].map((id) => rs(id))
+  const karki = [rs('p2'), rs('k1'), rs('kuvaton', { image: null }), rs('k2', { name: 'Paikka p1' }), rs('k3'), rs('k4')]
+  const pizza = { id: 'pizza', paikat: [rs('a'), rs('b'), rs('c'), rs('d'), rs('e', { image: null })], auki: 2 }
+  const vajaa = { id: 'vajaa', paikat: [rs('a'), rs('b'), rs('c'), rs('f', { image: null })], auki: 0 }
+  const sushi = { id: 'sushi', paikat: [rs('a'), rs('b'), rs('c'), rs('d')], auki: null }
+  const syote = rakennaRavintolasyote({ poiminnat, suosituimmat: karki, koosteet: [pizza, vajaa, sushi] })
+  const pitka = rakennaRavintolasyote({ poiminnat: [], suosituimmat: Array.from({ length: 50 }, (_, i) => rs(`s${i}`)), koosteet: [] })
+  const ravChecks: { name: string; ok: boolean; got?: unknown }[] = [
+    { name: 'poiminnat ensin, sitten kuratoitu kärki väliotsikon jälkeen; kooste kolmen ja seitsemän kortin jälkeen', ok: muoto(syote) === 'p1 p2 p3 [pizza:5] p4 | k1 k3 k4 [sushi:4]', got: muoto(syote) },
+    { name: 'sama paikka kerran, saman niminen (ketju) kerran, kuvaton ei korttina', ok: !muoto(syote).includes('kuvaton') && !muoto(syote).includes('k2') && muoto(syote).split('p2').length === 2 },
+    { name: 'kooste vaatii neljä kuvallista, määrä lasketaan koko kategoriasta', ok: !muoto(syote).includes('vajaa') && syote.some((k) => k.tyyppi === 'kooste' && k.id === 'pizza' && k.lkm === 5 && k.kuvat.length === 4 && k.auki === 2) },
+    { name: 'ilman poimintoja (yö): ei väliotsikkoa, kortteja enintään raja', ok: !pitka.some((k) => k.tyyppi === 'valiotsikko') && pitka.filter((k) => k.tyyppi === 'paikka').length === RAVINTOLASYOTE_ENINTAAN },
+    { name: 'tyhjä data → tyhjä syöte', ok: rakennaRavintolasyote({ poiminnat: [], suosituimmat: [], koosteet: [] }).length === 0 },
+    { name: 'oman kuvavaraston 408 px:n kuva näytetään pienenä kehyksessä, muu isona, puuttuva merkkinä', ok: ravintolanKuva('https://x.supabase.co/storage/v1/object/public/venue-images/abc.webp') === 'pieni' && ravintolanKuva('https://i0.wp.com/eat/gron.jpg') === 'iso' && ravintolanKuva(null) === 'ei' },
+    { name: 'kortin esittely: suomenkielinen toimituksen teksti näkyy', ok: kortinEsittely({ blurb: 'Kasvipainotteinen fine dining — Toni Kostiainen nosti Grönin kärkeen.' }, 'fi').startsWith('Kasvipainotteinen') },
+    { name: 'kortin esittely: englanninkielinen tiivistelmä ja merkeillä alkava mainos pois suomenkielisestä kortista', ok: kortinEsittely({ blurb: 'Mediterranean family restaurant with a terrace and a large party hall' }, 'fi') === '' && kortinEsittely({ blurb: '🌟🍽️ Welcome to Sherpa Food N Bar!' }, 'fi') === '' },
+    { name: 'kortin esittely englanniksi: oma käännös ensin, muuten englanninkielinen teksti, suomenkielinen ei', ok: kortinEsittely({ blurb: 'Suomea', blurbEn: 'Plant-forward fine dining' }, 'en') === 'Plant-forward fine dining' && kortinEsittely({ blurb: 'Family restaurant with a terrace and a party hall' }, 'en').startsWith('Family') && kortinEsittely({ blurb: 'Tervetuloa herkuttelemaan!' }, 'en') === '' },
+  ]
+  for (const c of ravChecks) {
+    if (c.ok) pass++
+    else failures.push(`✗ ravintolasyöte: ${c.name}${c.got !== undefined ? ` → ${JSON.stringify(c.got)}` : ''}`)
+  }
+}
+
+// Paremmat kuvat: pikkukuvan tunnistus ja teattereiden omat kuvat (lib/kuvakoko, lib/teatterikuvat).
+{
+  const LIPPU222 = 'https://www.lippu.fi/obj/mam/finland/d0/44/lady-t-tickets_476944_3807191_222x222.jpg'
+  const ISO = 'https://kulttuuritalo.fi/wp-content/uploads/2026/05/Maija-Vilkkumaa-1920-x1080-1024x576.jpeg'
+  const HKT_FIXTURE = `
+<article class="show--list-item"> <div class="container">
+  <a href="https://hkt.fi/esitykset/kotijoukot/" class="show--list-item-image"> <img src="https://cdn.hkt.fi/wp-content/uploads/2026/03/Kotijoukot_1600x1100-360x248.jpg" alt="Kotijoukot" loading="lazy"> </a>
+  <div class="show--list--item-content"> <strong>Niina Lahtinen</strong> <h2><a href="https://hkt.fi/esitykset/kotijoukot/">Kotijoukot</a></h2> </div> </div> </article>
+<article class="show--list-item"> <div class="container">
+  <a href="https://hkt.fi/esitykset/12-lahjaa-joulupukille/" class="show--list-item-image"> <img fetchpriority="high" src="https://cdn.hkt.fi/wp-content/uploads/2018/08/12_lahjaa_1600x1100-360x248.jpg" alt="Kaksitoista lahjaa Joulupukille"> </a>
+  <div class="show--list--item-content"> <h2><a href="https://hkt.fi/esitykset/12-lahjaa-joulupukille/">Kaksitoista lahjaa Joulupukille</a></h2> </div> </div> </article>
+<article class="show--list-item"> <div class="container"> <h2><a href="https://hkt.fi/esitykset/kuvaton/">Kuvaton</a></h2> </div> </article>`
+  const hkt = parseHktOhjelmisto(HKT_FIXTURE)
+  const kartta = new Map(hkt.map((x) => [otsikkoAvain(x.otsikko), x.kuvat[0]]))
+  const tap = (title: string, image: string | null, paikka: string, infoUrl = '') => ({ title, image, infoUrl, location: { name: paikka } })
+  const hktRivit = [
+    tap('Kaksitoista Lahjaa Joulupukille', LIPPU222, 'Helsingin Kaupunginteatteri'),
+    tap('Kotijoukot', null, 'Arena-näyttämö - Helsingin kaupunginteatteri'),
+    tap('Kotijoukot', ISO, 'Helsingin Kaupunginteatteri'),
+    tap('Kotijoukot', LIPPU222, 'Jokin muu teatteri'),
+    tap('KOTIJOUKOT', LIPPU222, 'Suuri näyttämö', 'https://www.lippu.fi/artist/helsingin-kaupunginteatteri/kotijoukot-1/'),
+  ]
+  const vaihdettu = paivitaHktKuvat(hktRivit, kartta)
+  const OG = '<meta property="og:image" content="https://www.kansallisteatteri.fi/sites/default/files/styles/og_image/public/2026-12/Lady_T2-NOSTO.jpg?itok=3dC4&amp;x=1" />\n<meta property="og:image" content="https://www.kansallisteatteri.fi/sites/default/themes/kansallisteatteri/images/og-image.jpg" />'
+  const kuvaChecks: { name: string; ok: boolean; got?: unknown }[] = [
+    { name: 'lippukaupan 222 px:n listakuva on pikkukuva, WordPressin 1024 px:n kuva ei', ok: onPikkukuva(LIPPU222) && !onPikkukuva(ISO) && !onPikkukuva(null) },
+    { name: 'isompi kuva voittaa pikkukuvan ja puuttuvan, iso ei vaihdu, pikkukuva ei korvaa mitään olemassa olevaa', ok: parempiKuva(LIPPU222, ISO) && parempiKuva(null, LIPPU222) && !parempiKuva(ISO, 'https://x.fi/toinen-iso.jpg') && !parempiKuva(LIPPU222, LIPPU222) && !parempiKuva(ISO, null) },
+    { name: 'HKT:n ohjelmistosivu: otsikko ja kuva joka esityksestä, kuvaton lohko pois', ok: hkt.length === 2 && hkt[0].otsikko === 'Kotijoukot' && hkt[1].otsikko === 'Kaksitoista lahjaa Joulupukille', got: hkt },
+    { name: 'kuvaehdokkaat: 1024 px:n versio ensin, alkuperäinen varalla', ok: JSON.stringify(hktKuvaehdokkaat('https://c/a/Kotijoukot_1600x1100-360x248.jpg')) === JSON.stringify(['https://c/a/Kotijoukot_1600x1100-1024x704.jpg', 'https://c/a/Kotijoukot_1600x1100-1024x705.jpg', 'https://c/a/Kotijoukot_1600x1100.jpg']), got: hktKuvaehdokkaat('https://c/a/Kotijoukot_1600x1100-360x248.jpg') },
+    { name: 'HKT-kuva vaihtuu pikkukuvan ja puuttuvan tilalle, kirjainkoosta välittämättä', ok: hktRivit[0].image === kartta.get('kaksitoista lahjaa joulupukille') && hktRivit[1].image === kartta.get('kotijoukot') && hktRivit[4].image === kartta.get('kotijoukot') },
+    { name: 'HKT-kuva ei korvaa isoa kuvaa eikä osu samannimiseen esitykseen muualla', ok: hktRivit[2].image === ISO && hktRivit[3].image === LIPPU222 && vaihdettu === 3, got: vaihdettu },
+    { name: 'esityssivun og:image: ensimmäinen oma kuva, entiteetti purettu, teeman oletuskuva ohitettu', ok: parseOgKuva(OG) === 'https://www.kansallisteatteri.fi/sites/default/files/styles/og_image/public/2026-12/Lady_T2-NOSTO.jpg?itok=3dC4&x=1' && parseOgKuva('<meta property="og:image" content="https://x.fi/sites/default/themes/t/og.jpg" />') === null },
+  ]
+  for (const c of kuvaChecks) {
+    if (c.ok) pass++
+    else failures.push(`✗ paremmat kuvat: ${c.name}${c.got !== undefined ? ` → ${JSON.stringify(c.got)}` : ''}`)
+  }
+}
+
 // Uudet venue-skraperit 8/2026 (Apollo, Maxine, Tanssin talo) — fixturet
 // typistettyjä pätkiä todellisesta markupista/datasta.
 const apolloItems = parseApolloGrid(`<div class="rt-holder tpg-post-holder ">
@@ -3181,6 +3374,16 @@ for (const c of ideaChecks) {
     rChecks.push({ name: 'uutta: kiinnittynyt juttu ei toistu kaistalla', ok: !built.newsRail.some((n) => n.url === 'https://x/pizzeria') })
     rChecks.push({ name: 'uutta: rivittömän avautumisjuttu nousee kaistalle', ok: built.newsRail.some((n) => n.url === 'https://x/hotelli') })
     rChecks.push({ name: 'uutta: ei-avautumisjuttu ei nouse kaistalle', ok: !built.newsRail.some((n) => n.url === 'https://x/menu') })
+    // Uutiskaista: avautuva asia on paikka (16.12.2026 kaistalla oli lentoreitti ja "Kansa avautuu").
+    rChecks.push({ name: 'uutta: lentoyhteyden avautuminen ei ole paikan avautumisjuttu', ok: !onPaikanAvautumisjuttu('Helsinki-Vantaalta avautuu suora lentoyhteys Zagrebiin | Paikalliset') })
+    rChecks.push({ name: 'uutta: "Kansa avautuu" ei ole paikan avautumisjuttu', ok: !onPaikanAvautumisjuttu('Helsinki-Vantaan parkkitalot saavat suomalaiset aivan juntturaan – Kansa avautuu') })
+    rChecks.push({ name: 'uutta: "historia avautuu" ei osu sanaan tori', ok: !onPaikanAvautumisjuttu('Kaupungin historia avautuu uudessa kirjassa') })
+    rChecks.push({ name: 'uutta: oikeat avautumisjutut tunnistuvat (baari, museo, market, ravintola, joulutori, keikkapaikka, hotelli)', ok: ['Helsingin puukkobulevardille avautui uusi baari – haastaa juttelemaan', 'Kansallismuseo avautuu – tätä kaikkea on luvassa', 'Kesko vahvistaa Itä-Helsingin palveluita – uusi K-Supermarket Itis avaa ovensa', 'Triplan ikoniseen "sieneen" avautuu uusi Böle\'52 -ravintola', 'Helsinkiin aukeaa uusi joulutori', 'Helsinkiin aukeaa uusi keikkapaikka – tämä on Apulannan live-kunto', 'Pääkaupunkiseudulle avautuu uusi Clarion-hotelli'].every(onPaikanAvautumisjuttu) })
+    // Ravintolasivulta avattu Uutta: vain ruokapaikat, ei uutiskaistaa.
+    const ruoka = rajaaRuokapaikkoihin(built)
+    const ruokaKaikki = [...ruoka.upcoming, ...ruoka.months.flatMap((m) => m.items)]
+    rChecks.push({ name: 'uutta: ruokarajaus jättää vain ravintolat, kahvilat ja baarit, ei näyttelyitä eikä uutiskaistaa', ok: ruokaKaikki.length > 0 && ruokaKaikki.every((i) => ['ravintola', 'baari', 'kahvila'].includes(i.kind)) && all.some((i) => i.kind === 'nayttely') && ruoka.newsRail.length === 0 && ruoka.total === ruokaKaikki.length && ruoka.months.every((m) => m.items.length > 0), got: `${ruokaKaikki.length}/${all.length}` })
+    rChecks.push({ name: 'uutta: "tässä kuussa" lasketaan kuluvan kuun ryhmästä, ei ensimmäisestä ryhmästä', ok: built.months.length > 0 && tamanKuunMaara(built, built.months[0].key) === built.months[0].items.length && tamanKuunMaara(built, '2031-01') === 0 })
     rChecks.push({ name: 'uutta: kuukausiryhmä nimetään suomeksi', ok: built.months[0]?.label === 'Elokuu', got: built.months[0]?.label })
     rChecks.push({ name: 'uutta: näyttelyrivillä museo ja ajanjakso', ok: built.upcoming.find((i) => i.kind === 'nayttely')?.note === 'Testimuseo · 24.9.2026 – 10.1.2027', got: built.upcoming.find((i) => i.kind === 'nayttely')?.note })
 
@@ -3842,8 +4045,10 @@ for (const c of kwChecks) {
       ok: nakyvaKetju[1].klo === '19:00' && !nakyvaKetju[1].varoitus },
     { name: 'auto-ehdotus lasketaan näkyvästä käsiajasta (17:00 → 18:45)',
       ok: nakyvaEhdotus[1].klo === '18:45' },
-    { name: 'kulkutapavalinta korvaa kävelyarvion (julkiset 28 min → 20:13)',
-      ok: kulkutavalla[1].kavelyMin === 28 && kulkutavalla[1].klo === '20:13' },
+    // 16.12.2026: automaattinen aika pyöristetään tasaviiteen ylöspäin
+    // (ennen 20:13; suunnitelmassa näkyi kellonaikoja kuten 22.48).
+    { name: 'kulkutapavalinta korvaa kävelyarvion (julkiset 28 min → 20:13, näytetään 20:15)',
+      ok: kulkutavalla[1].kavelyMin === 28 && kulkutavalla[1].klo === '20:15' },
   ]
   for (const c of sCases) {
     if (c.ok) pass++
@@ -5498,6 +5703,8 @@ odotettavat.push((async () => {
     { name: 'sarjan nimi edessä: "pearl: Quelza (FR)" = "Quelza (FR)"', ok: onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku'), e('Quelza (FR)', 'Club Kaiku')) },
     { name: 'esiintyjiä välissä: INTERLINK-illat Post Barissa', ok: onSamaEsitys(e('INTERLINK: Marcal, Paula Koski, CEB', 'Post Bar'), e('INTERLINK: PAULA KOSKI', 'Post Bar')) },
     { name: '"Kaiku presents: Mia Koden (UK)" = "Mia Koden (UK)"', ok: onSamaEsitys(e('Kaiku presents: Mia Koden (UK)', 'Kaiku'), e('Mia Koden (UK)', 'Kaiku')) },
+    { name: 'lähteen katkaisema otsikko ("…tulemi...") = paikan oma koko otsikko (G Livelab 18.12.2026)', ok: onSamaEsitys(e('Silmien Takana: Asla Jo – Tavoittelu, yhteisö ja nähdyksi tulemi...', 'G Livelab Helsinki'), e('Silmien Takana: Asla Jo – Tavoittelu, yhteisö ja nähdyksi tuleminen', 'G Livelab Helsinki')) },
+    { name: 'katkaisematon sanan alku ei yhdisty: "Jazz Ni" ei ole "Jazz Night Special", eikä lyhyt katkaistu', ok: !onSamaEsitys(e('Suuri joulukonsertti Helsin', 'Savoy-teatteri'), e('Suuri joulukonsertti Helsingissä', 'Savoy-teatteri')) && !onSamaEsitys(e('Jazz Ni...', 'Storyville'), e('Jazz Night Special', 'Storyville')) },
     { name: '"Savoyn uusivuosi: Vilma Jää" = "Vilma Jää"', ok: onSamaEsitys(e('Savoyn uusivuosi: Vilma Jää', 'Savoy-teatteri'), e('Vilma Jää', 'Savoy-teatteri')) },
     { name: 'yhden sanan otsikko ei yhdisty ("Satutunti" vs "Venäjänkielinen satutunti")', ok: !onSamaEsitys(e('Satutunti', 'Oodi', '10:00'), e('Venäjänkielinen satutunti', 'Oodi', '10:00')) },
     { name: 'eri alkuminuutti ei yhdisty sanajoukolla', ok: !onSamaEsitys(e('pearl: Quelza (FR)', 'Kaiku', '22:00'), e('Quelza (FR)', 'Kaiku', '23:00')) },
@@ -5535,7 +5742,155 @@ odotettavat.push((async () => {
   const hT = valitseHero(jarj(taysi), 5), hS = valitseHero(jarj(siemen), 5)
   const pT = valitsePoiminnat(jarj(taysi), hT), pS = valitsePoiminnat(jarj(siemen), hS)
   const samat = (a: Event[], b: Event[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id)
+  // SYÖTE (puhelimen etusivu, lib/syote, 16.12.2026): sama invariantti kuin
+  // nostoilla. Palvelin panee syötteen kortit siemeneen (syote: true), jotta
+  // kortit eivät järjesty uudelleen kun koko data saapuu. Koosteet piirretään
+  // vasta koko datasta, joten vertailu on ilman niitä.
+  const siemenSyote = ensiruudunSiemen(taysi, NYT, { syote: true })
+  const kortit = (l: Event[]) => rakennaSyote(jarj(l), { koosteet: false }).flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+  const kT = kortit(taysi), kS = kortit(siemenSyote)
+  const kokoSyote = rakennaSyote(jarj(taysi))
+  const lajiE = (id: string, vibe: string) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [] })
+  // SEURAAVAKSI (lib/syote rakennaSeuraavaksi, omistaja 16.12.2026): syötteen
+  // omat kortit kellon mukaan. Klo 18.15 on jäljellä enää illan viimeiset.
+  const ILTA = Date.parse('2026-12-03T18:15:00+02:00')
+  const huominenLista: Event[] = taysi.map((e) => ({ ...e, id: `h${e.id}`, startTime: e.startTime.replace('2026-12-03', '2026-12-04') }))
+  const syotteenIdt = new Set(kokoSyote.flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e.id] : [])))
+  const seurPaiva = rakennaSeuraavaksi(jarj(taysi), null, NYT)
+  const seurIlta = rakennaSeuraavaksi(jarj(taysi), huominenLista, ILTA)
+  const seurKortit = (l: ReturnType<typeof rakennaSyote>) => l.flatMap((k) => (k.tyyppi === 'tapahtuma' ? [k.e] : []))
+  const nousevaAika = (l: Event[]) => l.every((e, i) => i === 0 || new Date(l[i - 1].startTime).getTime() <= new Date(e.startTime).getTime())
+  const loppuE = (id: string, title: string, soldOut?: boolean) => mkEvent({ id, title, soldOut, startTime: '2026-12-03T19:00:00+02:00', categories: ['Musiikki', 'Keikka'], vibes: ['keikka'], location: { name: 'Tavastia', streetAddress: '', city: 'Helsinki' }, image: 'https://example.com/a.jpg' })
+  const seurLoppu = seurKortit(rakennaSeuraavaksi([loppuE('ok', 'Yhtye keikka'), loppuE('lm1', 'Toinen yhtye keikka', true), loppuE('lm2', 'Loppuunmyyty Kolmas yhtye keikka')], null, NYT).tanaan).map((e) => e.id).join()
+  // Kärki: vahvimmat annetaan valmiissa järjestyksessä (valitseHero on testattu erikseen).
+  const kE = (id: string, vibe: string, o: Partial<Event> = {}) => mkEvent({ id, title: id, startTime: '2026-12-03T19:00:00+02:00', vibes: [vibe], categories: [], image: `https://example.com/${id}.jpg`, isFree: false, ...o })
+  const karjenIdt = (vahvimmat: Event[], muut: Event[] = []) => valitseKarki(vahvimmat, [...vahvimmat, ...muut]).map((e) => e.id).join()
+  const keskiviikko = [kE('keikka1', 'keikka'), kE('latka1', 'urheilu'), kE('latka2', 'urheilu'), kE('keikka2', 'keikka'), kE('keikka3', 'keikka'), kE('teatteri1', 'teatteri'), kE('keikka4', 'keikka'), kE('teatteri2', 'teatteri')]
   const sCases: { name: string; ok: boolean; got?: string }[] = [
+    { name: 'syöte: kortit siemenestä = kortit koko datasta, samassa järjestyksessä', ok: kT.length >= 10 && samat(kT, kS), got: `${kT.length} vs ${kS.length}: ${kT.map((e) => e.id)} / ${kS.map((e) => e.id)}` },
+    { name: 'syöte: enintään SYOTE_ENINTAAN korttia, ei toistoa', ok: kT.length <= SYOTE_ENINTAAN && new Set(kT.map((e) => e.id)).size === kT.length, got: String(kT.length) },
+    { name: 'syöte: tietovisat ovat koosteessa, eivät kortteina', ok: !kT.some((e) => /Tietovisa/.test(e.title)) && kokoSyote.some((k) => k.tyyppi === 'kooste' && k.id === 'visat' && k.tapahtumat.length === taysi.filter((e) => /Tietovisa/.test(e.title) && onTulossa(e, NYT)).length) },
+    { name: 'syöte: ensimmäisellä kortilla on iso kuva', ok: kT.length > 0 && syoteKuva(kT[0]) === 'iso', got: kT[0]?.image ?? 'ei kuvaa' },
+    { name: 'syöte: koosteet eivät ole kärkiviisikossa', ok: kokoSyote.slice(0, 5).every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'syöte: osittaisella datalla ei koosteita (koosteet: false)', ok: rakennaSyote(jarj(taysi), { koosteet: false }).every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'kärki: eri lajit ensin, urheilua yksi, samaa lajia enintään kaksi (ke 16.12.2026: toinen lätkämatsi ei kärkeen)', ok: karjenIdt(keskiviikko) === 'keikka1,latka1,teatteri1,keikka2,teatteri2', got: karjenIdt(keskiviikko) },
+    { name: 'kärki: ilmainen nostojen ulkopuolelta viidenneksi, kun kärjessä ei ole ilmaista', ok: karjenIdt(keskiviikko, [kE('tori', 'festivaali', { isFree: true })]) === 'keikka1,latka1,teatteri1,keikka2,tori', got: karjenIdt(keskiviikko, [kE('tori', 'festivaali', { isFree: true })]) },
+    { name: 'kärki: ilmainen jo kärjessä → ei toista ilmaista sen tilalle', ok: karjenIdt([kE('keikka1', 'keikka', { isFree: true }), ...keskiviikko.slice(1)], [kE('tori', 'festivaali', { isFree: true })]) === 'keikka1,latka1,teatteri1,keikka2,teatteri2' },
+    { name: 'kärki: viikkoja jatkunut tori häviää tuoreelle ilmaiselle ("kaikki tietävät Tuomaan Markkinat")', ok: onKestotapahtuma({ title: 'Tuomaan Markkinat (päivä 20/26)' }) && !onKestotapahtuma({ title: 'Tuomaan Markkinat (päivä 2/26)' }) && karjenIdt(keskiviikko, [kE('Tuomaan Markkinat (päivä 20/26)', 'festivaali', { isFree: true }), kE('uusitori', 'taide', { isFree: true })]).endsWith(',uusitori') },
+    { name: 'kärki: kuvaton ei nouse kuvallisen ohi lajin vuoksi (to 17.12.2026: kolme kuvatonta korttia kärjessä)', ok: karjenIdt([kE('keikka1', 'keikka'), kE('klubi', 'yoelama', { image: null }), kE('keikka2', 'keikka'), kE('keikka3', 'keikka'), kE('keikka4', 'keikka'), kE('keikka5', 'keikka')]) === 'keikka1,keikka2,keikka3,keikka4,keikka5' },
+    { name: 'kärki: loppuunmyyty ei nouse kärkeen, kun myytävää riittää (Oopperan Pähkinänsärkijä 12/2026)', ok: karjenIdt([kE('lm', 'teatteri', { soldOut: true }), kE('keikka1', 'keikka'), kE('latka1', 'urheilu'), kE('standup1', 'standup'), kE('taide1', 'taide'), kE('fest1', 'festivaali')]) === 'keikka1,latka1,standup1,taide1,fest1', got: karjenIdt([kE('lm', 'teatteri', { soldOut: true }), kE('keikka1', 'keikka'), kE('latka1', 'urheilu'), kE('standup1', 'standup'), kE('taide1', 'taide'), kE('fest1', 'festivaali')]) },
+    { name: 'kärki: hiljaisena päivänä loppuunmyytykin täyttää, mutta viimeisenä', ok: karjenIdt([kE('lm', 'teatteri', { soldOut: true }), kE('keikka1', 'keikka')]) === 'keikka1,lm' },
+    { name: 'kärki: hiljaisena päivänä kuvattomat täyttävät, isokuvainen ensin', ok: karjenIdt([kE('a', 'keikka', { image: null }), kE('b', 'keikka'), kE('c', 'yoelama', { image: null })]) === 'b,a,c' },
+    { name: 'siemen: sisältää kortit JA kaikki vahvimmat (pe 18.12.2026: ilmainen pudotti viimeisen vahvimman siemenestä)', ok: (() => { const kaikki = jarj(taysi); const sie = new Set(syotteenSiemen(kaikki).map((e) => e.id)); return valitseHero(kaikki.filter((e) => !/Tietovisa/.test(e.title)), SYOTE_ENINTAAN, false).every((e) => sie.has(e.id)) && kT.every((e) => sie.has(e.id)) })() },
+    { name: 'syöte: lajit vuorotellen kun vaihtoehtoja on (ke 16.12.2026: 2 lätkämatsia + 3 joulukonserttia kärjessä)', ok: vuorotteleLajit([lajiE('k1', 'keikka'), lajiE('k2', 'keikka'), lajiE('k3', 'keikka'), lajiE('u1', 'urheilu'), lajiE('t1', 'teatteri')]).map((e) => e.id).join() === 'k1,u1,k2,t1,k3' },
+    { name: 'syöte: pelkkää yhtä lajia → järjestys säilyy', ok: vuorotteleLajit([lajiE('a', 'keikka'), lajiE('b', 'keikka'), lajiE('c', 'keikka')]).map((e) => e.id).join() === 'a,b,c' && syotteenLaji(lajiE('x', 'standup')) === 'standup' },
+    { name: 'syöte: lippukaupan 222 px pikkukuva on pieni, Wikimedian /thumb/-polun iso kuva on iso, kuvaton on ei', ok: syoteKuva({ image: 'https://www.lippu.fi/obj/mam2/tour-salakerta-2814211-222x222.png' }) === 'pieni' && syoteKuva({ image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Veikkaus_Arena.jpg/3840px-Veikkaus_Arena.jpg' }) === 'iso' && syoteKuva({ image: null }) === 'ei' },
+    { name: 'seuraavaksi: vain syötteen omia kortteja (ke 16.12.2026 klo 12: puhdas aikajärjestys alkoi 42 kirjastotapahtumalla)', ok: seurKortit(seurPaiva.tanaan).length > 0 && seurKortit(seurPaiva.tanaan).every((e) => syotteenIdt.has(e.id)), got: String(seurKortit(seurPaiva.tanaan).length) },
+    { name: 'seuraavaksi: alkamisjärjestys, ei jo alkaneita', ok: nousevaAika(seurKortit(seurPaiva.tanaan)) && seurKortit(seurPaiva.tanaan).every((e) => new Date(e.startTime).getTime() > NYT) },
+    { name: 'seuraavaksi: tietovisat yhtenä koosteena, vain alkavat visat', ok: (() => { const k = seurPaiva.tanaan.filter((x) => x.tyyppi === 'kooste'); return k.length === 1 && k[0].tyyppi === 'kooste' && k[0].id === 'visat' && k[0].tapahtumat.every((e) => /Tietovisa/.test(e.title) && new Date(e.startTime).getTime() > NYT) })() },
+    { name: 'seuraavaksi: osittaisella datalla ei koostetta', ok: rakennaSeuraavaksi(jarj(taysi), null, NYT, { koosteet: false }).tanaan.every((k) => k.tyyppi === 'tapahtuma') },
+    { name: 'seuraavaksi: jokainen syötteen kortti, joka ei ole vielä alkanut, on mukana', ok: (() => { const odotetut = kokoSyote.flatMap((k) => (k.tyyppi === 'tapahtuma' && new Date(k.e.startTime).getTime() > NYT ? [k.e.id] : [])).sort().join(); return odotetut.length > 0 && seurKortit(seurPaiva.tanaan).map((e) => e.id).sort().join() === odotetut })() },
+    { name: 'seuraavaksi: huominen kuuluu perään täsmälleen silloin, kun tältä päivältä alkaa alle SEURAAVAKSI_TAYTTO korttia', ok: [NYT, ILTA].every((hetki) => { const s2 = rakennaSeuraavaksi(jarj(taysi), huominenLista, hetki); const n = seurKortit(s2.tanaan).length; return s2.kaipaaHuomista === (n < SEURAAVAKSI_TAYTTO) && (s2.huomenna.length > 0) === s2.kaipaaHuomista }) },
+    { name: 'seuraavaksi: illalla lista jatkuu huomiseen alkamisjärjestyksessä', ok: seurIlta.kaipaaHuomista && seurKortit(seurIlta.tanaan).length < SEURAAVAKSI_TAYTTO && seurIlta.huomenna.length > 0 && nousevaAika(seurIlta.huomenna.map((k) => k.e)) && seurIlta.huomenna.every((k) => k.e.startTime.startsWith('2026-12-04')), got: `${seurKortit(seurIlta.tanaan).length} + ${seurIlta.huomenna.length}` },
+    { name: 'seuraavaksi: huomista ei ole vielä haettu → kaipaa sitä, lista on tyhjä huomisen osalta', ok: (() => { const s2 = rakennaSeuraavaksi(jarj(taysi), null, ILTA); return s2.kaipaaHuomista && s2.huomenna.length === 0 })() },
+    { name: 'seuraavaksi: muu kuin tämän päivän näkymä ei jatku huomiseen (jatka: false)', ok: (() => { const s2 = rakennaSeuraavaksi(jarj(taysi), huominenLista, ILTA, { jatka: false }); return !s2.kaipaaHuomista && s2.huomenna.length === 0 })() },
+    { name: 'seuraavaksi: loppuunmyyty ei kuulu listaan (merkintä tai otsikon alku)', ok: seurLoppu === 'ok', got: seurLoppu },
+    { name: 'kellonaikavalinta: tasatunti on mukana (klo 19 alkaen näyttää klo 19.00 alkavat), mennyttä tuntia ei näytetä, Nyt = tämä hetki', ok: alkaenHetki(19, '2026-12-03', NYT) === Date.parse('2026-12-03T19:00:00+02:00') - 1 && alkaenHetki(9, '2026-12-03', NYT) === NYT && alkaenHetki('nyt', '2026-12-03', NYT) === NYT },
+    { name: 'kellonaikavalinta: klo 19 alkaen näyttää klo 19.00 alkavan keikan, klo 20 alkaen ei enää', ok: (() => { const ilta19 = [loppuE('k19', 'Yhtye keikka')]; const idt = (h: number) => seurKortit(rakennaSeuraavaksi(ilta19, null, alkaenHetki(h, '2026-12-03', NYT)).tanaan).map((e) => e.id).join(); return idt(19) === 'k19' && idt(18) === 'k19' && idt(20) === '' })() },
+    { name: 'kellonaikavalinta: tänään tunnit seuraavasta tasatunnista, Illalla aikaisintaan 17, muina päivinä kymmenestä', ok: valittavatTunnit({ tanaan: true, nytMinuutit: 18 * 60 + 30 }).join() === '19,20,21,22,23' && valittavatTunnit({ tanaan: true, ilta: true, nytMinuutit: 12 * 60 }).join() === '17,18,19,20,21,22,23' && valittavatTunnit({ tanaan: false, nytMinuutit: 22 * 60 })[0] === 10 && valittavatTunnit({ tanaan: true, nytMinuutit: 23 * 60 + 15 }).length === 0 },
+    // SUUNNITELMAN RAKENNIN (lib/suunnitelma-rakennin, 16.12.2026)
+    { name: 'rakennin: uusi tapahtuma asettuu kellonaikansa kohdalle, ajaton loppuun', ok: (() => { const as = [{ ankkuriISO: '2026-12-03T19:00:00+02:00' }, {}, { ankkuriISO: '2026-12-03T21:00:00+02:00' }]; return tapahtumanKohta(as, '2026-12-03T20:00:00+02:00') === 2 && tapahtumanKohta(as, '2026-12-03T18:00:00+02:00') === 0 && tapahtumanKohta(as, '2026-12-03T22:00:00+02:00') === 3 && tapahtumanKohta(as, '2026-12-03T00:00:00+02:00') === 3 })() },
+    { name: 'rakennin: ruoka ennen klo 20.30 keikkaa 8 min kävelyn päässä alkaa 18.30 (1,5 h ruokailu + kävely + puskuri, varttiin alaspäin)', ok: ruokaAikaEnnen(20.5, 8) === 18.5 && ruokaAikaEnnen(19, undefined) === 17.25, got: `${ruokaAikaEnnen(20.5, 8)} ${ruokaAikaEnnen(19, undefined)}` },
+    { name: 'rakennin: kahvila ennen klo 18.45 ravintolaa 5 min kävelyn päässä alkaa 17.15 (tunnin käynti + kävely + puskuri)', ok: aikaEnnen(18.75, KAHVILAN_KESTO_H, 5) === 17.25, got: String(aikaEnnen(18.75, KAHVILAN_KESTO_H, 5)) },
+    { name: 'rakennin: aamuyön klubi-ilta kuuluu edellisen päivän suunnitelmaan, seuraavan illan keikka ei', ok: kuuluuPaivaan('2026-12-04T00:30:00+02:00', '2026-12-03') && kuuluuPaivaan('2026-12-03T19:00:00+02:00', '2026-12-03') && !kuuluuPaivaan('2026-12-04T19:00:00+02:00', '2026-12-03') },
+    { name: 'rakennin: päivän vaihto tunnistaa toisen päivän tapahtumat, ei ravintoloita', ok: (() => { const as = [{ tyyppi: 'tapahtuma' as const, ankkuriISO: '2026-12-03T19:00:00+02:00' }, { tyyppi: 'ravintola' as const }, { tyyppi: 'tapahtuma' as const, ankkuriISO: '2026-12-05T19:00:00+02:00' }]; return vieraanPaivanTapahtumat(as, '2026-12-05').length === 1 && vieraanPaivanTapahtumat(as, '2026-12-03').length === 1 && paaTapahtuma(as)?.indeksi === 0 && paaTapahtuma([{ tyyppi: 'ravintola' as const }]) === null })() },
+    { name: 'rakennin: paikkaehdotukset = oikea laji, auki, lähellä, riittävästi arvosteltu, paras ensin', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [
+        r('lahella-hyva', {}),
+        r('lahella-parempi', { googleRating: 4.8 }),
+        r('kaukana', { lat: 60.2100, lon: 25.0800 }),
+        r('kiinni', { openingHours: 'Mo-Su 11:00-15:00' }),
+        r('vahan-arvosteluja', { googleRating: 5, reviewCount: 4 }),
+        r('heikko', { googleRating: 3.6 }),
+        r('baari', { type: 'baari' }),
+        r('kahvila', { type: 'kahvila' }),
+        r('jo-mukana', {}),
+      ]
+      const hetki = new Date('2026-12-03T18:30:00')
+      const ruoka = ehdotaPaikat(lista, { laji: 'ruoka', hetki, lahella: { lat: 60.1702, lon: 24.9402 }, ohita: new Set(['jo-mukana']) }).map((e) => e.r.id).join()
+      const juoma = ehdotaPaikat(lista, { laji: 'drinkit', hetki, lahella: { lat: 60.1702, lon: 24.9402 } }).map((e) => e.r.id).join()
+      const ilman = ehdotaPaikat(lista, { laji: 'ruoka', hetki }).map((e) => e.r.id)
+      const kahvi = ehdotaPaikat(lista, { laji: 'kahvi', hetki, lahella: { lat: 60.1702, lon: 24.9402 } }).map((e) => e.r.id).join()
+      return ruoka === 'lahella-parempi,lahella-hyva' && juoma === 'baari' && kahvi === 'kahvila' && ilman.includes('kaukana') && EHDOTUS_KAVELY_MAX === 15
+    })() },
+    // LAJIT-VALIKON LAATAT (lib/lajivalikko, 16.12.2026)
+    { name: 'lajivalikko: joulukaudella yhdeksän laattaa, oppaat lajien joukossa, Festivaalit kärjessä ja Yöelämä napin takana', ok: (() => { const lajit = AIHEPIIRIT.map((v) => v.id); const { karki, loput } = lajivalikonLaatat(lajit, ['saunat', 'terassit', 'pubivisat', 'kirpputorit', 'jamit', 'ilmaiset-museot', 'joulukonsertit']); const a = (l: { tyyppi: string; id?: string; slug?: string }) => l.id ?? `opas:${l.slug}`; return JSON.stringify(karki.map(a)) === JSON.stringify(['ilmainen', 'keikka', 'festivaali', 'standup', 'teatteri', 'lapset', 'opas:pubivisat', 'opas:jamit', 'opas:joulukonsertit']) && loput.map(a).includes('yoelama') && loput.map(a).includes('opas:saunat') && karki.length + loput.length === lajit.length + 1 + 7 })() },
+    { name: 'lajivalikko: joulukauden ulkopuolella yhdeksäs laatta on Yöelämä eikä mikään laatta ole kahdesti', ok: (() => { const lajit = AIHEPIIRIT.map((v) => v.id); const { karki, loput } = lajivalikonLaatat(lajit, ['saunat', 'terassit', 'pubivisat', 'kirpputorit', 'jamit', 'ilmaiset-museot']); const a = (l: { tyyppi: string; id?: string; slug?: string }) => l.id ?? `opas:${l.slug}`; const kaikki = [...karki, ...loput].map(a); return a(karki[8]) === 'yoelama' && karki.length === 9 && new Set(kaikki).size === kaikki.length && !loput.map(a).includes('yoelama') })() },
+    // KAUPUNGINOSAT ALUEIKSI (lib/alueet, 16.12.2026)
+    { name: 'alueet: tunnetut paikat oikealla alueella (Finlandia-talo Töölö, Musiikkitalo Keskusta, Kaupunginteatteri ja Kulttuuritalo Kallio, Messukeskus Pohjois-Helsinki)', ok: (() => { const n = (la: number, lo: number) => alueOf(la, lo)?.nimi; return n(60.1757, 24.9336) === 'Töölö' && n(60.1733, 24.9345) === 'Keskusta' && n(60.1836, 24.9447) === 'Kallio' && n(60.1876, 24.9432) === 'Kallio' && n(60.2033, 24.9372) === 'Pohjois-Helsinki' && n(60.1683, 24.9329) === 'Keskusta' && n(60.1870, 24.9270) === 'Töölö' })(), got: [alueOf(60.1757, 24.9336)?.nimi, alueOf(60.1733, 24.9345)?.nimi, alueOf(60.1836, 24.9447)?.nimi, alueOf(60.2033, 24.9372)?.nimi].join() },
+    { name: 'alueet: Hakaniemi ja Sörnäinen kuuluvat Kallioon, Kamppi ja Kruununhaka Keskustaan, Tanssin talo ja Suomenlinna Punavuoreen ja Eiraan', ok: (() => { const n = (la: number, lo: number) => alueOf(la, lo)?.id; return n(60.1790, 24.9510) === 'alue-kallio' && n(60.1870, 24.9750) === 'alue-kallio' && n(60.1688, 24.9320) === 'alue-keskusta' && n(60.1720, 24.9560) === 'alue-keskusta' && n(60.1620, 24.9060) === 'alue-punavuori' && n(60.1480, 24.9860) === 'alue-punavuori' && n(60.2100, 25.0800) === 'alue-ita' && n(60.1760, 24.8050) === 'alue-espoo-vantaa' && n(60.2930, 25.0440) === 'alue-espoo-vantaa' })() },
+    { name: 'alueet: seitsemän aluetta, koordinaatiton tapahtuma ei kuulu mihinkään', ok: ALUEET.length === 7 && alueOf(null, null) === null && alueOf(undefined, 24.94) === null && new Set(ALUEET.map((a) => a.id)).size === 7 && ALUEET.every((a) => a.id.startsWith('alue-')) },
+    // KORTIN KELLONAIKALAPPU (lib/syote kortinAika: syötekortti ja lajinäkymän rivi)
+    { name: 'kellonaikalappu: yhden päivän näkymässä "klo 19.00", arvioitu tai puuttuva kellonaika jää tyhjäksi', ok: kortinAika({ startTime: '2026-12-17T17:00:00Z' }, 'fi', 'klo', false) === 'klo 19.00' && kortinAika({ startTime: '2026-12-17T17:00:00Z', startTimeApprox: true }, 'fi', 'klo', false) === '' && kortinAika({ startTime: '2026-12-17T17:00:00Z' }, 'en', '', false) === formatTime('2026-12-17T17:00:00Z', 'en'), got: kortinAika({ startTime: '2026-12-17T17:00:00Z' }, 'fi', 'klo', false) },
+    { name: 'kellonaikalappu: usean päivän näkymässä päivä edessä, arvioidulla kellonajalla pelkkä päivä', ok: /^to 17\.12\. klo 19\.00$/.test(kortinAika({ startTime: '2026-12-17T17:00:00Z' }, 'fi', 'klo', true)) && /^to 17\.12\.$/.test(kortinAika({ startTime: '2026-12-17T17:00:00Z', startTimeApprox: true }, 'fi', 'klo', true)), got: kortinAika({ startTime: '2026-12-17T17:00:00Z' }, 'fi', 'klo', true) + ' | ' + kortinAika({ startTime: '2026-12-17T17:00:00Z', startTimeApprox: true }, 'fi', 'klo', true) },
+    // SUUNNITELMAN TAPAHTUMALISTAN LAJIRIVI (lib/suunnitelma-rakennin, 16.12.2026)
+    { name: 'suunnitelman lajirivi: vain lajit, joissa on tapahtumia; Ilmaiset ensin, muut Lajit-valikon järjestyksessä', ok: (() => { const ev = (id: string, vibes: string[], o: Partial<Event> = {}) => ({ id, title: id, startTime: '2026-12-17T17:00:00Z', vibes, ...o }) as unknown as Event; const l = tapahtumaLajit([ev('a', ['standup']), ev('b', ['keikka'], { isFree: true }), ev('c', ['urheilu'], { soldOut: true })]); return JSON.stringify(l) === JSON.stringify([LAJI_ILMAINEN, 'keikka', 'standup']) })() },
+    { name: 'suunnitelman lajirivi: lajin tapahtumat ilman loppuunmyytyjä ja muita lajeja, samassa järjestyksessä kuin Lajit-valikon Keikka-lista', ok: (() => { const ev = (id: string, startTime: string, o: Partial<Event> = {}) => ({ id, title: id, startTime, vibes: ['keikka'], categories: [], location: { name: id }, ...o }) as unknown as Event; const kaikki = [ev('myohainen', '2026-12-17T19:00:00Z'), ev('arvio', '2026-12-17T10:00:00Z', { startTimeApprox: true }), ev('myyty', '2026-12-17T16:00:00Z', { soldOut: true }), ev('aikainen', '2026-12-17T17:00:00Z'), { ...ev('muu', '2026-12-17T15:00:00Z'), vibes: ['teatteri'] } as Event]; const r = lajinTapahtumat(kaikki, 'keikka').map((e) => e.id); const odotus = jarjestaKeikkalista(kaikki.filter((e) => ['myohainen', 'arvio', 'aikainen'].includes(e.id))).map((e) => e.id); return r.length === 3 && JSON.stringify(r) === JSON.stringify(odotus) })() },
+    { name: 'suunnitelman lajirivi: Ilmaiset poimii maksuttomat lajista riippumatta', ok: (() => { const ev = (id: string, isFree: boolean) => ({ id, title: id, startTime: '2026-12-17T17:00:00Z', vibes: ['museo'], isFree }) as unknown as Event; return lajinTapahtumat([ev('maksu', false), ev('ilmainen', true)], LAJI_ILMAINEN).map((e) => e.id).join() === 'ilmainen' })() },
+    // SUUNNITELMAN RAVINTOLALISTAN KEITTIÖRIVI (lib/suunnitelma-rakennin, 16.12.2026)
+    { name: 'suunnitelman keittiörivi: vain keittiöt, joita poolissa on, Ravintolat-välilehden järjestyksessä; kiinni oleva tai väärän tyypin paikka ei tuo keittiötä riville, kauempana oleva tuo', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const pooli = paikkaPooli([
+        r('intia', { cuisineCategories: ['indian'] }), r('pizza', { cuisineCategories: ['pizza', 'italian'] }), r('sushi', { cuisineCategories: ['japanese'] }),
+        r('kebab', { cuisineCategories: ['kebab'] }), r('meksiko-kiinni', { cuisineCategories: ['mexican'], openingHours: 'Mo-Su 11:00-15:00' }),
+        r('burgeri-kaukana', { cuisineCategories: ['burger'], lat: 60.2100, lon: 25.0800 }), r('pihvi-baari', { type: 'baari', cuisineCategories: ['steak'] }),
+      ], { laji: 'ruoka', hetki: new Date('2026-12-03T18:30:00'), lahella: { lat: 60.1702, lon: 24.9402 } })
+      return JSON.stringify(poolinKeittiot(pooli)) === JSON.stringify(['japanese', 'pizza', 'italian', 'burger', 'indian'])
+    })() },
+    { name: 'suunnitelman keittiörivi: valinta hakee koko poolista, ei 20 parhaan listasta (pizzeria sijalla 30 löytyy)', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [...Array.from({ length: 30 }, (_, i) => r(`aasia-${i}`, { cuisineCategories: ['asian'], googleRating: 4.8 })), r('pizzeria', { cuisineCategories: ['pizza'], googleRating: 4.1 })]
+      const o = { laji: 'ruoka' as const, hetki: new Date('2026-12-03T18:30:00') }
+      const kaikki = ehdotaPaikat(lista, o).map((e) => e.r.id)
+      const pizza = ehdotaPaikat(lista, { ...o, keittio: 'pizza' }).map((e) => e.r.id)
+      return kaikki.length === EHDOTUKSIA_ENINTAAN && !kaikki.includes('pizzeria') && pizza.join() === 'pizzeria' && ehdotaPoolista(paikkaPooli(lista, o), null).length === EHDOTUKSIA_ENINTAAN
+    })() },
+    { name: 'suunnitelman keittiörivi: aukioloja tuntematon täyttää keittiön listan, kun auki olevia on alle viisi, vaikka koko listassa sitä ei näy', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [...Array.from({ length: 6 }, (_, i) => r(`auki-${i}`, { cuisineCategories: ['asian'] })), r('sushi-auki', { cuisineCategories: ['japanese'] }), r('sushi-tuntematon', { cuisineCategories: ['japanese'], openingHours: undefined })]
+      const o = { laji: 'ruoka' as const, hetki: new Date('2026-12-03T18:30:00') }
+      return !ehdotaPaikat(lista, o).some((e) => e.r.id === 'sushi-tuntematon') && ehdotaPaikat(lista, { ...o, keittio: 'japanese' }).map((e) => e.r.id).join() === 'sushi-auki,sushi-tuntematon' && poolinKeittiot(paikkaPooli(lista, o)).join() === 'japanese,asian'
+    })() },
+    { name: 'suunnitelman paikkalista: yli 15 min kävelyn päässä oleva ei ole lähilistassa vaan Kauempana-listassa, lähin hyvä ensin; ilman ankkuria Kauempana on tyhjä', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [r('lahella', {}), r('toisella-puolella', { lat: 60.2100, lon: 25.0800, googleRating: 4.9, cuisineCategories: ['burger'] }), r('vahan-kauempana', { lat: 60.1850, lon: 24.9400 }), r('kaukana-kiinni', { lat: 60.1850, lon: 24.9400, openingHours: 'Mo-Su 11:00-15:00' })]
+      const o = { laji: 'ruoka' as const, hetki: new Date('2026-12-03T18:30:00') }
+      const pooli = paikkaPooli(lista, { ...o, lahella: { lat: 60.1702, lon: 24.9402 } })
+      const kauka = kauempanaPoolista(pooli).map((e) => e.r.id).join()
+      return ehdotaPoolista(pooli).map((e) => e.r.id).join() === 'lahella' && kauka === 'vahan-kauempana,toisella-puolella' && kauempanaPoolista(pooli, 'burger').map((e) => e.r.id).join() === 'toisella-puolella' && ehdotaPoolista(pooli, 'burger').length === 0 && kauempanaPoolista(pooli).every((e) => (e.kavelyMin ?? 0) > EHDOTUS_KAVELY_MAX) && kauempanaPoolista(paikkaPooli(lista, o)).length === 0 && ehdotaPoolista(paikkaPooli(lista, o)).length === 3
+    })() },
+    { name: 'suunnitelman baarilajirivi: vain lajit, joita poolissa on, valikon järjestyksessä; valinta rajaa leiman tai nimen mukaan', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'baari', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-02:00', ...o })
+      const pooli = paikkaPooli([r('olut-leima', { subCategories: ['craft_beer'] }), r('Pub Nimestä', {}), r('pubi-leima', { subCategories: ['pubi'] }), r('cocktail-leima', { subCategories: ['cocktail'] }), r('tavallinen', {}), r('ravintola', { type: 'ravintola', subCategories: ['wine'] })], { laji: 'drinkit', hetki: new Date('2026-12-03T21:30:00') })
+      return JSON.stringify(poolinBaarilajit(pooli)) === JSON.stringify(['cocktail', 'olut', 'pubi']) && ehdotaPoolista(pooli, baarilajiOsuu('pubi')).map((e) => e.r.id).sort().join() === 'Pub Nimestä,pubi-leima' && ehdotaPoolista(pooli, baarilajiOsuu('olut')).map((e) => e.r.id).join() === 'olut-leima' && ehdotaPoolista(pooli).length === 5
+    })() },
+    // RAVINTOLALAJIT (lib/ravintolalajit, 16.12.2026)
+    { name: 'baarilajit: Pubit on viides laji Olutbaarien jälkeen; nimestä tunnistuu Pub, Pubi, Public House ja Krouvi, mutta ei Public Corner eikä leimattu olutbaari', ok: (() => { const b = (name: string, subCategories?: string[]) => ({ name, description: '', cuisineCategories: [], subCategories }) as unknown as Restaurant; return JSON.stringify(RAVINTOLALAJIT.baarit.map((c) => c.id)) === JSON.stringify(['suosituimmat', 'cocktail', 'olut', 'pubi', 'viini', 'urheilu']) && ['Pub Ikkuna', 'Kitty\'s Public House', 'Kalevan Krouvi', 'Pikku Pubi', 'The Old Irish Pub'].every((n) => matchesSubCat(b(n), 'baarit', 'pubi')) && !matchesSubCat(b('Public Corner'), 'baarit', 'pubi') && !matchesSubCat(b('St Urho\'s Pub', ['craft_beer']), 'baarit', 'pubi') && matchesSubCat(b('Molly Malone\'s', ['pubi']), 'baarit', 'pubi') && getTranslation('fi', 'restaurants.sub_pubi') === 'Pubit' })() },
+    { name: 'piilotetut paikat: nimi ja sijainti yhdessä; samanniminen paikka muualla näkyy, koordinaatiton piilotetaan nimellä', ok: PIILOTETUT_PAIKAT.length === 3 && onPiilotettu({ name: 'Suski', lat: 60.2526, lon: 25.0088 }) && onPiilotettu({ name: 'FELT BAY ', lat: 60.1976, lon: 24.9001 }) && onPiilotettu({ name: 'Malmintori' }) && !onPiilotettu({ name: 'Suski', lat: 60.1700, lon: 24.9400 }) && !onPiilotettu({ name: 'Malmintorin Grilli', lat: 60.2533, lon: 25.0115 }) },
+    { name: 'olutbaarin tekstisääntö: "ale" ei osu nimen sisään (Aleksanterin piha, Fairytale, Pub Aleksis K., Kalevan Krouvi, U. Kaleva Bar)', ok: (() => { const b = (name: string, description = '') => ({ name, description, cuisineCategories: [] }) as unknown as Restaurant; const vaarat = ['Aleksanterin piha', 'Fairytale', 'Pub Aleksis K.', 'Kalevan Krouvi', 'U. Kaleva Bar', 'Pintxos Bar', 'Pinta', 'Absolut Bar', 'Kipa', 'Lagerqvist']; return vaarat.every((n) => !matchesSubCat(b(n), 'baarit', 'olut')) })(), got: ['Aleksanterin piha', 'Fairytale', 'Pub Aleksis K.', 'Kalevan Krouvi', 'U. Kaleva Bar', 'Pintxos Bar', 'Pinta', 'Absolut Bar', 'Kipa', 'Lagerqvist'].filter((n) => matchesSubCat({ name: n, description: '', cuisineCategories: [] } as unknown as Restaurant, 'baarit', 'olut')).join() },
+    { name: 'olutbaarin tekstisääntö: oikeat osumat säilyvät (Oluttupa, One Pint Pub, Bar PintStop, erillinen sana ale / IPA / lager, taproom)', ok: (() => { const b = (name: string, description = '') => ({ name, description, cuisineCategories: [] }) as unknown as Restaurant; return ['Oluttupa Viva Maria', 'One Pint Pub', 'Bar PintStop', 'Pienpanimo-olut', 'Stadin Taproom'].every((n) => matchesSubCat(b(n), 'baarit', 'olut')) && matchesSubCat(b('Pub X', 'Real ale and IPA on tap'), 'baarit', 'olut') && matchesSubCat(b('Pub Y', 'craft beer, lager'), 'baarit', 'olut') })() },
+    { name: 'olutbaari: kantaleima ratkaisee, kun se on (cocktail-leimattu "Ale House" ei ole olutlistalla, craft_beer-leimattu on)', ok: (() => { const b = (subCategories: string[]) => ({ name: 'Ale House', description: '', cuisineCategories: [], subCategories }) as unknown as Restaurant; return !matchesSubCat(b(['cocktail']), 'baarit', 'olut') && matchesSubCat(b(['craft_beer']), 'baarit', 'olut') })() },
+    { name: 'kahvilalajit: näkyvissä Suosituimmat, Klassikot, Konditoriat ja Paahtimot; piilotetun lajin leima toimii yhä tunnisteella', ok: JSON.stringify(RAVINTOLALAJIT.kahvilat.map((c) => c.id)) === JSON.stringify(['suosituimmat', 'klassikot', 'ranskalaiset', 'paahtimo']) && getTranslation('fi', 'restaurants.sub_ranskalaiset') === 'Konditoriat' && matchesSubCat({ name: 'X', description: '', cuisineCategories: [], subCategories: ['boheemit'] } as unknown as Restaurant, 'kahvilat', 'boheemit') },
+    { name: 'keittiölajit: Ravintolat-välilehden lajit ilman koosteita (Suosituimmat, Michelin, Palkitut)', ok: KEITTIOLAJIT.length === RAVINTOLALAJIT.ruokapaikat.length - 3 && KEITTIOLAJIT[0].id === 'japanese' && !KEITTIOLAJIT.some((k) => ['suosituimmat', 'michelin', 'awarded'].includes(k.id)) },
+    // PAIKAN KUVA kuvattomalle tapahtumalle (lib/paikkakuvat, 16.12.2026)
+    { name: 'paikkakuvat: nimen vertailumuoto pudottaa tarkkeet, välimerkit ja tietovisan viikonpäivän', ok: paikkaAvain('Päätön Kana') === 'paaton kana' && paikkaAvain('Pub Paussi, keskiviikko') === 'pub paussi' && paikkaAvain('Ski Hill Street Bar (perjantai)') === 'ski hill street bar' && paikkaAvain('All Star Sports Bar & Grill, pe') === 'all star sports bar grill' && paikkaAvain('O’Malley’s Torni') === 'o malley s torni' && paikkaAvain(null) === '' },
+    { name: 'paikkakuvat: haku nimellä, tuntematon paikka ja tyhjä nimi → ei kuvaa', ok: etsiPaikanKuva('Lepakkomies', { lepakkomies: 'https://x/a.jpg' }) === 'https://x/a.jpg' && etsiPaikanKuva('LEPAKKOMIES', { lepakkomies: 'https://x/a.jpg' }) === 'https://x/a.jpg' && etsiPaikanKuva('Tuntematon', { lepakkomies: 'https://x/a.jpg' }) === null && etsiPaikanKuva('', { '': 'https://x/a.jpg' }) === null },
+    { name: 'paikkakuvat: sama nimi kelpaa, vaikka koordinaatit heittävät 500 m (Juttutupa 432 m, Post Bar 546 m kahdessa lähteessä), mutta ei eri puolelta kaupunkia', ok: (() => { const rav = [{ name: 'Post Bar', lat: 60.1700, lon: 24.9400, image: 'https://x/post.jpg' }]; return valitsePaikka({ nimi: 'Post Bar', lat: 60.1745, lon: 24.9400 }, rav)?.name === 'Post Bar' && valitsePaikka({ nimi: 'Post Bar', lat: 60.2300, lon: 25.0500 }, rav) === null && valitsePaikka({ nimi: 'Post Bar' }, rav)?.name === 'Post Bar' })() },
+    { name: 'paikkakuvat: nimen alku täsmää vain tarkenteen kanssa ("Bricco, Kalevankatu"), ei yhteisestä alkusanasta ("Bar Loose" / "Bar Molotow")', ok: (() => { const rav = [{ name: 'Bricco', lat: 60.1680, lon: 24.9380 }, { name: 'Bar Loose', lat: 60.1690, lon: 24.9330 }, { name: 'Kellotorni' }]; return valitsePaikka({ nimi: 'Bricco, Kalevankatu', lat: 60.1682, lon: 24.9382 }, rav)?.name === 'Bricco' && valitsePaikka({ nimi: 'Bar Molotow', lat: 60.1690, lon: 24.9330 }, rav) === null && valitsePaikka({ nimi: 'Kellotorni, Helsingin päärautatieasema' }, rav)?.name === 'Kellotorni' && valitsePaikka({ nimi: 'Kellotorni Vantaa' }, rav) === null })() },
+    { name: 'paikkakuvat: oman kuvavaraston kuva tunnistuu, ulkopuolinen ei', ok: onOmaKuva('https://abc.supabase.co/storage/v1/object/public/venue-images/75c3.webp') && !onOmaKuva('https://www.lepis.fi/wp-content/uploads/a.jpg') },
+    { name: 'paikkakuvat: tiedoston jokainen kuva on https ja avain on vertailumuodossa', ok: (() => { const r = Object.entries((paikkakuvaData as { kuvat: Record<string, string> }).kuvat); return r.length > 0 && r.every(([k, u]) => /^https:\/\//.test(u) && paikkaAvain(k) === k) })() },
+    { name: 'esikatselun kello: ?kello=18:30 siirtää nyt-hetken saman päivän kellonaikaan, kelvoton arvo ei siirrä', ok: kellonSiirto('?kello=18:30', Date.parse('2026-12-16T12:00:00+02:00'), '2026-12-16') === 6.5 * 3600_000 && kellonSiirto('?kello=25:00', 0, '2026-12-16') === 0 && kellonSiirto('', 0, '2026-12-16') === 0 && kellonSiirto('?kello=abc', 0, '2026-12-16') === 0 },
     { name: 'siemen on osajoukko eikä koko lista', ok: siemen.length < taysi.length && siemen.length >= SIEMENEN_KOKO, got: String(siemen.length) },
     { name: 'nostot siemenestä = nostot koko datasta', ok: hT.length > 0 && samat(hT, hS), got: `${hT.map((e) => e.id)} vs ${hS.map((e) => e.id)}` },
     { name: 'parhaat poiminnat siemenestä = koko datasta', ok: pT.length > 0 && samat(pT, pS), got: `${pT.length} vs ${pS.length}` },

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useDialogiFokus } from '@/hooks/useDialogiFokus'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { VIBES } from '@/lib/types'
@@ -17,10 +17,30 @@ interface Props {
    *  listan (aiemmin nappi vain sulki paneelin eikä tehnyt mitään, mitattu
    *  vika 25.8.2026). */
   onShowAll: () => void
+  /** Lisäsisältö pääpainikkeen yläpuolelle (syöte-etusivu: Kaupunginosat ja Uutta). */
+  alaosa?: ReactNode
+  /** Puhelimen syöte-etusivu: yhdeksän laattaa näkyvissä, oppaat samassa
+   *  ruudukossa, loput "Näytä kaikki" -napin takana (lib/lajivalikko).
+   *  Ilman tätä valikko on ennallaan (työpöytä, hakusivut). */
+  puhelin?: {
+    karki: PuhelinLaatta[]
+    loput: PuhelinLaatta[]
+    onOpas: (slug: string) => void
+  }
 }
 
-export default function VibePanel({ open, active, onToggle, onClear, onClose, onShowAll }: Props) {
+export interface PuhelinLaatta {
+  /** 'laji:keikka' tai 'opas:pubivisat' */
+  avain: string
+  emoji: string
+  nimi: string
+}
+
+export default function VibePanel({ open, active, onToggle, onClear, onClose, onShowAll, alaosa, puhelin }: Props) {
   const { t } = useLanguage()
+  // Avattu lista pysyy auki koko käynnin ajan: joka etsi lajin napin takaa,
+  // löytää sen seuraavalla kerralla suoraan.
+  const [kaikki, setKaikki] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   // Fokus paneeliin + Tab-loukku + palautus (Escape sidottu alla erikseen).
   useDialogiFokus(open, panelRef)
@@ -103,9 +123,39 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
           </button>
         </div>
 
+        {/* PUHELIMEN SYÖTE-ETUSIVU: 9 laattaa, oppaat mukana, loput napista. */}
+        {puhelin && (
+          <div className="md:hidden overflow-y-auto flex-1 px-5 pt-5 pb-3">
+            <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              {[...puhelin.karki, ...(kaikki ? puhelin.loput : [])].map((l) => {
+                const laji = l.avain.startsWith('laji:') ? l.avain.slice(5) : null
+                const on = laji !== null && active.includes(laji)
+                return (
+                  <button key={l.avain} type="button" aria-pressed={laji !== null ? on : undefined}
+                    onClick={() => (laji !== null ? onToggle(laji) : puhelin.onOpas(l.avain.slice(5)))}
+                    className="flex flex-col items-center justify-center gap-2 min-h-[92px] py-3 rounded-[18px] transition-all active:scale-[.96]"
+                    style={on
+                      ? { background: 'var(--valittu)', border: 'var(--valittu-kehys)' }
+                      : { background: 'rgba(255,255,255,.05)', border: '1.5px solid rgba(255,255,255,.08)' }}>
+                    <span aria-hidden className="text-[28px] leading-none">{l.emoji}</span>
+                    <span className="text-[14px] font-extrabold text-center leading-tight px-1" style={{ color: on ? '#fff' : 'rgba(255,255,255,.78)' }}>{l.nimi}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {!kaikki && puhelin.loput.length > 0 && (
+              <button type="button" onClick={() => setKaikki(true)} aria-expanded={false}
+                className="w-full h-[52px] mt-2.5 rounded-[16px] text-[15px] font-extrabold"
+                style={{ border: '1px solid rgba(var(--kor-rgb),.4)', color: 'var(--kor-vaalea2)' }}>
+                {t('rfeed.all_cats')} ({puhelin.karki.length + puhelin.loput.length}) <span aria-hidden>▾</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Vibe grid */}
         <div
-          className="grid gap-2.5 p-5 overflow-y-auto flex-1"
+          className={`${puhelin ? 'hidden md:grid' : 'grid'} gap-2.5 p-5 overflow-y-auto flex-1`}
           style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
         >
           {/* "Kaikki"-tiili POISTETTU (omistaja 25.8.): alaosan iso
@@ -150,7 +200,7 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
                 onClick={() => onToggle(v.id)}
                 className="flex flex-col items-center gap-2 py-4 rounded-[18px] transition-all active:scale-[.96]"
                 style={isActive
-                  ? { background: 'rgba(107,118,255,.13)', border: '1.5px solid rgba(107,118,255,.45)' }
+                  ? { background: 'rgba(var(--kor-rgb),.13)', border: '1.5px solid rgba(var(--kor-rgb),.45)' }
                   : { background: 'rgba(255,255,255,.05)', border: '1.5px solid rgba(255,255,255,.08)' }
                 }
               >
@@ -166,7 +216,7 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
                 </span>
                 <span
                   className="text-[12px] md:text-[11px] font-black text-center leading-tight px-1"
-                  style={{ color: isActive ? '#a3abff' : 'rgba(255,255,255,.45)' }}
+                  style={{ color: isActive ? 'var(--kor-vaalea)' : 'rgba(255,255,255,.45)' }}
                 >
                   {t(v.tKey as TranslationKey)}
                 </span>
@@ -188,14 +238,16 @@ export default function VibePanel({ open, active, onToggle, onClear, onClose, on
           </div>
         )}
 
+        {alaosa && <div className="px-5 pb-3 shrink-0">{alaosa}</div>}
+
         {/* CTA */}
         <div className="px-5 pt-2 pb-6 shrink-0" style={{ borderTop: '1px solid rgba(255,255,255,.06)' }}>
           <button
             onClick={n === 0 ? onShowAll : onClose}
             className="w-full h-14 md:h-auto md:py-4 rounded-2xl font-black text-base text-white transition-all active:scale-[.98] hover:opacity-90"
             style={{
-              background: 'linear-gradient(150deg,#6b76ff,#5059e6)',
-              boxShadow: '0 12px 32px -8px rgba(91,101,230,.55)',
+              background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)',
+              boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.55)',
               letterSpacing: '-0.01em',
             }}
           >

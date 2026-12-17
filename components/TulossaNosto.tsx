@@ -144,8 +144,8 @@ function NostoRivi({ n, onOpen }: { n: Nosto; onOpen: (e: Event) => void }) {
   return (
     <div ref={rivi} role="button" tabIndex={0} onClick={avaa}
       onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); avaa() } }}
-      className="relative flex items-center gap-3 rounded-xl px-3 py-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6b76ff]"
-      style={{ background: '#111118', border: '1px solid rgba(107,118,255,.18)' }}>
+      className="relative flex items-center gap-3 rounded-xl px-3 py-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--kor)]"
+      style={{ background: '#111118', border: '1px solid rgba(var(--kor-rgb),.18)' }}>
       {e.image ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img src={e.image} alt="" className="block w-[36px] h-[48px] rounded-md object-cover shrink-0" />
@@ -153,7 +153,7 @@ function NostoRivi({ n, onOpen }: { n: Nosto; onOpen: (e: Event) => void }) {
         <div className="w-[36px] h-[48px] rounded-md shrink-0 flex items-center justify-center text-base" style={{ background: 'rgba(255,255,255,.06)' }}>✦</div>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-[10.5px] font-black uppercase tracking-[.12em] truncate" style={{ color: '#a3abff' }}>
+        <p className="text-[10.5px] font-black uppercase tracking-[.12em] truncate" style={{ color: 'var(--kor-vaalea)' }}>
           {t('promo.also')} · {formatEventDate(e.startTime, kieli)}
         </p>
         <p className="text-[14px] md:text-[15px] font-black text-white leading-tight truncate">{e.title}</p>
@@ -162,7 +162,7 @@ function NostoRivi({ n, onOpen }: { n: Nosto; onOpen: (e: Event) => void }) {
         <span className="text-[10px] font-black uppercase tracking-[.1em] px-2 py-0.5 rounded-full shrink-0"
           style={{ background: 'rgba(255,255,255,.14)', color: 'rgba(255,255,255,.85)' }}>{t('promo.ad')}</span>
       )}
-      <ArrowUpRight size={16} className="shrink-0" style={{ color: '#a3abff' }} />
+      <ArrowUpRight size={16} className="shrink-0" style={{ color: 'var(--kor-vaalea)' }} />
     </div>
   )
 }
@@ -194,15 +194,15 @@ function NostoKortti({ n, onOpen }: { n: Nosto; onOpen: (e: Event) => void }) {
       className={koko === 'tyopoyta'
         ? 'hidden lg:inline-flex items-center gap-2 px-5 py-3 rounded-xl text-[15px] font-black text-white whitespace-nowrap'
         : `shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-black text-white${paiva ? ' lg:hidden' : ''}`}
-      style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 8px 20px -8px rgba(91,101,230,.9)' }}>
+      style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 8px 20px -8px rgba(var(--kor-hehku-rgb),.9)' }}>
       <Ticket size={koko === 'tyopoyta' ? 16 : 14} /> {nappi} <ArrowUpRight size={koko === 'tyopoyta' ? 15 : 13} />
     </a>
   )
   return (
     <div ref={kortti} role="button" tabIndex={0} onClick={avaa}
       onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); avaa() } }}
-      className="relative overflow-hidden rounded-2xl md:rounded-[22px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6b76ff]"
-      style={{ background: '#111118', border: '1px solid rgba(107,118,255,.25)' }}>
+      className="relative overflow-hidden rounded-2xl md:rounded-[22px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--kor)]"
+      style={{ background: '#111118', border: '1px solid rgba(var(--kor-rgb),.25)' }}>
       {/* Tausta: sama juliste sumennettuna ja tummennettuna. Työpöydällä
           juliste saa näkyä enemmän ja oikea reuna jää valoisammaksi. */}
       {e.image && (
@@ -223,7 +223,7 @@ function NostoKortti({ n, onOpen }: { n: Nosto; onOpen: (e: Event) => void }) {
           {/* Oikean reunan varaus vain kun Mainos-merkki on kulmassa — muuten
               päivä ja paikka saavat koko palstan (isompi juliste kavensi sitä).
               Leveällä ruudulla päivä on omassa lohkossaan, joten ylärivillä on vain paikka. */}
-          <p className={`text-[11px] md:text-[12px] font-black uppercase tracking-[.12em]${n.mainos ? (paiva ? ' pr-16 lg:pr-0' : ' pr-16') : ''}`} style={{ color: '#a3abff' }}>
+          <p className={`text-[11px] md:text-[12px] font-black uppercase tracking-[.12em]${n.mainos ? (paiva ? ' pr-16 lg:pr-0' : ' pr-16') : ''}`} style={{ color: 'var(--kor-vaalea)' }}>
             <span className={paikka && paiva ? 'lg:hidden' : undefined}>{formatEventDate(e.startTime, kieli)}</span>
             {paikka && <><span className={paiva ? 'lg:hidden' : undefined}> · </span>{paikka}</>}
           </p>
@@ -245,7 +245,7 @@ function NostoKortti({ n, onOpen }: { n: Nosto; onOpen: (e: Event) => void }) {
           <div className={`hidden lg:flex flex-col items-end justify-between shrink-0 pl-6 pr-6 py-6 min-w-[224px] border-l border-white/10${n.mainos ? ' pt-12' : ''}`}>
             <div className="text-right">
               <p className="text-[44px] xl:text-[52px] font-black text-white leading-none" style={{ letterSpacing: '-0.03em' }}>{paiva.paiva}</p>
-              <p className="mt-2 text-[12px] font-black uppercase tracking-[.12em]" style={{ color: '#a3abff' }}>{paiva.rivi}</p>
+              <p className="mt-2 text-[12px] font-black uppercase tracking-[.12em]" style={{ color: 'var(--kor-vaalea)' }}>{paiva.rivi}</p>
             </div>
             {lippunappi('tyopoyta')}
           </div>

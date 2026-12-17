@@ -3,6 +3,7 @@ import { Event } from '@/lib/types'
 import { PAST_DAYS_SAME_YEAR, FUTURE_DAYS_SAME_YEAR } from '@/lib/finnish-date'
 import { scrapeMeta } from '@/lib/scrape-meta'
 import { helsinkiISO } from '@/lib/helsinki-time'
+import { parseTavastiaAikataulut, tavastianAlku } from '@/lib/tavastia-parse'
 
 interface VenueEvent {
   url: string
@@ -18,6 +19,12 @@ interface VenueEvent {
   /** Lähde sanoo itse, että tapahtuma on ilmainen ("vapaa pääsy", hinta 0).
    *  Puuttuva hinta EI ole ilmainen: ks. toEvent. */
   ilmainen?: boolean
+  /** Lähteen kertoma alkamisaika "HH:MM". Puuttuu → klo 19 arviona. */
+  klo?: string
+  /** klo on ovien aukeaminen, ei esityksen alku (toisen lähteen oikea aika voittaa). */
+  kloArvio?: boolean
+  /** Infokortin teksti ("Ovet klo 19.00. Esitys alkaa klo 20.30."). */
+  kuvaus?: string
 }
 
 // ── Tavastia & Semifinal (same site, different URL) ──────────────────────────
@@ -36,6 +43,9 @@ async function scrapeTavastiaLike(pageUrl: string, venueName: string, address: s
 
   const blockPattern = /<a href="(https:\/\/tavastiaklubi\.fi\/events\/(\d{4}-\d{2}-\d{2})\/([^/]+)\/(\d+)\/?)"[^>]*class="item"[\s\S]*?<\/a>/g
 
+  // Kellonajat ovat sivun toisessa listassa (lib/tavastia-parse).
+  const aikataulut = parseTavastiaAikataulut(html)
+
   const results: VenueEvent[] = []
   const seen = new Set<string>()
   let match: RegExpExecArray | null
@@ -44,6 +54,7 @@ async function scrapeTavastiaLike(pageUrl: string, venueName: string, address: s
     const [block, url, date, slug, eid] = match
     if (seen.has(eid)) continue
     seen.add(eid)
+    const alku = tavastianAlku(aikataulut.get(eid))
 
     const titleMatch = block.match(/<div class="title">\s*([\s\S]*?)\s*<\/div>/)
     const title = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, '').trim() : ''
@@ -65,6 +76,9 @@ async function scrapeTavastiaLike(pageUrl: string, venueName: string, address: s
       venueName,
       price,
       ilmainen,
+      klo: alku.klo,
+      kloArvio: alku.arvio,
+      kuvaus: alku.kuvaus,
     })
   }
   return results
@@ -229,18 +243,20 @@ const VAPAA_PAASY = /vapaa\s*pääsy|ilmainen|ilmaiseksi|free\s*(?:entry|entranc
 // ── Shared toEvent ─────────────────────────────────────────────────────────────
 
 function toEvent(v: VenueEvent): Event {
+  const [h, min] = (v.klo ?? '19:00').split(':').map(Number)
   return {
     id: `venue-${v.venueName.toLowerCase().replace(/\s/g, '-')}-${v.id}`,
     title: v.title,
     shortDescription: `${v.venueName} — ${v.city}`,
-    description: '',
-    // Sivustolta skrapataan vain PÄIVÄ — klo 19 on ovien avautumisen konventio,
-    // ei todellinen alkuaika. startTimeApprox kertoo tämän dedupille: jos sama
-    // keikka tulee toisesta lähteestä oikealla kellonajalla, se voittaa.
-    // helsinkiISO hoitaa kesä/talviajan (kiinteä +03:00 oli tunnin väärässä
-    // loka–maaliskuussa).
-    startTime: helsinkiISO(Number(v.date.slice(0, 4)), Number(v.date.slice(5, 7)), Number(v.date.slice(8, 10)), 19, 0),
-    startTimeApprox: true,
+    description: v.kuvaus ?? '',
+    // Tavastia ja Semifinal kertovat ovien ja usein esityksen ajan
+    // (lib/tavastia-parse); muilta paikoilta skrapataan vain PÄIVÄ, ja klo 19
+    // on ovien avautumisen konventio. startTimeApprox = aika ei ole esityksen
+    // alku: jos sama keikka tulee toisesta lähteestä oikealla kellonajalla,
+    // se voittaa. helsinkiISO hoitaa kesä/talviajan (kiinteä +03:00 oli
+    // tunnin väärässä loka–maaliskuussa).
+    startTime: helsinkiISO(Number(v.date.slice(0, 4)), Number(v.date.slice(5, 7)), Number(v.date.slice(8, 10)), h, min),
+    startTimeApprox: v.klo ? v.kloArvio !== false : true,
     endTime: null,
     location: {
       name: v.venueName,
