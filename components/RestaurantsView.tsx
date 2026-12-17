@@ -66,14 +66,20 @@ const SUB_CATS: Record<RestType, { id: string; tKey: TranslationKey; emoji: stri
     { id: 'mexican',        tKey: 'cuisine.mexican',        emoji: '🌮' },
     { id: 'african',        tKey: 'cuisine.african',        emoji: '🌍' },
   ],
+  // Kahvilalajit karsittu neljään 16.12.2026 (omistajan hyväksymä ehdotus).
+  // Mitattu: 626 kahvilasta 541 ei ollut missään lajissa, ja Boheemit (25),
+  // Brunssi (5) ja Erikoiskahvilat (4) olivat joko makuasioita tai lähes
+  // tyhjiä. Näkyviin jäivät lajit, joille on selvä peruste: Klassikot,
+  // Konditoriat (ent. "Ranskalaiset": leiman säännöstö on patisserie,
+  // konditoria, croissant, joten nimi vastaa nyt sisältöä) ja Paahtimot.
+  // Leimat boheemit, erikois ja brunssi SÄILYVÄT tietokannassa; ne vain eivät
+  // näy valikossa. Kartan kahvilasuodatin (MapView REST_TYPE_ALASUBIT) näyttää
+  // samat kolme.
   kahvilat: [
     { id: 'suosituimmat', tKey: 'restaurants.most_popular',     emoji: '⭐' },
     { id: 'klassikot',    tKey: 'restaurants.sub_klassikot',    emoji: '🎩' },
-    { id: 'ranskalaiset', tKey: 'restaurants.sub_ranskalaiset', emoji: '🥖' },
-    { id: 'boheemit',     tKey: 'restaurants.sub_boheemit',     emoji: '📖' },
-    { id: 'erikois',      tKey: 'restaurants.sub_erikois',      emoji: '☕' },
+    { id: 'ranskalaiset', tKey: 'restaurants.sub_ranskalaiset', emoji: '🍰' },
     { id: 'paahtimo',     tKey: 'restaurants.sub_paahtimo',     emoji: '🔥' },
-    { id: 'brunssi',      tKey: 'restaurants.sub_brunssi',      emoji: '🥐' },
   ],
   baarit: [
     { id: 'suosituimmat', tKey: 'restaurants.most_popular', emoji: '⭐' },
@@ -229,6 +235,19 @@ const NAME_OVERRIDES: Record<string, RegExp> = {
   klubi:   /klubi|nightclub/i,
 }
 
+/** Olutbaarin tekstivarapolku (paikat, joilla ei ole kantaleimaa).
+ *
+ *  Lyhyet sanat vaativat SANARAJAN. Ennen sääntö oli
+ *  /olut|craft.beer|ipa|lager|ale|pint|taproom/, ja "ale" osui nimien sisään:
+ *  Aleksanterin piha, Fairytale, Pub Aleksis K., Kalevan Krouvi ja
+ *  U. Kaleva Bar olivat Olut-listalla (mitattu 16.12.2026: 5 osumaa, kaikki
+ *  vääriä). Samaa lajia olevat riskit korjattu samalla:
+ *   - "ipa" osuisi sanoihin kuten Kipa tai tulipalo,
+ *   - "pint" sanoihin pinta ja Pintxos (One Pint Pub ja Bar PintStop ovat
+ *     oikeita osumia ja säilyvät),
+ *   - "olut" sanaan Absolut. */
+const OLUT_TEKSTI = /(?<!abs)olut|craft.beer|\bipa\b|\blager\b|\bale\b|\bpint(?!a|xo)|taproom/
+
 /** Pubin tekstivarapolku: vain NIMESTÄ (kuvauksessa "pub" on usein Googlen
  *  yleisluokka). "public" ei ole pubi, "Public House" on. */
 const PUBI_NIMI = /\bpub\b|\bpubi\b|public house|\bkrouvi\b|kapakka/
@@ -272,7 +291,7 @@ function matchesSubCat(r: Restaurant, restType: RestType, sub: string): boolean 
   }
   if (restType === 'baarit') {
     if (sub === 'cocktail') return /cocktail|drinkki|mixolog/.test(text) || r.cuisineCategories.includes('cocktail')
-    if (sub === 'olut') return /olut|craft.beer|ipa|lager|ale|pint|taproom/.test(text) || r.cuisineCategories.includes('craft_beer')
+    if (sub === 'olut') return OLUT_TEKSTI.test(text) || r.cuisineCategories.includes('craft_beer')
     if (sub === 'pubi') return PUBI_NIMI.test(name)
     if (sub === 'viini') return /viini|wine|viinikellari|vinoteca/.test(text)
     if (sub === 'urheilu') return /sport|urheilu|hockey|futis|liiga/.test(text)
