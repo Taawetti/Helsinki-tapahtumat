@@ -27,6 +27,7 @@ import { helsinkiDateOf } from './helsinki-time'
 import { isOutsideTargetAudience } from './audience'
 import { getEventVibes } from './event-classify'
 import { credibilityScore } from './credibility'
+import { isOpenAt } from './opening-hours'
 
 /** Ilta alkaa: tätä aikaisemmin alkavalle tapahtumalle ei ehdoteta iltaa. */
 export const ILTA_ALKAA_H = 15
@@ -80,13 +81,18 @@ export function illanKohderyhmaa(e: Event): boolean {
 }
 
 /** Tapahtuman loppu desimaalitunteina alkupäivän seinäkellossa (voi ylittää
- *  24). Lähteen loppuaika kelpaa, kun se on 30 min – 6 h alun jälkeen; muuten
- *  oletuskesto (monen päivän näyttelyn loppu ei ole illan loppu). */
-export function loppuTunti(e: Pick<Event, 'startTime' | 'endTime'>): number | null {
+ *  24): alku + kaksi tuntia.
+ *
+ *  LÄHTEEN LOPPUAIKAA EI KÄYTETÄ, vaikka se olisi tiedossa. Suunnitelman
+ *  sovitin (lib/suunnitelma sovitaAjat) laskee tapahtuman kestoksi aina kaksi
+ *  tuntia, ja lohkon pitää näyttää samat ajat kuin suunnitelma. Ensimmäinen
+ *  versio luki loppuajan lähteestä: konsertti loppui klo 20.10, baari
+ *  tarkistettiin auki olevaksi klo 20.25, mutta suunnitelma vei sinne klo
+ *  21.21 ja merkitsi paikan kiinni olevaksi, koska se sulkeutui klo 22
+ *  (21.12.2026). */
+export function loppuTunti(e: Pick<Event, 'startTime'>): number | null {
   const alku = alkuTunti(e.startTime)
-  if (alku === null) return null
-  const kesto = e.endTime ? (new Date(e.endTime).getTime() - new Date(e.startTime).getTime()) / 3_600_000 : NaN
-  return alku + (kesto >= 0.5 && kesto <= 6 ? kesto : OHJELMAN_KESTO_H)
+  return alku === null ? null : alku + OHJELMAN_KESTO_H
 }
 
 /** Ehdotukset tapahtuman ympärille. null = tapahtuma ei sovi illan rungoksi.
@@ -102,9 +108,15 @@ export function iltaEhdotus(
   // Aamuyön tapahtuma (klo 00–03): ruoka-aika lasketaan edellisen illan
   // puolelta, eli negatiivinen tunti, jonka seinakello siirtää eiliselle.
   const lahella = { lat: e.location!.lat, lon: e.location!.lon }
-  const parhaat = (laji: 'ruoka' | 'drinkit', h: number): PaikkaEhdotus[] =>
+  // AUKI KOKO KÄYNNIN AJAN, ei vain saapuessa. Julkaisupäivänä 21.12.2026
+  // jatkoiksi ehdotettiin baaria, joka sulkeutui alle tunnin päästä
+  // saapumisesta: suunnitelman sovitin (lib/suunnitelma sovitaAjat) vaatii
+  // tunnin aukiolon ja merkitsi askeleen kiinni olevaksi. `pysy` on käynnin
+  // pituus tunteina pisimmän sallitun kävelyn jälkeen.
+  const parhaat = (laji: 'ruoka' | 'drinkit', h: number, pysy: number): PaikkaEhdotus[] =>
     paikkaPooli(restaurants, { laji, hetki: seinakello(paiva, h), lahella })
       .filter((x) => x.auki && (x.kavelyMin ?? 0) <= ILTA_KAVELY_MAX && (x.r.reviewCount ?? 0) >= ILTA_ARVOSTELUJA_VAHINTAAN)
+      .filter((x) => isOpenAt(x.r.openingHours, seinakello(paiva, h + pysy)) === true)
       .map((x) => ({ ...x, luotettavuus: credibilityScore(x.r.googleRating, x.r.reviewCount) - (x.kavelyMin ?? 0) * KAVELYN_PAINO }))
       .sort((a, b) => b.luotettavuus - a.luotettavuus || (b.r.reviewCount ?? 0) - (a.r.reviewCount ?? 0))
       .slice(0, ILTA_VAIHTOEHTOJA)
@@ -114,9 +126,9 @@ export function iltaEhdotus(
   // ehdokas ehtii. Ei ehdoteta, jos ruokailun pitäisi olla jo käynnissä.
   const ruokaH = aikaEnnen(alku, DUR_H.food, ILTA_KAVELY_MAX)
   const ehtii = new Date(e.startTime).getTime() - nyt >= (alku - ruokaH + RUOKAAN_EHTII_H) * 3_600_000
-  const ruoka = ehtii ? parhaat('ruoka', ruokaH) : []
+  const ruoka = ehtii ? parhaat('ruoka', ruokaH, DUR_H.food - 0.25) : []
 
   const loppu = loppuTunti(e)!
-  const juoma = parhaat('drinkit', loppu + TRAVEL_BUFFER_H)
+  const juoma = parhaat('drinkit', loppu + TRAVEL_BUFFER_H, ILTA_KAVELY_MAX / 60 + 1)
   return { ruoka, juoma }
 }

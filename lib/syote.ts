@@ -231,10 +231,16 @@ const ENSI_ILTA = /ensi-?ilta|kantaesitys|premiere/i
 /** Kärjen korttien syyt tunnisteen mukaan. Vahvin peruste ensin: viimeinen
  *  päivä, ensi-ilta (otsikossa), illan isoin keikka (vain yhdelle), ottelu,
  *  ilmaisvinkki, muuten lajinsa poiminta.
+ *
+ *  LAJIN SYY VAIN LAJIN ENSIMMÄISELLE. Hiljaisena päivänä kärki täyttyy
+ *  samasta lajista: julkaisupäivänä ma 21.12.2026 neljällä kortilla luki
+ *  "Illan keikka", jolloin rivi ei enää sanonut mitään. Lajinsa vahvin saa
+ *  rivin, muut jäävät ilman.
  *  @param tanaan  näkymän päivä VVVV-KK-PP */
 export function karjenSyyt(karki: readonly Event[], tanaan: string): Map<string, SyySelite> {
   const syyt = new Map<string, SyySelite>()
   let areena = false
+  const kaytetyt = new Set<SyySelite>()
   for (const e of karki) {
     const laji = syotteenLaji(e)
     let syy: SyySelite | undefined
@@ -243,7 +249,12 @@ export function karjenSyyt(karki: readonly Event[], tanaan: string): Map<string,
     else if (!areena && onAreenakeikka(e)) { syy = 'feed.why_arena'; areena = true }
     else if (laji === 'urheilu') syy = 'feed.why_match'
     else if (e.isFree) syy = 'feed.why_free'
-    else syy = LAJIN_SYY[laji]
+    else {
+      const lajin = LAJIN_SYY[laji]
+      if (lajin && !kaytetyt.has(lajin)) { syy = lajin; kaytetyt.add(lajin) }
+    }
+    // Areenakeikka on myös illan keikka: toinen keikka ei saa samaa asemaa.
+    if (syy === 'feed.why_arena') kaytetyt.add('feed.why_keikka')
     if (syy) syyt.set(e.id, syy)
   }
   return syyt

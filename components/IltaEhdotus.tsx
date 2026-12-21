@@ -73,7 +73,23 @@ export default function IltaEhdotus({ event: e }: { event: Event }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- haku on tapahtuman tunnisteen funktio
   }, [sopii, lahella, e.id])
 
-  const data = tulos && tulos.id === e.id ? tulos.data : null
+  const raaka = tulos && tulos.id === e.id ? tulos.data : null
+  const paiva = helsinkiDateOf(e.startTime)
+  // Viimeinen tarkistus suunnitelman omalla sovittimella: ehdotus, jonka
+  // suunnitelma merkitsisi kiinni olevaksi, ei kuulu lohkoon. Palvelin
+  // tarkistaa aukiolot samoin perustein, mutta sovitin on se, jonka tuloksen
+  // käyttäjä näkee suunnitelmassaan.
+  const data = useMemo(() => {
+    if (!raaka) return null
+    const kiinni = (askeleet: Omit<SuunnitelmaAskel, 'id'>[], viite: string) =>
+      sovitaAjat({ otsikko: '', paiva, askeleet: askeleet.map((a, j) => ({ ...a, id: `k${j}` })) }, new Date())
+        .some((s) => s.askel.viiteId === viite && s.varoitus === 'kiinni')
+    const alku = alkuTunti(e.startTime)
+    return {
+      ruoka: raaka.ruoka.filter((x) => alku !== null && !kiinni([{ ...ravintolaAskel(x.r), oletusKlo: tunnitKloksi(aikaEnnen(alku, DUR_H.food, x.kavelyMin)) }, tapahtumaAskel(e)], x.r.id)),
+      juoma: raaka.juoma.filter((x) => !kiinni([tapahtumaAskel(e), ravintolaAskel(x.r)], x.r.id)),
+    }
+  }, [raaka, e, paiva])
   const ruoka = data && data.ruoka.length > 0 ? data.ruoka[i % data.ruoka.length] : null
   const juoma = data && data.juoma.length > 0 ? data.juoma[i % data.juoma.length] : null
 
@@ -87,7 +103,6 @@ export default function IltaEhdotus({ event: e }: { event: Event }) {
     if (juoma) lista.push(ravintolaAskel(juoma.r))
     return lista
   }, [e, ruoka, juoma])
-  const paiva = helsinkiDateOf(e.startTime)
   const sovitetut = useMemo(
     () => sovitaAjat({ otsikko: '', paiva, askeleet: askeleet.map((a, j) => ({ ...a, id: `i${j}` })) }, new Date()),
     [askeleet, paiva],
