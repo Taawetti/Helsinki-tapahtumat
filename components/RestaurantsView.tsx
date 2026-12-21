@@ -862,7 +862,7 @@ function TypeTabs({ active, onChange }: { active: RestType; onChange: (id: RestT
         const isActive = active === tab.id
         return (
           <button key={tab.id} onClick={() => onChange(tab.id)}
-            className={`shrink-0 flex items-center gap-2 rounded-full h-11 px-[18px] text-[14px] md:h-auto md:px-4 md:py-2.5 md:text-[13.5px] font-black transition-all active:scale-[.97] ${
+            className={`shrink-0 flex items-center gap-2 rounded-full h-10 px-4 text-[14px] md:h-auto md:px-4 md:py-2.5 md:text-[13.5px] font-semibold md:font-black transition-all active:scale-[.97] ${
               isActive ? 'text-white' : 'text-white/35 bg-white/5 hover:bg-white/8 hover:text-white/65'
             }`}
             style={isActive ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)', boxShadow: '0 4px 16px -4px rgba(var(--kor-hehku-rgb),.4)', letterSpacing: '-0.01em' } : { letterSpacing: '-0.01em' }}>
@@ -1470,14 +1470,14 @@ export default function RestaurantsView({ onShowOnMap, jumpToId, jumpToKey, onSu
             <div className="md:hidden">
               <div className="flex items-center justify-between gap-3 pb-1">
                 <div className="min-w-0">
-                  <Otsikko className="text-[23px] font-black text-white" style={{ lineHeight: 1.15, letterSpacing: '-0.02em' }}>{syoteOtsikko}</Otsikko>
+                  <Otsikko className="text-[16px] font-bold text-white" style={{ lineHeight: 1.25 }}>{syoteOtsikko}</Otsikko>
                   {poiminta.poiminnat.length > 0 && (
-                    <p className="text-[15px] font-semibold mt-1" style={{ color: 'rgba(255,255,255,.62)' }}>{t('poiminnat.subtitle')}</p>
+                    <p className="text-[13px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('poiminnat.subtitle')}</p>
                   )}
                 </div>
                 <button type="button" onClick={() => setSelausAuki(true)}
-                  className="shrink-0 h-12 px-5 rounded-full flex items-center gap-1.5 text-[16px] font-extrabold text-white"
-                  style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.14)' }}>
+                  className="shrink-0 h-10 px-4 rounded-full flex items-center gap-1.5 text-[14px] font-semibold text-white"
+                  style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.12)' }}>
                   {t('rfeed.browse')} <span aria-hidden className="text-white/50">▾</span>
                 </button>
               </div>

@@ -41,6 +41,8 @@ interface Props {
   huominenHaussa?: boolean
   /** Teksti, kun valitun hetken jälkeen ei ala mitään. */
   tyhjaTeksti?: string
+  /** Tänään-näkymän päivä: kärkikortit saavat syyrivin (lib/syote karjenSyyt). */
+  tanaan?: string
 }
 
 /** Syötteen rivi: kortti, kooste tai Seuraavaksi-listan "Huomenna"-väliotsikko. */
@@ -55,16 +57,16 @@ const VALIIN_JALKEEN = 2
 const NAYTA_ALUKSI = 8
 const NAYTA_LISAA = 10
 
-export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, naytaPaiva, valiin, kuvatOdottavat, seuraavaksi, huominenHaussa, tyhjaTeksti }: Props) {
+export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, naytaPaiva, valiin, kuvatOdottavat, seuraavaksi, huominenHaussa, tyhjaTeksti, tanaan }: Props) {
   const { t, lang } = useLanguage()
   const kohteet = useMemo((): Rivi[] => {
-    if (!seuraavaksi) return rakennaSyote(events, { koosteet: !osittainen })
+    if (!seuraavaksi) return rakennaSyote(events, { koosteet: !osittainen, tanaan })
     const eka = seuraavaksi.huomenna[0]
     return [
       ...seuraavaksi.tanaan,
       ...(eka ? [{ tyyppi: 'huomenna' as const, paiva: eka.e.startTime }, ...seuraavaksi.huomenna] : []),
     ]
-  }, [events, osittainen, seuraavaksi])
+  }, [events, osittainen, seuraavaksi, tanaan])
   const [avoin, setAvoin] = useState<KoosteId | null>(null)
   const avoinKooste = kohteet.find((k): k is SyoteKooste => k.tyyppi === 'kooste' && k.id === avoin) ?? null
 
@@ -111,7 +113,7 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
   return (
     <div>
       {tyhjaSeuraavaksi && (
-        <p className="py-10 text-center text-[17px] font-semibold" style={{ color: 'rgba(255,255,255,.62)' }}>
+        <p className="py-10 text-center text-[15px] font-medium" style={{ color: 'rgba(255,255,255,.62)' }}>
           {huominenHaussa ? t('feed.next_loading') : (tyhjaTeksti ?? t('feed.next_empty'))}
         </p>
       )}
@@ -120,11 +122,11 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
           huomisenPuolella = true
           return (
             <div key="huomenna" className="pt-1 pb-5">
-              {seuraavaksi?.tanaan.length === 0 && <p className="text-[17px] font-semibold pb-4" style={{ color: 'rgba(255,255,255,.62)' }}>{tyhjaTeksti ?? t('feed.next_empty')}</p>}
-              <h2 className="text-[22px] font-black text-white" style={{ letterSpacing: '-0.01em' }}>
+              {seuraavaksi?.tanaan.length === 0 && <p className="text-[15px] font-medium pb-4" style={{ color: 'rgba(255,255,255,.62)' }}>{tyhjaTeksti ?? t('feed.next_empty')}</p>}
+              <h2 className="text-[16px] font-bold text-white">
                 <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{t('date.tomorrow')}
               </h2>
-              <p className="text-[16px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{paivaOtsikkoLyhyt(k.paiva, lang === 'en' ? 'en' : 'fi')}</p>
+              <p className="text-[13px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{paivaOtsikkoLyhyt(k.paiva, lang === 'en' ? 'en' : 'fi')}</p>
             </div>
           )
         }
@@ -132,7 +134,7 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
         const i = kortteja++
         return (
           <div key={k.e.id}>
-            <SyoteKortti event={k.e} kuva={k.kuva} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva || huomisenPuolella} kuvatOdottavat={kuvatOdottavat} />
+            <SyoteKortti event={k.e} kuva={k.kuva} syy={k.syy} onOpen={onOpen} ensimmainen={i === 0} naytaPaiva={naytaPaiva || huomisenPuolella} kuvatOdottavat={kuvatOdottavat} />
             {valiin && i === VALIIN_JALKEEN - 1 && <div className="syote-kortti">{valiin}</div>}
           </div>
         )
@@ -141,14 +143,14 @@ export default function Syote({ events, osittainen, onOpen, onNaytaKaikki, nayta
       {!kaikkiNakyvissa && <div ref={loppuRef} aria-hidden className="h-px" />}
 
       {huominenHaussa && !tyhjaSeuraavaksi && kaikkiNakyvissa && (
-        <p className="pb-6 text-center text-[16px] font-medium" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.next_loading')}</p>
+        <p className="pb-6 text-center text-[14px] font-medium" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.next_loading')}</p>
       )}
 
       {/* Koko lista: syötteessä ei ole kaikkea, ja sen pitää näkyä */}
       {!osittainen && kaikkiNakyvissa && events.length > 0 && (
         <button type="button" onClick={onNaytaKaikki}
-          className="w-full h-14 rounded-[18px] text-[17px] font-extrabold mb-2"
-          style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.55)', color: 'var(--kor-vaalea2)' }}>
+          className="w-full h-12 rounded-[16px] text-[15px] font-bold mb-2"
+          style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1px solid rgba(var(--kor-rgb),.55)', color: 'var(--kor-vaalea2)' }}>
           {t('feed.show_all').replace('{n}', String(events.length))} →
         </button>
       )}
@@ -182,10 +184,10 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
   return (
     <article className="syote-kortti">
       <div className="flex items-center gap-2.5 py-2.5">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{kooste.emoji}</div>
+        <div aria-hidden className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center text-[16px] tarinarengas">{kooste.emoji}</div>
         <div className="min-w-0">
-          <p className="text-[16px] font-extrabold text-white leading-tight">{t('feed.collection')}</p>
-          <p className="text-[15px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.events_n').replace('{n}', String(n))}</p>
+          <p className="text-[14px] font-bold text-white leading-tight">{t('feed.collection')}</p>
+          <p className="text-[13px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.events_n').replace('{n}', String(n))}</p>
         </div>
       </div>
 
@@ -198,21 +200,24 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
             <img key={u} src={u} alt="" loading="lazy" decoding="async" className="w-full h-full min-h-0 object-cover" />
           ))
           : <span aria-hidden className="text-[84px] leading-none" style={{ filter: 'drop-shadow(0 6px 18px rgba(0,0,0,.45))' }}>{kooste.emoji}</span>}
-        <span aria-hidden className="absolute right-3 bottom-3 min-w-14 h-14 px-3.5 rounded-full flex items-center justify-center text-[26px] font-black text-white"
+        <span aria-hidden className="absolute right-3 bottom-3 min-w-10 h-10 px-3 rounded-full flex items-center justify-center text-[16px] font-bold text-white"
           style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>{n}</span>
       </button>
 
-      <button type="button" onClick={onAvaa}
-        className="mt-2.5 w-full h-[52px] rounded-2xl text-[17px] font-extrabold text-white"
-        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
-        {t('feed.show_group').replace('{n}', String(n))} →
-      </button>
+      {/* Kooste avautuu listaksi, ei infokortiksi: linkki kertoo sen. Sama
+          hillitty tekstilinkki ja paikka kuin tapahtumakortin Liput-linkillä. */}
+      <div className="flex justify-end">
+        <button type="button" onClick={onAvaa}
+          className="h-11 pl-3 text-[14px] font-semibold text-white">
+          {t('feed.show_group').replace('{n}', String(n))} →
+        </button>
+      </div>
 
-      <div className="pt-2.5">
-        {aikavali && <span className="inline-block px-[11px] py-[3px] rounded-[9px] text-[19px] font-black" style={{ background: '#fff', color: '#0a0a0f' }}>{aikavali}</span>}
-        <h2 className="text-[23px] font-black text-white mt-2.5 mb-1" style={{ lineHeight: 1.18, letterSpacing: '-0.01em' }}>{otsikko}</h2>
+      <div className="pt-0.5 cursor-pointer" onClick={onAvaa}>
+        {aikavali && <p className="text-[14px] font-semibold text-white leading-snug">{aikavali}</p>}
+        <h2 className="text-[16px] font-bold text-white mt-1" style={{ lineHeight: 1.3 }}>{otsikko}</h2>
         {paikat.length > 0 && (
-          <p className="text-[17px] font-semibold" style={{ color: 'rgba(255,255,255,.62)' }}>
+          <p className="text-[14px] font-medium mt-1" style={{ color: 'rgba(255,255,255,.62)' }}>
             📍 {paikat.slice(0, 3).join(', ')}{paikat.length > 3 ? ` ${t('feed.and_more').replace('{n}', String(paikat.length - 3))}` : ''}
           </p>
         )}

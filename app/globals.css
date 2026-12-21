@@ -145,10 +145,23 @@
    paikkarivi olivat 40 px:n päässä toisistaan ilman rajaa, joten paikkarivi
    lukeutui edellisen tapahtuman jatkoksi. Nyt kortin alla on ohut viiva ja
    viivan molemmin puolin selvä väli. */
+/* 18.12.2026 (omistaja: "sinistä väriä voisi olla tapahtumien välillä"):
+   harmaa viiva vaihtui yhden pikselin siniseen liukuviivaan, joka on kirkkain
+   keskeltä ja häipyy reunoihin, ja väliä on enemmän. Sininen pysyy ohuena
+   viivana (teeman sääntö), eikä viiva näytä laatikon reunalta. */
 .syote-kortti {
-  padding-bottom: 26px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid rgba(255,255,255,.1);
+  position: relative;
+  padding-bottom: 30px;
+  margin-bottom: 22px;
+}
+.syote-kortti::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(var(--kor-rgb), 0), rgba(var(--kor-rgb), .75) 50%, rgba(var(--kor-rgb), 0));
 }
 
 /* Paikan tai lajin ympyrä syötekortin yläreunassa. Oletuksena täytetty

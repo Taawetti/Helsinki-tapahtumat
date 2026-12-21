@@ -70,7 +70,7 @@ export default function RavintolaSyote({ kohteet, nyt, onOpen, onKooste, laji, k
     <div>
       {nakyvat.map((k) => {
         if (k.tyyppi === 'valiotsikko') {
-          return <h2 key="valiotsikko" className="text-[22px] font-black text-white pt-1 pb-3" style={{ letterSpacing: '-0.02em' }}>⭐ {suosituimmatOtsikko}</h2>
+          return <h2 key="valiotsikko" className="text-[16px] font-bold text-white pt-1 pb-3">⭐ {suosituimmatOtsikko}</h2>
         }
         if (k.tyyppi === 'kooste') {
           return <RavintolaKooste key={`kooste-${k.id}`} kooste={k} tieto={kategoria(k.id)} onAvaa={() => onKooste(k.id)} />
@@ -110,13 +110,14 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
   const esittely = kortinEsittely(r, lang)
   const piste = (klo: string) => (lang === 'en' ? klo : klo.replace(':', '.'))
 
-  // Tilamerkki: sama paikka ja koko kuin tapahtumakortin kellonaika.
+  // Tilarivi: sama paikka ja koko kuin tapahtumakortin kellonaikarivi
+  // (18.12.2026: värillinen lappu vaihtui tekstiksi, väri kertoo tilan).
   const tila = tieto.tila === 'auki'
     ? (tieto.pian
-      ? { teksti: t('hours.closing_soon'), bg: '#fbbf24', fg: '#2b1d02' }
-      : { teksti: tieto.klo ? t('rfeed.open_until').replace('{klo}', piste(tieto.klo)) : t('common.open'), bg: '#34d399', fg: '#062b1f' })
+      ? { teksti: t('hours.closing_soon'), vari: '#fbbf24' }
+      : { teksti: tieto.klo ? t('rfeed.open_until').replace('{klo}', piste(tieto.klo)) : t('common.open'), vari: '#34d399' })
     : tieto.tila === 'kiinni'
-      ? { teksti: tieto.klo ? `${t('hours.opens')} ${piste(tieto.klo)}` : t('common.closed'), bg: 'rgba(255,255,255,.14)', fg: '#fff' }
+      ? { teksti: tieto.klo ? `${t('hours.opens')} ${piste(tieto.klo)}` : t('common.closed'), vari: 'rgba(255,255,255,.62)' }
       : null
 
   const arvostelut = r.reviewCount
@@ -128,11 +129,11 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
     <article className="syote-kortti">
       {/* Laji ja alue */}
       <div onClick={avaa} className="flex items-center gap-2.5 py-2.5 cursor-pointer">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{laji.emoji}</div>
+        <div aria-hidden className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center text-[16px] tarinarengas">{laji.emoji}</div>
         <div className="min-w-0">
-          <p className="text-[16px] font-extrabold text-white leading-tight truncate">{laji.nimi}</p>
+          <p className="text-[14px] font-bold text-white leading-tight truncate">{laji.nimi}</p>
           {(r.priceRange || r.googleRating) && (
-            <p className="text-[15px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
+            <p className="text-[13px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
               {[r.googleRating ? `⭐ ${r.googleRating.toFixed(1).replace('.', lang === 'en' ? '.' : ',')}${arvostelut ? ` (${arvostelut})` : ''}` : '', r.priceRange ? HINTA[r.priceRange] : ''].filter(Boolean).join(' · ')}
             </p>
           )}
@@ -168,30 +169,21 @@ function RavintolaKortti({ r, nyt, onOpen, laji, etaisyys, ensimmainen }: {
         )}
         {kuva === 'ei' && <span aria-hidden className="text-[84px] leading-none" style={{ filter: 'drop-shadow(0 6px 18px rgba(0,0,0,.45))' }}>{laji.emoji}</span>}
         {syy && syyTyyli && (
-          <span className="absolute left-3 top-3 max-w-[78%] truncate px-3 py-1.5 rounded-xl text-[15px] font-extrabold"
+          <span className="absolute left-3 top-3 max-w-[78%] truncate px-2.5 py-1 rounded-lg text-[13px] font-bold"
             style={{ background: 'rgba(10,10,14,.82)', color: syyTyyli.fg, border: `1px solid ${syyTyyli.bd}` }}>
             {reasonLabel(syy, t, lang)}
           </span>
         )}
       </div>
 
-      {/* Tilamerkki ja pääpainike samalla rivillä */}
-      <div className="flex items-center justify-between gap-3 pt-2.5">
-        <div onClick={avaa} className="min-w-0 flex-1 cursor-pointer min-h-[46px] flex items-center">
-          {tila && <span className="whitespace-nowrap px-[11px] py-[3px] rounded-[9px] text-[19px] font-black" style={{ background: tila.bg, color: tila.fg }}>{tila.teksti}</span>}
-        </div>
-        <button type="button" onClick={avaa}
-          className="shrink-0 h-[46px] px-[18px] rounded-full flex items-center text-[16px] font-extrabold"
-          style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.5)', color: 'var(--kor-vaalea2)' }}>
-          {t('rfeed.view_place')} →
-        </button>
-      </div>
-
-      {/* Tiedot */}
-      <div onClick={avaa} className="pt-1 cursor-pointer">
-        <h2 className="text-[23px] font-black text-white mt-1.5 mb-1" style={{ lineHeight: 1.18, letterSpacing: '-0.01em' }}>{r.name}</h2>
-        {osoite && <p className="text-[17px] font-semibold truncate" style={{ color: 'rgba(255,255,255,.62)' }}>📍 {osoite}</p>}
-        {esittely && <p className="text-[16px] mt-2 line-clamp-2" style={{ color: 'rgba(255,255,255,.78)', lineHeight: 1.4 }}>{esittely}</p>}
+      {/* Tiedot. "Katso paikka" -nappi poistui samasta syystä kuin
+          tapahtumakortin Lue lisää (omistaja 18.12.2026): kuvan tai tekstin
+          napautus avaa saman infokortin. */}
+      <div onClick={avaa} className="pt-2.5 cursor-pointer">
+        {tila && <p className="text-[14px] font-semibold leading-snug" style={{ color: tila.vari }}>{tila.teksti}</p>}
+        <h2 className="text-[16px] font-bold text-white mt-1" style={{ lineHeight: 1.3 }}>{r.name}</h2>
+        {osoite && <p className="text-[14px] font-medium truncate mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>📍 {osoite}</p>}
+        {esittely && <p className="text-[14px] mt-1 line-clamp-2" style={{ color: 'rgba(255,255,255,.6)', lineHeight: 1.4 }}>{esittely}</p>}
       </div>
     </article>
   )
@@ -207,10 +199,10 @@ function RavintolaKooste({ kooste, tieto, onAvaa }: {
   return (
     <article className="syote-kortti">
       <div className="flex items-center gap-2.5 py-2.5">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[19px] tarinarengas">{tieto.emoji}</div>
+        <div aria-hidden className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center text-[16px] tarinarengas">{tieto.emoji}</div>
         <div className="min-w-0">
-          <p className="text-[16px] font-extrabold text-white leading-tight">{t('feed.collection')}</p>
-          <p className="text-[15px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('rfeed.places_n').replace('{n}', String(kooste.lkm))}</p>
+          <p className="text-[14px] font-bold text-white leading-tight">{t('feed.collection')}</p>
+          <p className="text-[13px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t('rfeed.places_n').replace('{n}', String(kooste.lkm))}</p>
         </div>
       </div>
 
@@ -221,23 +213,24 @@ function RavintolaKooste({ kooste, tieto, onAvaa }: {
           /* eslint-disable-next-line @next/next/no-img-element */
           <img key={u} src={u} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full min-h-0 object-cover" />
         ))}
-        <span aria-hidden className="absolute right-3 bottom-3 min-w-14 h-14 px-3.5 rounded-full flex items-center justify-center text-[26px] font-black text-white"
+        <span aria-hidden className="absolute right-3 bottom-3 min-w-10 h-10 px-3 rounded-full flex items-center justify-center text-[16px] font-bold text-white"
           style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 6px 20px rgba(0,0,0,.5)' }}>{kooste.lkm}</span>
       </button>
 
-      <button type="button" onClick={onAvaa}
-        className="mt-2.5 w-full h-[52px] rounded-2xl text-[17px] font-extrabold text-white"
-        style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
-        {t('feed.show_group').replace('{n}', String(kooste.lkm))} →
-      </button>
+      <div className="flex justify-end">
+        <button type="button" onClick={onAvaa}
+          className="h-11 pl-3 text-[14px] font-semibold text-white">
+          {t('feed.show_group').replace('{n}', String(kooste.lkm))} →
+        </button>
+      </div>
 
-      <div className="pt-2.5">
+      <div className="pt-0.5 cursor-pointer" onClick={onAvaa}>
         {kooste.auki !== null && kooste.auki > 0 && (
-          <span className="inline-block px-[11px] py-[3px] rounded-[9px] text-[19px] font-black" style={{ background: '#34d399', color: '#062b1f' }}>
+          <p className="text-[14px] font-semibold leading-snug" style={{ color: '#34d399' }}>
             {t('rfeed.open_n').replace('{n}', String(kooste.auki))}
-          </span>
+          </p>
         )}
-        <h2 className="text-[23px] font-black text-white mt-2.5 mb-1" style={{ lineHeight: 1.18, letterSpacing: '-0.01em' }}>{tieto.emoji} {tieto.nimi}</h2>
+        <h2 className="text-[16px] font-bold text-white mt-1" style={{ lineHeight: 1.3 }}>{tieto.emoji} {tieto.nimi}</h2>
       </div>
     </article>
   )

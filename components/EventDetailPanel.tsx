@@ -17,6 +17,7 @@ import { useDialogiFokus } from '@/hooks/useDialogiFokus'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { tilaaSuunnitelma, onSuunnitelmassa, poistaViitteella, lisaaTapahtuma } from '@/lib/suunnitelma'
 import { naytaToast } from '@/lib/toast'
+import IltaEhdotus from '@/components/IltaEhdotus'
 import { helsinkiDateOf } from '@/lib/helsinki-time'
 
 interface Props {
@@ -629,6 +630,11 @@ export default function EventDetailPanel({ event, onClose, onShowVenueEvents, av
               </div>
             )}
           </div>
+
+          {/* "Tee tästä ilta": ruoka ennen ja jatkot jälkeen, kortin viimeisenä
+              lohkona (omistaja 18.12.2026: "saa lisätä lohkon loppuun").
+              Mikään yllä oleva ei muuttunut. */}
+          <IltaEhdotus event={event} />
         </div>
       </div>{/* /scrollable inner */}
       </div>{/* /animated outer */}

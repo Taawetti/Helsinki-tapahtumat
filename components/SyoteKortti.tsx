@@ -9,8 +9,21 @@
 //   ei    = lajin merkki väripohjalla (2:1)
 // Omistajan päätökset mallikierroksilta 15.–16.12.2026: kuvattoman tai
 // pienikuvaisen tapahtuman kortti on yhtä iso kuin muiden ("se pysyisi
-// systemaattisempana"), kellonaika isona (videon 46 px:n aikalappu jäi
-// kokonaan huomaamatta), ja kortin napautus avaa infokortin.
+// systemaattisempana"), ja kortin napautus avaa infokortin.
+//
+// TEKSTIT PIENIKSI JA OHUIKSI (omistaja 18.12.2026, julkaisun jälkeen):
+// "kellonaika on täysin liian korostettu ... tekstit ovat liian isoja, niiden
+// pitää olla tyylikkäitä, fontti on myös paksu ... Lue lisää -nappi on turha,
+// jos käyttäjä haluaa lisäinfoa niin hän osaa painaa tapahtuman kuvaa".
+// Kortin asteikko on nyt Instagramin: 14 px perusteksti, otsikko 16 px,
+// paino enintään 600. Kellonaika on tavallinen tekstirivi hinnan kanssa
+// (valkoinen lappu 19 px:n lihavalla poistui), mutta PYSYY kortissa: se
+// ratkaisee, ehtiikö tapahtumaan tänään, eikä sitä pidä hakea jokaisen
+// kortin takaa. Lue lisää -nappi poistui; lippulinkki jäi pienenä
+// tekstinä ("Liput →"), koska se vie eri paikkaan kuin kuvan napautus.
+// Linkki on valkoinen: sininen on kortissa vain renkaassa ja korttien
+// välisessä viivassa (globals.css .syote-kortti), ettei sitä tule liikaa.
+// Loppuunmyyty-lappu on tumma läpikuultava, väri tekstissä.
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -44,6 +57,8 @@ const TUPLA_MS = 230
 interface Props {
   event: Event
   kuva: SyoteKuva
+  /** Kärkikortin syy ("Illan isoin keikka"), käännösavain (lib/syote karjenSyyt). */
+  syy?: TranslationKey
   onOpen: (e: Event) => void
   /** Ensimmäinen kortti: kuva ladataan heti ja etusijalla (sivun suurin elementti). */
   ensimmainen?: boolean
@@ -55,7 +70,7 @@ interface Props {
   kuvatOdottavat?: boolean
 }
 
-export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensimmainen, naytaPaiva, kuvatOdottavat }: Props) {
+export default function SyoteKortti({ event: e, kuva: annettuKuva, syy, onOpen, ensimmainen, naytaPaiva, kuvatOdottavat }: Props) {
   const { t, lang } = useLanguage()
   const { toggle, isFavorite } = useFavorites()
   const fav = isFavorite(e.id)
@@ -120,12 +135,12 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
     <article className="syote-kortti">
       {/* Paikka ja laji */}
       <div onClick={avaa} className="flex items-center gap-2.5 py-2.5 cursor-pointer">
-        <div aria-hidden className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-[17px] font-black tarinarengas">
+        <div aria-hidden className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center text-[14px] font-bold tarinarengas">
           {(paikka.trim()[0] || '✦').toUpperCase()}
         </div>
         <div className="min-w-0">
-          <p className="text-[16px] font-extrabold text-white leading-tight truncate">{paikka || ' '}</p>
-          {laji && <p className="text-[15px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t(laji.tKey as TranslationKey)}</p>}
+          <p className="text-[14px] font-bold text-white leading-tight truncate">{paikka || ' '}</p>
+          {laji && <p className="text-[13px] font-medium leading-tight mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>{t(laji.tKey as TranslationKey)}</p>}
         </div>
       </div>
 
@@ -154,11 +169,10 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
           </>
         )}
         {kuva === 'ei' && <span aria-hidden className="text-[84px] leading-none" style={{ filter: 'drop-shadow(0 6px 18px rgba(0,0,0,.45))' }}>{laji?.emoji ?? '✦'}</span>}
-        {e.isFree && (
-          <span className="absolute left-3 top-3 px-3 py-1.5 rounded-xl text-[15px] font-extrabold" style={{ background: '#34d399', color: '#062b1f' }}>{t('common.free')}</span>
-        )}
+        {/* Ilmainen-lappu kuvan päältä poistettu (omistaja 18.12.2026): sama
+            tieto on tekstirivillä kellonajan vieressä, ja kuva jää puhtaaksi. */}
         {e.soldOut && (
-          <span className="absolute left-3 top-3 px-3 py-1.5 rounded-xl text-[15px] font-extrabold text-white" style={{ background: 'rgba(239,68,68,.92)' }}>{t('detail.sold_out')}</span>
+          <span className="absolute left-3 top-3 px-2.5 py-1 rounded-lg text-[13px] font-semibold" style={{ background: 'rgba(10,10,14,.72)', color: '#ff9a9a', border: '1px solid rgba(239,68,68,.45)', backdropFilter: 'blur(6px)' }}>{t('detail.sold_out')}</span>
         )}
         {sykays > 0 && (
           <span key={sykays} aria-hidden className="syote-sykays absolute left-1/2 top-1/2 text-white pointer-events-none">
@@ -169,45 +183,52 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
 
       {/* Sydän, jako ja pääpainike: sydän ja jakonuoli vasemmalla kuvan alla
           kuten Instagramissa (omistaja 16.12.2026), pääpainike oikealla. */}
-      <div className="flex items-center pt-1.5">
+      <div className="flex items-center pt-1">
         <button type="button" onClick={() => toggle(e)} aria-label={t('detail.save_fav')} aria-pressed={fav}
-          className="w-12 h-12 -ml-2.5 flex items-center justify-center rounded-[14px] transition-transform active:scale-90"
+          className="w-11 h-11 -ml-2.5 flex items-center justify-center rounded-[14px] transition-transform active:scale-90"
           style={{ color: fav ? '#ff5a7a' : '#fff' }}>
-          <Heart size={27} fill={fav ? 'currentColor' : 'none'} />
+          <Heart size={24} strokeWidth={1.75} fill={fav ? 'currentColor' : 'none'} />
         </button>
         <button type="button" onClick={() => { void jaaTapahtuma(e, lang === 'en' ? 'en' : 'fi', t, 'feed') }} aria-label={t('share.aria_label')}
-          className="w-12 h-12 mr-auto flex items-center justify-center rounded-[14px] text-white transition-transform active:scale-90">
-          <Send size={25} />
+          className="w-11 h-11 mr-auto flex items-center justify-center rounded-[14px] text-white transition-transform active:scale-90">
+          <Send size={22} strokeWidth={1.75} />
         </button>
-        {liput ? (
+        {liput && (
           <a href={liput} target="_blank" rel="noopener noreferrer"
             onClick={() => {
               let domain = ''
               try { domain = new URL(liput).hostname.replace(/^www\./, '') } catch { /* ei osoite */ }
               track('ticket_click', { surface: 'feed', eventId: e.id, label: e.title, meta: domain })
             }}
-            className="h-[46px] px-5 rounded-full flex items-center text-[16px] font-extrabold text-white"
-            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>
-            {t('detail.buy_tickets')} →
+            // Hillitty tekstilinkki, ei täytetty nappi (omistaja 18.12.2026:
+            // "ihmisiä kiinnostaa tapahtumat eikä yritetä ylimyydä"). Iso
+            // Osta liput -nappi on infokortissa; tämä on oikotie sille, joka
+            // jo tietää haluavansa liput. Korkeus 44 px pitää osuma-alueen.
+            className="h-11 pl-3 flex items-center text-[14px] font-semibold text-white">
+            {t('discover.tickets')} →
           </a>
-        ) : (
-          <button type="button" onClick={avaa}
-            className="h-[46px] px-5 rounded-full flex items-center text-[16px] font-extrabold"
-            style={{ background: 'rgba(var(--kor-rgb),.1)', border: '1.5px solid rgba(var(--kor-rgb),.5)', color: 'var(--kor-vaalea2)' }}>
-            {t('detail.read_more')} →
-          </button>
         )}
       </div>
 
       {/* Tiedot */}
-      <div onClick={avaa} className="pt-1 cursor-pointer">
-        <div className="flex items-center gap-2 min-w-0">
-          {aika && <span className="shrink-0 px-[11px] py-[3px] rounded-[9px] text-[19px] font-black" style={{ background: '#fff', color: '#0a0a0f' }}>{aika}</span>}
-          {e.isFree
-            ? <span className="text-[17px] font-extrabold" style={{ color: '#34d399' }}>{t('common.free')}</span>
-            : e.price ? <span className="text-[17px] font-extrabold truncate min-w-0" style={{ color: 'rgba(255,255,255,.62)' }}>{e.price}</span> : null}
-        </div>
-        <h2 className="text-[23px] font-black text-white mt-2.5 mb-1" style={{ lineHeight: 1.18, letterSpacing: '-0.01em' }}>
+      <div onClick={avaa} className="pt-0.5 cursor-pointer">
+        {/* Syy, miksi tämä on kärjessä: tekee listasta suosituksen. */}
+        {syy && (
+          <p className="text-[13px] font-semibold text-white leading-snug mb-0.5">
+            <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{t(syy)}
+          </p>
+        )}
+        {/* Kellonaika ja hinta yhtenä tekstirivinä: "klo 19.00 · 29,90 €". */}
+        {(aika || e.isFree || e.price) && (
+          <p className="flex items-baseline gap-1.5 min-w-0 text-[14px] leading-snug">
+            {aika && <span className="shrink-0 font-semibold text-white">{aika}</span>}
+            {aika && (e.isFree || e.price) && <span aria-hidden style={{ color: 'rgba(255,255,255,.4)' }}>·</span>}
+            {e.isFree
+              ? <span className="font-semibold" style={{ color: '#34d399' }}>{t('common.free')}</span>
+              : e.price ? <span className="font-medium truncate min-w-0" style={{ color: 'rgba(255,255,255,.62)' }}>{e.price}</span> : null}
+          </p>
+        )}
+        <h2 className="text-[16px] font-bold text-white mt-1" style={{ lineHeight: 1.3 }}>
           {/* Indeksoitava linkki tapahtuman omalle sivulle (sama kuvio kuin
               EventCardissa): napautus avaa infokortin, osoite on hakukoneelle
               ja uuteen välilehteen avaamiseen. */}
@@ -223,7 +244,7 @@ export default function SyoteKortti({ event: e, kuva: annettuKuva, onOpen, ensim
             renkaan vieressä. Toisto pidensi tekstiosaa, ja käyttäjän mukaan
             oli sekavaa, mitä tapahtumaa katsoo (omistaja 16.12.2026). Kuvaus
             on himmeämpi kuin otsikko, jotta otsikko on kortin pääasia. */}
-        {kuvaus && <p className="text-[16px] mt-1.5 line-clamp-2" style={{ color: 'rgba(255,255,255,.6)', lineHeight: 1.4 }}>{kuvaus}</p>}
+        {kuvaus && <p className="text-[14px] mt-1 line-clamp-2" style={{ color: 'rgba(255,255,255,.6)', lineHeight: 1.4 }}>{kuvaus}</p>}
       </div>
     </article>
   )

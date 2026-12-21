@@ -1584,44 +1584,45 @@ export default function HomeClient({
                 erillinen ikoni. Aiemmin tässä oli indigo-laatta jossa luki M. */}
             <Logo size={16} />
           </button>
-          <div className="flex items-center gap-2">
+          <div className={`flex items-center ${syote ? 'gap-0.5' : 'gap-2'}`}>
             {/* Syöte-etusivu: haku on suurennuslasi, kenttä aukeaa alle. */}
             {syote && (
               <button
                 onClick={() => setHakuAuki((a) => !a)}
                 aria-label={t('feed.search')}
                 aria-expanded={hakuAuki || !!keyword}
-                className="w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all"
-                style={hakuAuki || keyword
-                  ? { borderColor: 'rgba(var(--kor-rgb),.45)', background: 'rgba(var(--kor-rgb),.15)', color: 'var(--kor-vaalea2)' }
-                  : { borderColor: 'rgba(255,255,255,.08)', background: 'rgba(255,255,255,.04)', color: 'rgba(255,255,255,.7)' }}
+                // Syötteen ylärivi: pelkät ohuet kuvakkeet ilman kehystettyä
+                // laatikkoa (omistaja 18.12.2026: "niin tyylikäs kuin olla voi").
+                // Osuma-alue on yhä 44 px.
+                className="w-11 h-11 flex items-center justify-center transition-colors"
+                style={{ color: hakuAuki || keyword ? 'var(--kor-vaalea2)' : '#fff' }}
               >
-                <Search size={20} />
+                <Search size={23} strokeWidth={1.75} />
               </button>
             )}
             <button
               onClick={() => openOverlayMode('favorites')}
               title={t('fav.title')}
               aria-label={t('fav.title')}
-              className="relative w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all"
-              style={{
+              className={syote ? 'relative w-11 h-11 flex items-center justify-center transition-colors' : 'relative w-11 h-11 rounded-[14px] border flex items-center justify-center transition-all'}
+              style={syote ? { color: mode === 'favorites' ? 'var(--kor-vaalea2)' : '#fff' } : {
                 borderColor: mode === 'favorites' || favCount > 0 ? 'rgba(var(--kor-rgb),.45)' : 'rgba(255,255,255,.08)',
                 background: mode === 'favorites' ? 'rgba(var(--kor-rgb),.15)' : favCount > 0 ? 'rgba(var(--kor-rgb),.08)' : 'rgba(255,255,255,.04)',
                 color: 'var(--kor)',
               }}
             >
-              <Heart size={20} fill={favCount > 0 ? 'var(--kor)' : 'none'} />
+              {syote ? <Heart size={23} strokeWidth={1.75} /> : <Heart size={20} fill={favCount > 0 ? 'var(--kor)' : 'none'} />}
               {favCount > 0 && (
-                <span className="absolute -top-[5px] -right-[5px] min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white" style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>{favCount}</span>
+                <span className={`absolute ${syote ? 'top-[3px] right-[1px]' : '-top-[5px] -right-[5px]'} min-w-[18px] h-[18px] px-[5px] rounded-full text-[10px] font-black flex items-center justify-center text-white`} style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)' }}>{favCount}</span>
               )}
             </button>
             <button
               onClick={() => setSheet('more')}
               aria-label={t('more.title')}
               aria-haspopup="dialog"
-              className="w-11 h-11 rounded-[14px] border border-white/8 bg-white/4 flex items-center justify-center text-white/70 transition-all"
+              className={syote ? 'w-11 h-11 -mr-2 flex items-center justify-center text-white' : 'w-11 h-11 rounded-[14px] border border-white/8 bg-white/4 flex items-center justify-center text-white/70 transition-all'}
             >
-              <Ellipsis size={20} />
+              {syote ? <Ellipsis size={23} strokeWidth={1.75} /> : <Ellipsis size={20} />}
             </button>
           </div>
         </div>
@@ -1650,8 +1651,9 @@ export default function HomeClient({
               const lajiValittu = !!koCat
               const tyyli = (on: boolean) => on
                 ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
-                : { background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.1)', color: '#fff' }
-              const luokka = 'min-w-0 h-11 px-2.5 rounded-full text-[15px] font-black flex items-center justify-center gap-1'
+                : { background: 'transparent', border: '1px solid rgba(255,255,255,.16)', color: '#fff' }
+              // Matalammat ja kevyemmät (18.12.2026): 40 px, 14 px, paino 500.
+              const luokka = 'min-w-0 h-10 px-2.5 rounded-full text-[14px] font-semibold flex items-center justify-center gap-1'
               const vibe = VIBES.find((x) => x.id === koCat)
               return (
                 <>
@@ -2250,11 +2252,11 @@ export default function HomeClient({
                     const tanaan = dateFilter === 'today' || dateFilter === 'tonight'
                     return (
                       <div className="pb-1">
-                        <SyoteTag className="text-[22px] font-black text-white" style={{ letterSpacing: '-0.01em' }}>
+                        <SyoteTag className="text-[16px] font-bold text-white">
                           <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{picksHeading}
                           {heroAsHeading && <span className="sr-only"> – {t('feed.h1_place')} – {t('seo.h1_suffix')}</span>}
                         </SyoteTag>
-                        <p className="text-[16px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
+                        <p className="text-[13px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
                           {tanaan ? paivaOtsikkoLyhyt(new Date(), lang === 'en' ? 'en' : 'fi') : ''}
                           {osittainen
                             ? `${tanaan ? ' · ' : ''}${t('discover.fetching_short')}`
@@ -2295,6 +2297,7 @@ export default function HomeClient({
                       onOpen={avaa.feed}
                       onNaytaKaikki={() => { setKoCat('kaikki'); window.scrollTo(0, 0) }}
                       naytaPaiva={montaPaivaa}
+                      tanaan={tamaPaiva ? helsinkiToday() : undefined}
                       valiin={initialNostot && initialNostot.length > 0 ? <TulossaNosto nostot={initialNostot} onOpen={avaa.promo} /> : undefined}
                       kuvatOdottavat={!!selectedEvent}
                     />
@@ -2757,6 +2760,9 @@ export default function HomeClient({
             // kohtaan omat värinsä eivätkä voineet näyttää valintaa. Nämä
             // ovat samaa sarjaa kuin yläpalkin suurennuslasi ja sydän.
             // Valittu: sininen, paksumpi viiva ja ohut liukuviiva yläreunassa.
+            // Ravintolat-välilehden poistoa kokeiltiin mallina 18.12.2026, ja
+            // omistaja päätti pitää sen (21.12.2026: "jätetään ravintolat
+            // välilehti").
             { tab: 'discover' as const,     Kuvake: House,         labelKey: 'nav.home'        },
             { tab: 'restaurants' as const,   Kuvake: Utensils,      labelKey: 'nav.restaurants' },
             { tab: 'map' as const,           Kuvake: KarttaKuvake,  labelKey: 'map.toggle_map'  },

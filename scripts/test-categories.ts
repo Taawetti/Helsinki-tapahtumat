@@ -159,6 +159,8 @@ import { ALUEET, alueOf } from '../lib/alueet'
 import { tapahtumanKohta, ruokaAikaEnnen, aikaEnnen, KAHVILAN_KESTO_H, ehdotaPaikat, paikkaPooli, poolinKeittiot, poolinBaarilajit, baarilajiOsuu, ehdotaPoolista, kauempanaPoolista, EHDOTUKSIA_ENINTAAN, kuuluuPaivaan, paaTapahtuma, vieraanPaivanTapahtumat, EHDOTUS_KAVELY_MAX, tapahtumaLajit, lajinTapahtumat, LAJI_ILMAINEN } from '../lib/suunnitelma-rakennin'
 import { SUB_CATS as RAVINTOLALAJIT, KEITTIOLAJIT, matchesSubCat } from '../lib/ravintolalajit'
 import { onPiilotettu, PIILOTETUT_PAIKAT } from '../lib/piilotetut-paikat'
+import { iltaEhdotus, sopiiIllaksi, illanKohderyhmaa, loppuTunti, seinakello, ILTA_KAVELY_MAX } from '../lib/ilta-ehdotus'
+import { karjenSyyt, rakennaSyote as rakennaSyoteSyilla } from '../lib/syote'
 import { suodataNakyma, jarjestaNakyma, onSuodatin } from '../lib/nakyman-suodatus'
 import { liigaTapahtumaksi, liiganKotiottelut, liigakausi, hallinNimi } from '../lib/liiga'
 import { kopionAvain, onKopionAvain, kopioTarpeen, KOPION_VALI_MS } from '../lib/viimeisin-kopio'
@@ -5874,6 +5876,56 @@ odotettavat.push((async () => {
       const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'baari', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-02:00', ...o })
       const pooli = paikkaPooli([r('olut-leima', { subCategories: ['craft_beer'] }), r('Pub Nimestä', {}), r('pubi-leima', { subCategories: ['pubi'] }), r('cocktail-leima', { subCategories: ['cocktail'] }), r('tavallinen', {}), r('ravintola', { type: 'ravintola', subCategories: ['wine'] })], { laji: 'drinkit', hetki: new Date('2026-12-03T21:30:00') })
       return JSON.stringify(poolinBaarilajit(pooli)) === JSON.stringify(['cocktail', 'olut', 'pubi']) && ehdotaPoolista(pooli, baarilajiOsuu('pubi')).map((e) => e.r.id).sort().join() === 'Pub Nimestä,pubi-leima' && ehdotaPoolista(pooli, baarilajiOsuu('olut')).map((e) => e.r.id).join() === 'olut-leima' && ehdotaPoolista(pooli).length === 5
+    })() },
+    // TEE TÄSTÄ ILTA (lib/ilta-ehdotus, 18.12.2026)
+    { name: 'illan ehdotus: ruoka ennen ja baari jälkeen, vain auki olevat enintään 10 min kävelyn päästä, paras ensin; aukioloja tuntematonta ei ehdoteta', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [r('ruoka-hyva', {}), r('ruoka-parempi', { googleRating: 4.8 }), r('ruoka-kiinni', { openingHours: 'Mo-Su 11:00-15:00' }), r('ruoka-tuntematon', { googleRating: 5, openingHours: undefined }),
+        r('ruoka-14min', { googleRating: 5, lat: 60.1790, lon: 24.9400 }), r('baari-auki', { type: 'baari', openingHours: 'Mo-Su 16:00-02:00' }), r('baari-sulkeutuu', { type: 'baari', openingHours: 'Mo-Su 12:00-20:00' })]
+      const e = { startTime: '2026-12-19T19:00:00+02:00', endTime: '2026-12-19T21:00:00+02:00', location: { name: 'Sali', lat: 60.1702, lon: 24.9402 } } as unknown as Event
+      const t = iltaEhdotus(e, lista, Date.parse('2026-12-19T12:00:00+02:00'))
+      return !!t && t.ruoka.map((x) => x.r.id).join() === 'ruoka-parempi,ruoka-hyva' && t.juoma.map((x) => x.r.id).join() === 'baari-auki' && t.ruoka.every((x) => (x.kavelyMin ?? 0) <= ILTA_KAVELY_MAX)
+    })() },
+    { name: 'illan ehdotus: samalla arvosanalla enemmän arvosteltu paikka ensin; alle 100 arvostelun paikkaa ei ehdoteta, vaikka sillä olisi viisi tähteä', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const e = { startTime: '2026-12-19T19:00:00+02:00', location: { name: 'Sali', lat: 60.1702, lon: 24.9402 } } as unknown as Event
+      const t = iltaEhdotus(e, [r('vahan-47', { googleRating: 4.7, reviewCount: 150 }), r('paljon-47', { googleRating: 4.7, reviewCount: 3000 }), r('uusi-50', { googleRating: 5, reviewCount: 40 })], Date.parse('2026-12-19T12:00:00+02:00'))
+      return !!t && t.ruoka.map((x) => x.r.id).join() === 'paljon-47,vahan-47'
+    })() },
+    { name: 'illan ehdotus: ruokaa ei ehdoteta, kun sinne ei enää ehdi, mutta jatkot ehdotetaan; alkanut, päivällä alkava, kellonajaton tai sijainniton tapahtuma ei saa ehdotusta', ok: (() => {
+      const r = (id: string, o: Partial<Restaurant>): Restaurant => ({ id, name: id, description: '', cuisines: [], cuisineCategories: [], address: '', city: 'Helsinki', image: null, www: null, phone: null, type: 'ravintola', lat: 60.1700, lon: 24.9400, googleRating: 4.5, reviewCount: 200, openingHours: 'Mo-Su 11:00-23:00', ...o })
+      const lista = [r('ruoka', {}), r('baari', { type: 'baari', openingHours: 'Mo-Su 16:00-02:00' })]
+      const ev = (o: Record<string, unknown>) => ({ startTime: '2026-12-19T19:00:00+02:00', location: { name: 'Sali', lat: 60.1702, lon: 24.9402 }, ...o }) as unknown as Event
+      const tuntiEnnen = iltaEhdotus(ev({}), lista, Date.parse('2026-12-19T18:00:00+02:00'))
+      const klo = (s: string) => Date.parse(`2026-12-19T${s}:00+02:00`)
+      return !!tuntiEnnen && tuntiEnnen.ruoka.length === 0 && tuntiEnnen.juoma.length === 1
+        && iltaEhdotus(ev({}), lista, klo('19:30')) === null
+        && !sopiiIllaksi(ev({ startTime: '2026-12-19T12:00:00+02:00' }), klo('09:00'))
+        && !sopiiIllaksi(ev({ startTimeApprox: true }), klo('09:00'))
+        && !sopiiIllaksi(ev({ location: { name: 'Sali' } }), klo('09:00'))
+        && sopiiIllaksi(ev({ startTime: '2026-12-20T00:30:00+02:00' }), klo('09:00'))
+    })() },
+    { name: 'illan ehdotus: loppuaika lähteestä vain kun se on uskottava (30 min – 6 h), muuten kaksi tuntia; seinäkello toimii myös edellisen illan puolelle', ok: loppuTunti({ startTime: '2026-12-19T19:00:00+02:00', endTime: '2026-12-19T21:30:00+02:00' } as Event) === 21.5 && loppuTunti({ startTime: '2026-12-19T19:00:00+02:00', endTime: '2027-01-10T18:00:00+02:00' } as Event) === 21 && loppuTunti({ startTime: '2026-12-19T19:00:00+02:00' } as Event) === 21 && seinakello('2026-12-19', 18.5).getHours() === 18 && seinakello('2026-12-19', 18.5).getMinutes() === 30 && seinakello('2026-12-19', -2.5).getDate() === 18 && seinakello('2026-12-19', -2.5).getHours() === 21 && seinakello('2026-12-19', -2.5).getMinutes() === 30 && seinakello('2026-12-19', 25).getDate() === 20 },
+    { name: 'illan ehdotus ei kuulu kirjaston lastenkerholle: lasten tapahtuma, työpaja ja kirjasto pois, keikka mukana', ok: (() => { const ev = (title: string, paikka: string, vibes: string[]) => ({ id: title, title, startTime: '2026-12-19T19:00:00+02:00', vibes, categories: [], location: { name: paikka, lat: 60.17, lon: 24.94 } }) as unknown as Event; return illanKohderyhmaa(ev('Ismo Alanko', 'Tavastia', ['keikka'])) && !illanKohderyhmaa(ev('Satutunti', 'Sali', ['lapset'])) && !illanKohderyhmaa(ev('Neulekerho', 'Sali', ['tyopaja'])) && !illanKohderyhmaa(ev('Biljarditurnaus', 'Ison Omenan kirjasto', ['urheilu'])) })() },
+    // KÄRKIKORTIN SYY (lib/syote karjenSyyt, 18.12.2026)
+    { name: 'kärjen syy: viimeinen päivä, ensi-ilta otsikossa, isoin keikka vain yhdelle, ottelu, ilmaisvinkki, muuten lajin poiminta; tuntematon laji jää ilman', ok: (() => {
+      const ev = (id: string, o: Record<string, unknown>) => ({ id, title: id, startTime: '2026-12-18T19:00:00+02:00', categories: [], vibes: ['keikka'], location: { name: id }, ...o }) as unknown as Event
+      const s = karjenSyyt([
+        ev('areena', { location: { name: 'Veikkaus Arena' } }), ev('toinen-areena', { location: { name: 'Veikkaus Arena' } }),
+        ev('peli', { vibes: ['urheilu'] }), ev('tori', { vibes: ['muu-laji'], isFree: true }),
+        ev('Hamlet, ensi-ilta', { vibes: ['teatteri'] }), ev('nayttely', { vibes: ['taide'], startTime: '2026-11-01T10:00:00+02:00', endTime: '2026-12-18T18:00:00+02:00' }),
+        ev('outo', { vibes: ['muu-laji'] }), ev('standup', { vibes: ['standup'] }),
+      ], '2026-12-18')
+      return s.get('areena') === 'feed.why_arena' && s.get('toinen-areena') === 'feed.why_keikka' && s.get('peli') === 'feed.why_match' && s.get('tori') === 'feed.why_free' && s.get('Hamlet, ensi-ilta') === 'feed.why_premiere' && s.get('nayttely') === 'feed.why_last' && !s.has('outo') && s.get('standup') === 'feed.why_standup'
+    })(), got: (() => { const ev = (id: string, o: Record<string, unknown>) => ({ id, title: id, startTime: '2026-12-18T19:00:00+02:00', categories: [], vibes: ['keikka'], location: { name: id }, ...o }) as unknown as Event; return [...karjenSyyt([ev('areena', { location: { name: 'Veikkaus Arena' } }), ev('peli', { vibes: ['urheilu'] })], '2026-12-18').entries()].join(' ') })() },
+    { name: 'kärjen syy: vain Tänään-näkymässä ja vain viidelle ensimmäiselle kortille; jokaisella syyllä on suomen- ja englanninkielinen teksti', ok: (() => {
+      const ev = (i: number) => ({ id: `e${i}`, title: `Keikka ${i}`, startTime: '2026-12-18T19:00:00+02:00', categories: ['keikka'], vibes: ['keikka'], image: 'https://x/a.jpg', location: { name: 'Tavastia' }, shortDescription: 'x', description: 'x' }) as unknown as Event
+      const lista = Array.from({ length: 12 }, (_, i) => ev(i))
+      const ilman = rakennaSyoteSyilla(lista, { koosteet: false }).filter((k) => k.tyyppi === 'tapahtuma' && k.syy).length
+      const kanssa = rakennaSyoteSyilla(lista, { koosteet: false, tanaan: '2026-12-18' })
+      const syylliset = kanssa.map((k, i) => (k.tyyppi === 'tapahtuma' && k.syy ? i : -1)).filter((i) => i >= 0)
+      const avaimet = ['feed.why_last', 'feed.why_premiere', 'feed.why_arena', 'feed.why_match', 'feed.why_free', 'feed.why_keikka', 'feed.why_standup', 'feed.why_teatteri', 'feed.why_yoelama', 'feed.why_nayttely', 'feed.why_festivaali', 'feed.why_lapset'] as const
+      return ilman === 0 && syylliset.length > 0 && syylliset.every((i) => i < 5) && avaimet.every((a) => getTranslation('fi', a) !== a && getTranslation('en', a) !== a && getTranslation('en', a) !== getTranslation('fi', a))
     })() },
     // RAVINTOLALAJIT (lib/ravintolalajit, 16.12.2026)
     { name: 'baarilajit: Pubit on viides laji Olutbaarien jälkeen; nimestä tunnistuu Pub, Pubi, Public House ja Krouvi, mutta ei Public Corner eikä leimattu olutbaari', ok: (() => { const b = (name: string, subCategories?: string[]) => ({ name, description: '', cuisineCategories: [], subCategories }) as unknown as Restaurant; return JSON.stringify(RAVINTOLALAJIT.baarit.map((c) => c.id)) === JSON.stringify(['suosituimmat', 'cocktail', 'olut', 'pubi', 'viini', 'urheilu']) && ['Pub Ikkuna', 'Kitty\'s Public House', 'Kalevan Krouvi', 'Pikku Pubi', 'The Old Irish Pub'].every((n) => matchesSubCat(b(n), 'baarit', 'pubi')) && !matchesSubCat(b('Public Corner'), 'baarit', 'pubi') && !matchesSubCat(b('St Urho\'s Pub', ['craft_beer']), 'baarit', 'pubi') && matchesSubCat(b('Molly Malone\'s', ['pubi']), 'baarit', 'pubi') && getTranslation('fi', 'restaurants.sub_pubi') === 'Pubit' })() },

@@ -27,10 +27,10 @@
 // piirto tulee SSR-siemenestä ja eroava tulos olisi hydraatiovirhe.
 
 import type { Event } from './types'
-import { valitseHero, onVisa, onPeruttu, poimintaJarjestys } from './picks'
+import { valitseHero, onVisa, onPeruttu, poimintaJarjestys, onAreenakeikka } from './picks'
 import { isOutsideTargetAudience } from './audience'
 import { getEventVibes, ohjelmatyyppi } from './event-classify'
-import { helsinkiMinutesOfDay, helsinkiISO, formatEventDateNumeric } from './helsinki-time'
+import { helsinkiMinutesOfDay, helsinkiISO, formatEventDateNumeric, helsinkiDateOf } from './helsinki-time'
 import { tuntematonAika, formatTime } from './utils'
 import { PIKKUKUVA } from './kuvakoko'
 
@@ -38,7 +38,7 @@ import { PIKKUKUVA } from './kuvakoko'
  *  koossaan matalammalla alueella, 'ei' saa lajin värin ja merkin. */
 export type SyoteKuva = 'iso' | 'pieni' | 'ei'
 
-export interface SyoteTapahtuma { tyyppi: 'tapahtuma'; e: Event; kuva: SyoteKuva }
+export interface SyoteTapahtuma { tyyppi: 'tapahtuma'; e: Event; kuva: SyoteKuva; /** Kärkikortin syy (käännösavain), ks. karjenSyyt. */ syy?: SyySelite }
 export type KoosteId = 'visat' | 'ilmaiset' | 'nayttelyt'
 export interface SyoteKooste { tyyppi: 'kooste'; id: KoosteId; emoji: string; tapahtumat: Event[] }
 export type SyoteKohde = SyoteTapahtuma | SyoteKooste
@@ -204,10 +204,58 @@ export function syotteenSiemen(events: readonly Event[]): Event[] {
   return [...nostot, ...vahvimmat].filter((e) => (mukana.has(e.id) ? false : (mukana.add(e.id), true)))
 }
 
-export function rakennaSyote(events: readonly Event[], o: { koosteet?: boolean } = {}): SyoteKohde[] {
+// ── Kärkikortin syy ─────────────────────────────────────────────────────────
+//
+// Omistaja 18.12.2026, käyttäjän toive: sovelluksen pitäisi antaa hyvät
+// tapahtumat valmiina, "ihminen ei jaksa nykyään etsiä itse". Syöte näytti jo
+// illan vahvimmat, mutta kortti ei kertonut, MIKSI juuri se on kärjessä, joten
+// se luki listana eikä suosituksena. Viidellä ensimmäisellä kortilla on nyt
+// yksi lyhyt rivi, joka kertoo syyn.
+//
+// SYY ON AINA TOSI JA LASKETTU: se tulee tiedosta, jonka perusteella kortti
+// kärkeen valittiin (areenapaikka, kärjen ainoa ottelu, ilmaispaikka, lajinsa
+// vahvin), tai lähteen omasta päivämäärästä (viimeinen päivä). Mitään ei
+// keksitä, ja kortti ilman syytä jää ilman riviä.
+
+export type SyySelite =
+  | 'feed.why_last' | 'feed.why_premiere' | 'feed.why_arena' | 'feed.why_match' | 'feed.why_free'
+  | 'feed.why_keikka' | 'feed.why_standup' | 'feed.why_teatteri' | 'feed.why_yoelama'
+  | 'feed.why_nayttely' | 'feed.why_festivaali' | 'feed.why_lapset'
+
+const LAJIN_SYY: Record<string, SyySelite> = {
+  keikka: 'feed.why_keikka', standup: 'feed.why_standup', teatteri: 'feed.why_teatteri', yoelama: 'feed.why_yoelama',
+  museo: 'feed.why_nayttely', taide: 'feed.why_nayttely', festivaali: 'feed.why_festivaali', lapset: 'feed.why_lapset',
+}
+const ENSI_ILTA = /ensi-?ilta|kantaesitys|premiere/i
+
+/** Kärjen korttien syyt tunnisteen mukaan. Vahvin peruste ensin: viimeinen
+ *  päivä, ensi-ilta (otsikossa), illan isoin keikka (vain yhdelle), ottelu,
+ *  ilmaisvinkki, muuten lajinsa poiminta.
+ *  @param tanaan  näkymän päivä VVVV-KK-PP */
+export function karjenSyyt(karki: readonly Event[], tanaan: string): Map<string, SyySelite> {
+  const syyt = new Map<string, SyySelite>()
+  let areena = false
+  for (const e of karki) {
+    const laji = syotteenLaji(e)
+    let syy: SyySelite | undefined
+    if (e.endTime && helsinkiDateOf(e.endTime) === tanaan && helsinkiDateOf(e.startTime) < tanaan) syy = 'feed.why_last'
+    else if (ENSI_ILTA.test(e.title)) syy = 'feed.why_premiere'
+    else if (!areena && onAreenakeikka(e)) { syy = 'feed.why_arena'; areena = true }
+    else if (laji === 'urheilu') syy = 'feed.why_match'
+    else if (e.isFree) syy = 'feed.why_free'
+    else syy = LAJIN_SYY[laji]
+    if (syy) syyt.set(e.id, syy)
+  }
+  return syyt
+}
+
+/** @param o.tanaan  annettuna (yhden päivän Tänään-näkymä) kärkikortit saavat
+ *    syyrivin. Muissa näkymissä "Illan ..." ei pitäisi paikkaansa. */
+export function rakennaSyote(events: readonly Event[], o: { koosteet?: boolean; tanaan?: string } = {}): SyoteKohde[] {
   const { kelpaa, visat, visaIdt, nostot } = laskeKortit(events)
   const mukana = new Set(nostot.map((e) => e.id))
-  const kohteet: SyoteKohde[] = nostot.map((e) => ({ tyyppi: 'tapahtuma', e, kuva: syoteKuva(e) }))
+  const syyt = o.tanaan ? karjenSyyt(nostot.slice(0, KARKI), o.tanaan) : null
+  const kohteet: SyoteKohde[] = nostot.map((e) => ({ tyyppi: 'tapahtuma', e, kuva: syoteKuva(e), ...(syyt?.has(e.id) ? { syy: syyt.get(e.id) } : {}) }))
 
   if (o.koosteet === false) return kohteet
 
