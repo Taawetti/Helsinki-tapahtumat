@@ -199,6 +199,25 @@
       "ticketUrl": null,
       "infoUrl": "https://www.vanhanjoulutori.fi/",
       "categories": ["markkinat (tapahtumat)", "joulu"]
+    },
+    {
+      "id": "oma-valoa-hyvan-mielen-marssi-20261229",
+      "lisatty": "2026-12-22",
+      "lahde": "Järjestäjän ilmoitus sovelluksen ilmoituslomakkeella 21.12.2026 (viesti oli Outlookin roskapostissa). Aika, paikka, maksuttomuus ja kuvaus ilmoituksesta; reitti Narinkkatori → Kansalaistori ilmoittajan lähettämästä julisteesta. Tapahtumaa ei ollut LinkedEventsissä eikä sovelluksessa 22.12.2026. Facebook-tapahtumaa ei voitu avata kirjautumatta, joten tietoja ei ole vahvistettu toisesta lähteestä.",
+      "muistiinpano": "Omistajan päätös 22.12.2026: lisätään käsin. Kuva on ilmoittajan lomakkeella lähettämä juliste (1600 px → 1200 px). Linkin lyhytkoodissa on kirjain, joka voi olla iso I tai pieni l; iso I käyttäytyi kuten toimiva kutsulinkki (22.12.2026), omistajaa pyydetty kokeilemaan. Rivin voi poistaa 30.12.2026 jälkeen.",
+      "title": "Valoa! Hyvän mielen marssi yhteistyön, yhtenäisyyden ja ihmisoikeuksien puolesta",
+      "shortDescription": "Kaikille avoin, rauhanomainen ja iloinen kulkue Narinkkatorilta Kansalaistorille. Ota mukaan lyhty, otsalamppu tai pelkkä hymy.",
+      "description": "Tule jakamaan valoa! Kaikille avoin, rauhanomainen ja iloinen kulkue yhteistyön, yhteenkuuluvuuden ja oikeudenmukaisuuden puolesta. Mukaan lyhty, otsalamppu tai pelkkä hymy, sillä hymy valaisee mielet.\n\nKulkue lähtee Narinkkatorilta ja päättyy Kansalaistorille. Marssi päätetään yhteiseen Oodi ilolle -hymniin: ensin hiljaa, sitten kovaa ja lopuksi taas hiljaa.\n\nVapaa pääsy.",
+      "descriptionEn": "Come and share the light! Join us for a peaceful, joyful march open to everyone, celebrating cooperation, togetherness and justice. Bring a lantern, a headlamp, or simply your smile, because even a smile can bring light to someone's day.\n\nThe march goes from Narinkkatori to Kansalaistori Square. We will end by singing Ode to Joy together: beginning softly, growing louder, and finally fading into quiet once more.\n\nFree of charge.",
+      "startTime": "2026-12-29T17:00:00+02:00",
+      "endTime": "2026-12-29T18:00:00+02:00",
+      "location": { "name": "Narinkkatori", "streetAddress": "Narinkka", "city": "Helsinki", "lat": 60.1690, "lon": 24.9332 },
+      "image": "/kasin/valoa-marssi.jpg",
+      "isFree": true,
+      "price": null,
+      "ticketUrl": null,
+      "infoUrl": "https://fb.me/e/apsIytWD2",
+      "categories": ["kulkueet", "yhteisöllisyys"]
     }
   ]
 }
