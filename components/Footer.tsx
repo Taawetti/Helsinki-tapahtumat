@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { usePolku } from '@/hooks/usePolku'
-import { VIBES } from '@/lib/types'
+import { VIBES, NEIGHBORHOODS } from '@/lib/types'
+import { VENUE_PAGES } from '@/lib/venue-pages'
 import { useLanguage } from '@/contexts/LanguageContext'
 import type { TranslationKey } from '@/lib/i18n'
 
@@ -21,6 +22,64 @@ import type { TranslationKey } from '@/lib/i18n'
 // linkkitekstin on vastattava kohdesivua. Muilla kategorioilla tKey kelpaa.
 const FOOTER_TKEY: Record<string, TranslationKey> = {
   festivaali: 'footer.cat_festivaali',
+}
+
+// Oppaat: [suomenkielinen osoite, englanninkielinen vastine, linkkiteksti].
+const OPPAAT: [string, string, TranslationKey][] = [
+  ['/uutta-helsingissa', '/en/new-in-helsinki', 'footer.whats_new'],
+  ['/saunat',            '/en/saunas',          'footer.saunas'],
+  ['/kirpputorit',       '/en/flea-markets',    'footer.flea_markets'],
+  ['/jamit',             '/en/jam-sessions',    'footer.jams'],
+  ['/ilmaiset-museot',   '/en/free-museums',    'footer.free_museums'],
+  ['/terassit',          '/en/terraces',        'footer.terraces'],
+  ['/yokerhot',          '/en/nightclubs',      'footer.nightclubs'],
+  ['/pubivisat',         '/en/pub-quizzes',     'footer.pub_quizzes'],
+]
+
+/** ETUSIVUN LINKKIOSIO (24.12.2026). Etusivu on sivuston vahvin sivu, mutta
+ *  siltä lähti Googlelle vain kuusi sisäistä linkkiä (laskeutumissivuilta
+ *  25–36). Keikkapaikkojen ohjelmasivuihin (30) ja kaupunginosasivuihin (14)
+ *  ei osoittanut etusivulta eikä päälaskeutumissivuilta yksikään linkki: ne
+ *  linkittivät vain toisiinsa (mitattu tuotannosta 24.12.2026).
+ *
+ *  SULJETTU <details>, koska omistajan linjaus on, ettei sovelluksen alaosassa
+ *  ole valikkoa: kävijä näkee yhden hillityn rivin, ja linkit ovat silti
+ *  HTML:ssä hakukoneelle (sama ratkaisu kuin laskeutumissivujen listoissa,
+ *  11.12.2026). Englanninkielisellä etusivulla vain oppaat, koska muilla
+ *  sivuilla ei ole englanninkielistä vastinetta (ks. alla '/en'). */
+function KaikkiSivut() {
+  const { t, lang } = useLanguage()
+  const en = lang === 'en'
+  const linkki = 'inline-block py-1 underline decoration-white/15 underline-offset-2 hover:text-white/60 transition-colors'
+  const ryhma = (otsikko: string, linkit: { href: string; teksti: string }[]) => (
+    <nav aria-label={otsikko}>
+      <p className="text-white/45 font-semibold mb-1">{otsikko}</p>
+      <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
+        {linkit.map((l) => (
+          <li key={l.href}><Link href={l.href} className={linkki}>{l.teksti}</Link></li>
+        ))}
+      </ul>
+    </nav>
+  )
+  return (
+    <details className="group mt-2 text-white/30 text-xs">
+      <summary className="inline-flex items-center gap-1.5 py-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:text-white/60 transition-colors">
+        <span className="underline decoration-white/15 underline-offset-2">{t('footer.all_pages')}</span>
+        <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="transition-transform group-open:rotate-180">
+          <path d="M2 3.5 5 6.5 8 3.5" />
+        </svg>
+      </summary>
+      <div className="mt-2 space-y-4">
+        {!en && ryhma(t('footer.categories'), VIBES.map((v) => ({
+          href: `/tapahtumat/${v.id}`,
+          teksti: t(FOOTER_TKEY[v.id] ?? (v.tKey as TranslationKey)),
+        })))}
+        {ryhma(t('discover.guides'), OPPAAT.map(([fi, enOsoite, avain]) => ({ href: en ? enOsoite : fi, teksti: t(avain) })))}
+        {!en && ryhma(t('footer.venues'), VENUE_PAGES.map((v) => ({ href: `/ohjelma/${v.slug}`, teksti: v.name })))}
+        {!en && ryhma(t('discover.neighborhoods'), NEIGHBORHOODS.map((n) => ({ href: `/tapahtumat/${n.id}`, teksti: n.name })))}
+      </div>
+    </details>
+  )
 }
 
 export default function Footer() {
@@ -78,6 +137,7 @@ export default function Footer() {
               {t('footer.events_free')}
             </Link>
           </p>
+          <KaikkiSivut />
         </div>
       </footer>
     )

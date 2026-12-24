@@ -24,10 +24,22 @@ export const dynamic = 'force-dynamic'
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 const LE_BASE = 'https://api.hel.fi/linkedevents/v1'
 
-// Montako päivää eteenpäin sivukartalle kerätään tapahtumasivuja. Sivukartta
-// uudistuu tunnin välein, joten kahdeksannen päivän tapahtumat tulevat mukaan
-// itsestään huomenna — ikkunan pituus ei ratkaise kattavuutta, tuoreus ratkaisee.
-const SITEMAP_DAYS = 7
+// Montako päivää eteenpäin sivukartalle kerätään tapahtumasivuja.
+//
+// 7 → 21 päivää 24.12.2026. Aiempi perustelu ("ikkunan pituus ei ratkaise
+// kattavuutta, tuoreus ratkaisee") piti paikkansa kattavuudesta, mutta ei
+// AJOITUKSESTA: tapahtumasivu tuli kartalle vasta viikkoa ennen tapahtumaa,
+// vaikka sitä haetaan nimellä jo viikkoja aiemmin (keikat, joulukonsertit).
+// Googlen robotti haki mitatusti 7–25 tapahtumasivua päivässä (15.–22.12.2026),
+// joten viikossa se ei ehdi kuin osaan. Kolme viikkoa antaa jokaiselle sivulle
+// kolminkertaisen ajan tulla haetuksi ennen kuin tapahtuma on ohi.
+// Mitattu 24.12.2026: 7 pv = 177 osoitetta, 21 pv = 825 (jouluviikko, hiljainen).
+const SITEMAP_DAYS = 21
+// LinkedEvents-kyselyt lähtevät seitsemän päivän erissä, eli samalla
+// kuormalla kuin ennen: kolme erää peräkkäin (mitattu yhteensä ~7 s). Kartan
+// hakee robotti, jolle sekunnit eivät merkitse; kalenterin rajapinnalle 21
+// yhtäaikaista kyselyä joka pyynnöllä merkitsisi.
+const SITEMAP_ERA = 7
 
 async function fetchUpcomingLinkedEventIds(): Promise<string[]> {
   // PÄIVÄPALASTELU. Aiemmin tämä pyysi yhtä sivua page_size=200 ilman
@@ -61,38 +73,41 @@ async function fetchUpcomingLinkedEventIds(): Promise<string[]> {
     new Date(anchor + i * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
   )
 
-  const perDay = await Promise.all(
-    days.map(async (day) => {
-      try {
-        const url = `${LE_BASE}/event/?${new URLSearchParams({
-          start: day,
-          end: day,
-          language: 'fi',
-          division: 'helsinki',
-          page: '1',
-          page_size: String(LE_MAX_PAGE_SIZE),
-          sort: '-start_time',
-          format: 'json',
-        })}`
-        const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(8000) })
-        if (!res.ok) return []
-        const data = (await res.json()) as { data?: { id: string; start_time?: string; event_status?: string }[] }
-        // Vain sinä päivänä ALKAVAT — käynnissä olevat vanhat rivit pois.
-        // Peruttuja/lykättyjä ei indeksoida (sama sääntö kuin events-reitissä).
-        return (data.data ?? [])
-          .filter((e) => e.start_time?.slice(0, 10) === day)
-          // Jo alkanut tapahtuma on /e/-sivulla noindex (jaettu-sivu: isPast =
-          // alkamisaika ohitettu). Kartalla se olisi Googlelle ristiriita:
-          // "indeksoi tämä" ja sivulla "älä indeksoi".
-          .filter((e) => new Date(e.start_time ?? 0).getTime() > nyt)
-          .filter((e) => e.event_status !== 'EventCancelled' && e.event_status !== 'EventPostponed')
-          .map((e) => e.id)
-          .filter(Boolean)
-      } catch {
-        return []
-      }
-    }),
-  )
+  const haePaiva = async (day: string): Promise<string[]> => {
+    try {
+      const url = `${LE_BASE}/event/?${new URLSearchParams({
+        start: day,
+        end: day,
+        language: 'fi',
+        division: 'helsinki',
+        page: '1',
+        page_size: String(LE_MAX_PAGE_SIZE),
+        sort: '-start_time',
+        format: 'json',
+      })}`
+      const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(8000) })
+      if (!res.ok) return []
+      const data = (await res.json()) as { data?: { id: string; start_time?: string; event_status?: string }[] }
+      // Vain sinä päivänä ALKAVAT — käynnissä olevat vanhat rivit pois.
+      // Peruttuja/lykättyjä ei indeksoida (sama sääntö kuin events-reitissä).
+      return (data.data ?? [])
+        .filter((e) => e.start_time?.slice(0, 10) === day)
+        // Jo alkanut tapahtuma on /e/-sivulla noindex (jaettu-sivu: isPast =
+        // alkamisaika ohitettu). Kartalla se olisi Googlelle ristiriita:
+        // "indeksoi tämä" ja sivulla "älä indeksoi".
+        .filter((e) => new Date(e.start_time ?? 0).getTime() > nyt)
+        .filter((e) => e.event_status !== 'EventCancelled' && e.event_status !== 'EventPostponed')
+        .map((e) => e.id)
+        .filter(Boolean)
+    } catch {
+      return []
+    }
+  }
+
+  const perDay: string[][] = []
+  for (let i = 0; i < days.length; i += SITEMAP_ERA) {
+    perDay.push(...(await Promise.all(days.slice(i, i + SITEMAP_ERA).map(haePaiva))))
+  }
 
   return [...new Set(perDay.flat())]
 }
@@ -109,7 +124,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     } catch { /* jatketaan staattisella listalla */ }
   }
 
-  // Linked Events -tapahtumat seuraavalle 30 päivälle (vain Helsinki)
+  // Linked Events -tapahtumat seuraaville SITEMAP_DAYS päivälle (vain Helsinki)
   const linkedEventIds = await fetchUpcomingLinkedEventIds()
 
   return [
