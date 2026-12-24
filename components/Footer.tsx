@@ -47,9 +47,43 @@ const OPPAAT: [string, string, TranslationKey][] = [
  *  HTML:ssä hakukoneelle (sama ratkaisu kuin laskeutumissivujen listoissa,
  *  11.12.2026). Englanninkielisellä etusivulla vain oppaat, koska muilla
  *  sivuilla ei ole englanninkielistä vastinetta (ks. alla '/en'). */
-function KaikkiSivut() {
+function KaikkiSivut({ taysi = false }: { taysi?: boolean }) {
   const { t, lang } = useLanguage()
   const en = lang === 'en'
+  // LASKEUTUMISSIVUT (24.12.2026, omistajan valinta "vaihtoehto 2"): täydessä
+  // alatunnisteessa kategoriat ja oppaat ovat jo näkyvissä, joten suljetun
+  // rivin takana ovat vain ne kaksi ryhmää, jotka puuttuivat: keikkapaikkojen
+  // ohjelmasivut ja kaupunginosat. Näkyvinä sarakkeina 44 linkkiä olisi
+  // pidentänyt jokaisen laskeutumissivun loppua. Englanninkielisillä sivuilla
+  // ei näytetä: kohdesivuilla ei ole englanninkielistä versiota.
+  if (taysi) {
+    if (en) return null
+    const l = 'inline-block py-1 hover:text-white transition-colors'
+    const r = (otsikko: string, linkit: { href: string; teksti: string }[]) => (
+      <nav aria-label={otsikko}>
+        <p className="font-semibold text-white/80 mb-1.5">{otsikko}</p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-white/50">
+          {linkit.map((x) => (
+            <li key={x.href}><Link href={x.href} className={l}>{x.teksti}</Link></li>
+          ))}
+        </ul>
+      </nav>
+    )
+    return (
+      <details className="group mt-8 text-sm">
+        <summary className="inline-flex items-center gap-1.5 py-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden font-semibold text-white/80 hover:text-white transition-colors">
+          {t('footer.more_pages')}
+          <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="transition-transform group-open:rotate-180">
+            <path d="M2 3.5 5 6.5 8 3.5" />
+          </svg>
+        </summary>
+        <div className="mt-3 space-y-5">
+          {r(t('footer.venues'), VENUE_PAGES.map((v) => ({ href: `/ohjelma/${v.slug}`, teksti: v.name })))}
+          {r(t('discover.neighborhoods'), NEIGHBORHOODS.map((n) => ({ href: `/tapahtumat/${n.id}`, teksti: n.name })))}
+        </div>
+      </details>
+    )
+  }
   const linkki = 'inline-block py-1 underline decoration-white/15 underline-offset-2 hover:text-white/60 transition-colors'
   const ryhma = (otsikko: string, linkit: { href: string; teksti: string }[]) => (
     <nav aria-label={otsikko}>
@@ -184,6 +218,8 @@ export default function Footer() {
           </nav>
 
         </div>
+
+        <KaikkiSivut taysi />
 
         <p className="text-white/30 text-xs mt-10 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>© {new Date().getFullYear()} Mitä tänään</span>
