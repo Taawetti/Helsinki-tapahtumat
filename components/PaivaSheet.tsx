@@ -12,6 +12,11 @@
 // siistinä ("se joka haluaa tällä tavalla etsiä löytää sen"); etusivun oma
 // kytkin hylättiin. Tunnit ovat yhden rivin takana (ks. Kellonaika alla).
 // Säännöt: lib/syote rakennaSeuraavaksi.
+//
+// KOKO KUUKAUSI (omistaja 28.12.2026: "en saa valittua ... esim tammikuuta
+// kokonaan ... vain yksi päivä kerrallaan"). Pikavalinnoissa on tämä ja
+// seuraava kuukausi, ja kalenterin alla nappi, joka valitsee sen kuukauden,
+// jota kalenteri näyttää. Säännöt: lib/kuukausivalinta.
 
 import { useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -20,11 +25,8 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import type { DateFilter } from '@/lib/types'
 import type { AlkaenKlo } from '@/lib/syote'
 import { helsinkiToday } from '@/lib/helsinki-time'
+import { KUUKAUDET, kuukausiVali, pikaKuukaudet, valittuKuukausi } from '@/lib/kuukausivalinta'
 
-const KUUKAUDET = {
-  fi: ['Tammikuu', 'Helmikuu', 'Maaliskuu', 'Huhtikuu', 'Toukokuu', 'Kesäkuu', 'Heinäkuu', 'Elokuu', 'Syyskuu', 'Lokakuu', 'Marraskuu', 'Joulukuu'],
-  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-}
 const PAIVAT = { fi: ['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su'], en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] }
 
 interface Props {
@@ -32,8 +34,12 @@ interface Props {
   onClose: () => void
   dateFilter: DateFilter
   customDate: string
+  /** Aikavälin loppu, kun valittuna on kokonainen kuukausi. */
+  customDateEnd?: string
   onPika: (d: DateFilter) => void
   onPaiva: (iso: string) => void
+  /** Kokonainen kuukausi (tai käynnissä olevan loppuosa) aikavälinä. */
+  onKuukausi?: (alku: string, loppu: string) => void
   /** Valittu kellonaika; null = koko päivä. */
   alkaen: AlkaenKlo | null
   /** Valittavat tasatunnit; null = näkymässä on monta päivää, kellonaikaa ei kysytä. */
@@ -43,8 +49,12 @@ interface Props {
   onAlkaen: (klo: AlkaenKlo | null) => void
 }
 
-export default function PaivaSheet({ open, onClose, dateFilter, customDate, onPika, onPaiva, alkaen, tunnit, naytaNyt, onAlkaen }: Props) {
+export default function PaivaSheet({ open, onClose, dateFilter, customDate, customDateEnd = '', onPika, onPaiva, onKuukausi, alkaen, tunnit, naytaNyt, onAlkaen }: Props) {
   const { t, lang } = useLanguage()
+  const kieli = lang === 'en' ? 'en' : 'fi'
+  const valinta = (on: boolean) => on
+    ? { background: 'var(--valittu)', color: 'var(--valittu-teksti)', border: 'var(--valittu-kehys)' }
+    : { background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }
   const pikat: { d: DateFilter; label: string }[] = [
     { d: 'today', label: t('date.today') },
     { d: 'tonight', label: '🌙 ' + t('date.tonight_short') },
@@ -69,13 +79,35 @@ export default function PaivaSheet({ open, onClose, dateFilter, customDate, onPi
             )
           })}
         </div>
+        {/* Kuukaudet lasketaan tämän päivän mukaan: piirretään vasta avattaessa. */}
+        {open && onKuukausi && (() => {
+          const tanaan = helsinkiToday()
+          const valittu = valittuKuukausi(customDate, customDateEnd, tanaan)
+          const kuut = pikaKuukaudet(tanaan)
+          return (
+            <div className={`grid gap-2.5 mt-2.5 ${kuut.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {kuut.map(({ y, m }) => {
+                const vali = kuukausiVali(y, m, tanaan)
+                if (!vali) return null
+                const on = !!valittu && valittu.y === y && valittu.m === m
+                return (
+                  <button key={`${y}-${m}`} type="button" onClick={() => onKuukausi(vali.alku, vali.loppu)} aria-pressed={on}
+                    className="h-[54px] rounded-2xl text-[17px] font-extrabold text-white" style={valinta(on)}>
+                    🗓️ {KUUKAUDET[kieli][m]}
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })()}
         {/* Tunnit lasketaan selaimen kellosta: piirretään vasta avattaessa.
             Oma komponentti, jotta rivi on joka avauksella kiinni. */}
         {open && tunnit && <Kellonaika alkaen={alkaen} tunnit={tunnit} naytaNyt={naytaNyt} onAlkaen={onAlkaen} />}
         <p className="mt-5 mb-2 text-[15px] font-bold" style={{ color: 'rgba(255,255,255,.62)' }}>{t('feed.pick_date')}</p>
         {/* Kalenteri piirretään vasta avattaessa: se lukee tämän päivän
             selaimen kellosta, eikä sen kuulu olla palvelimen HTML:ssä. */}
-        {open && <Kalenteri lang={lang === 'en' ? 'en' : 'fi'} valittu={customDate} onValitse={onPaiva} />}
+        {open && <Kalenteri lang={kieli} valittu={customDateEnd && customDateEnd !== customDate ? '' : customDate} onValitse={onPaiva}
+          onKuukausi={onKuukausi} kuukausiTeksti={t('feed.whole_month')} />}
       </div>
     </BottomSheet>
   )
@@ -132,7 +164,13 @@ function Kellonaika({ alkaen, tunnit, naytaNyt, onAlkaen }: Pick<Props, 'alkaen'
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 
-export function Kalenteri({ lang, valittu, onValitse }: { lang: 'fi' | 'en'; valittu: string; onValitse: (iso: string) => void }) {
+export function Kalenteri({ lang, valittu, onValitse, onKuukausi, kuukausiTeksti }: {
+  lang: 'fi' | 'en'; valittu: string; onValitse: (iso: string) => void
+  /** Annettuna kalenterin alle tulee nappi, joka valitsee näkyvän kuukauden kokonaan. */
+  onKuukausi?: (alku: string, loppu: string) => void
+  /** Napin teksti, {kk} = kuukauden nimi pienellä. */
+  kuukausiTeksti?: string
+}) {
   const tanaan = helsinkiToday()
   const [nakyma, setNakyma] = useState(() => {
     const [y, m] = (valittu || tanaan).split('-').map(Number)
@@ -147,6 +185,7 @@ export function Kalenteri({ lang, valittu, onValitse }: { lang: 'fi' | 'en'; val
   const [ty, tm] = tanaan.split('-').map(Number)
   const voiTaakse = y > ty || (y === ty && m > tm - 1)
   const siirra = (d: number) => setNakyma(({ y, m }) => { const k = m + d; return { y: y + Math.floor(k / 12), m: ((k % 12) + 12) % 12 } })
+  const kokoKuu = onKuukausi ? kuukausiVali(y, m, tanaan) : null
 
   return (
     <div className="rounded-2xl p-3" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' }}>
@@ -175,6 +214,13 @@ export function Kalenteri({ lang, valittu, onValitse }: { lang: 'fi' | 'en'; val
           )
         })}
       </div>
+      {onKuukausi && kokoKuu && (
+        <button type="button" onClick={() => onKuukausi(kokoKuu.alku, kokoKuu.loppu)}
+          className="mt-2 w-full h-12 rounded-2xl text-[16px] font-extrabold text-white"
+          style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)' }}>
+          {(kuukausiTeksti ?? '{kk}').replace('{kk}', KUUKAUDET[lang][m].toLowerCase())} →
+        </button>
+      )}
     </div>
   )
 }

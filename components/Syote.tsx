@@ -173,7 +173,10 @@ function KoosteKortti({ kooste, onAvaa, naytaPaiva }: { kooste: SyoteKooste; onA
   const { t, lang } = useLanguage()
   const n = kooste.tapahtumat.length
   const otsikko = t(KOOSTEEN_OTSIKKO[kooste.id]).replace('{n}', String(n))
-  const kuvat = kooste.tapahtumat.map((e) => httpsKuva(e.image)).filter((u): u is string => !!u).slice(0, 4)
+  // Neljä ERI kuvaa: sama kuva monella tapahtumalla (esim. monipäiväinen
+  // tapahtuma päivittäin) piirtyi ruudukkoon neljästi ja rikkoi Reactin
+  // avaimet (kuukausinäkymässä 28.12.2026). Alle neljällä kuvalla näytetään merkki.
+  const kuvat = [...new Set(kooste.tapahtumat.map((e) => httpsKuva(e.image)).filter((u): u is string => !!u))].slice(0, 4)
   const paikat = [...new Set(kooste.tapahtumat.map((e) => e.location?.name).filter((p): p is string => !!p))]
   const ajat = kooste.tapahtumat.filter((e) => !e.startTimeApprox && !tuntematonAika(e.startTime)).map((e) => e.startTime).sort()
   const etu = t('feed.time_prefix')

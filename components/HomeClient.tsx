@@ -18,6 +18,7 @@ import { ALUEET, etsiAlue } from '@/lib/alueet'
 import { lajivalikonLaatat, type Laatta } from '@/lib/lajivalikko'
 import MuseoOsio from '@/components/MuseoOsio'
 import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt, paivaOtsikkoPitka } from '@/lib/helsinki-time'
+import { KUUKAUDET, valittuKuukausi, valuuEdelliseltaIllalta } from '@/lib/kuukausivalinta'
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
 import { track } from '@/lib/track'
@@ -718,7 +719,7 @@ export default function HomeClient({
   // initialSearchSeed (ks. siemennetyt alla).
   const alkuSiemen = !initialSearch && alkuData && alkuData.events.length > 0 ? { events: alkuData.events, total: alkuData.total } : null
 
-  const { events: rawEvents, loading, fetchingFull, osittainen, error, hasMore, total, generatedAt, sources, loadMore, lataaLoputSivut } = useEvents({
+  const { events: rawEvents, loading, fetchingFull, osittainen: osittainenHaku, error, hasMore, total, generatedAt, sources, loadMore, lataaLoputSivut } = useEvents({
     // Idea-näkymä on aina "tänään" — ei riipu Discoverin päivävalinnasta (muuten
     // esim. "Huomenna" tyhjentäisi Idea-deckin tapahtumat). Ei muuta tallennettua
     // dateFilteriä, joten Discoveriin palatessa käyttäjän valinta säilyy.
@@ -748,6 +749,23 @@ export default function HomeClient({
   // Haku kesken: ensimmäinen sivu lataa tai sivut 2…N ovat vielä tulossa.
   // Tyhjä tila odottaa tätä (ks. EmptyState alempana).
   const hakuKesken = hakuIkkuna && !error && (loading || fetchingFull || hasMore)
+  // Syötteen aikaväli (päivävalikon kuukausinappi): kaikki sivut ladataan, ja
+  // näkymä on osittainen, kunnes ne ovat tulleet (ks. effekti alempana).
+  const syotteenVali = syote && dateFilter === 'range' && !hakuIkkuna && mode !== 'map' && mode !== 'idea'
+  const osittainen = osittainenHaku || (syotteenVali && !error && (hasMore || fetchingFull))
+  // Kuukauden poiminnat tehdään koko kuukaudesta. Jos ensimmäiset 10 päivää
+  // näytettäisiin heti, kärkikortit vaihtuisivat pari sekuntia myöhemmin, kun
+  // loput sivut saapuvat (mitattu: ensimmäinen kortti 8.1. → 23.1.). Siksi
+  // odotetaan koko dataa enintään 3 s luurankona; sen jälkeen näytetään se,
+  // mitä on (kylmä palvelin voi rakentaa sivuja 6–16 s).
+  const valiAvain = syotteenVali ? `${customDate}|${customDateEnd}` : ''
+  const [valiOdotettu, setValiOdotettu] = useState('')
+  useEffect(() => {
+    if (!valiAvain) return
+    const ajastin = setTimeout(() => setValiOdotettu(valiAvain), 3000)
+    return () => clearTimeout(ajastin)
+  }, [valiAvain])
+  const valiOdottaa = syotteenVali && osittainen && valiOdotettu !== valiAvain
   // OHJELMASIVUN SIEMEN (initialSearchSeed): paikan palvelimella haettu
   // lista täydentää hakutuloksia kunnes haku on valmis. Yhdistetään id:llä,
   // joten jo saapuneet samat rivit eivät tuplaannu; haun valmistuttua siemen
@@ -1113,8 +1131,12 @@ export default function HomeClient({
     if (!nowTs) return events
     // Sääntö on lib/tulevat: palvelimen siemen (lib/ensiruudun-siemen)
     // karsii samalla funktiolla, jotta nostot eivät vaihdu hydraatiossa.
-    return events.filter((e) => onTulossa(e, nowTs))
-  }, [events, nowTs])
+    const tulossa = events.filter((e) => onTulossa(e, nowTs))
+    // Tulevan kuukauden lista (päivävalikon kuukausinappi): edellisen illan
+    // aamuyöhön jatkuvat bileet pois, ks. lib/kuukausivalinta.
+    const tulevaKuu = customDate > helsinkiToday() && !!customDateEnd && !!valittuKuukausi(customDate, customDateEnd, helsinkiToday())
+    return tulevaKuu ? tulossa.filter((e) => !valuuEdelliseltaIllalta(e.startTime, e.endTime, customDate)) : tulossa
+  }, [events, nowTs, customDate, customDateEnd])
 
 // Vibe-based client filter on top of API results
   // Sääntö on lib/nakyman-suodatus: palvelimen siemen (lib/ensiruudun-siemen)
@@ -1174,6 +1196,18 @@ export default function HomeClient({
     observer.observe(el)
     return () => observer.disconnect()
   }, [hasMore, loading, fetchingFull, loadMore, nayttoRaja, discoverEvents.length])
+
+  // KOKO AIKAVÄLI SYÖTTEESEEN (28.12.2026). Päivävalikon kuukausinappi valitsee
+  // jopa 31 päivän välin, ja palvelin jakaa sen 10 päivän sivuihin. Syötteen
+  // alla ei ole sentineliä, joten ilman tätä tammikuun näkymässä olivat vain
+  // 1.–10.1. tapahtumat ja poiminnat tehtiin niistä (mitattu: 470 tapahtumaa
+  // noin 1 900:sta, viimeinen kortti 3.1.). Loput sivut haetaan rinnakkain kuten
+  // hakuikkunassa; sinä aikana näkymä on osittainen (ei lukumäärää, ei
+  // koosteita, ei "Näytä kaikki" -nappia), ks. osittainen yllä.
+  useEffect(() => {
+    if (!syotteenVali || !hasMore || loading || fetchingFull || error) return
+    lataaLoputSivut()
+  }, [syotteenVali, hasMore, loading, fetchingFull, error, lataaLoputSivut])
 
   // HAKU LATAA KAIKKI SIVUT ITSE (omistaja 4.11.2026). Sentinel elää vain
   // tuloslistan alla, joten kun 90 pv haun ensimmäisellä sivulla (10 pv) ei
@@ -1471,8 +1505,12 @@ export default function HomeClient({
   // otsikkolohkon ainoa puhelimella näkyvä osa.
   const poistoIlmoitusNakyy = !!poistunutTapahtuma && !poistoIlmoitusSuljettu && (poistunutTapahtuma.nimi ? haku.trim() === alkuHaku : !hakuIkkuna)
   // Syöte-etusivun päivänapin teksti: valinta näkyy napissa itsessään.
+  // Kokonainen kuukausi (päivävalikon kuukausinapit): nimi päivämäärävälin tilalle.
+  const kuukausiValittu = customDate && customDateEnd ? valittuKuukausi(customDate, customDateEnd, helsinkiToday()) : null
+  const kuukaudenNimi = kuukausiValittu ? KUUKAUDET[lang === 'en' ? 'en' : 'fi'][kuukausiValittu.m] : null
   const paivaNappi = (() => {
     const fmt = (d: string) => { const p = d.split('-'); return `${parseInt(p[2], 10)}.${parseInt(p[1], 10)}.` }
+    if (kuukaudenNimi) return kuukaudenNimi
     if (customDate) return customDateEnd && customDateEnd !== customDate ? `${fmt(customDate)}–${fmt(customDateEnd)}` : fmt(customDate)
     if (dateFilter === 'tonight') return t('date.tonight_short')
     if (dateFilter === 'tomorrow') return t('date.tomorrow')
@@ -1486,6 +1524,8 @@ export default function HomeClient({
     if (dateFilter === 'tomorrow') return t('discover.picks_tomorrow')
     if (dateFilter === 'weekend') return t('discover.picks_weekend')
     if (dateFilter === 'week') return t('discover.picks_week')
+    // "Tammikuun parhaat poiminnat": suomessa genetiivi (kaikki päättyvät -kuu).
+    if (kuukaudenNimi) return `${lang === 'en' ? kuukaudenNimi : kuukaudenNimi + 'n'} ${t('discover.picks_suffix')}`
     if (customDate) {
       const fmt = (d: string) => { const p = d.split('-'); return `${parseInt(p[2], 10)}.${parseInt(p[1], 10)}.` }
       const range = customDateEnd && customDateEnd !== customDate ? `${fmt(customDate)}–${fmt(customDateEnd)}` : fmt(customDate)
@@ -2279,7 +2319,7 @@ export default function HomeClient({
                       </div>
                     )
                   })()}
-                  {loading || (syoteOdottaaKokoDataa && osittainen) ? (
+                  {loading || (syoteOdottaaKokoDataa && osittainen) || valiOdottaa ? (
                     <div aria-hidden className="pt-3">
                       {[0, 1].map((i) => (
                         <div key={i} className="pb-7">
@@ -2841,7 +2881,8 @@ export default function HomeClient({
         ) : undefined}
       />
       {syote && (
-        <PaivaSheet open={paivaSheet} onClose={() => setPaivaSheet(false)} dateFilter={dateFilter} customDate={customDate}
+        <PaivaSheet open={paivaSheet} onClose={() => setPaivaSheet(false)} dateFilter={dateFilter} customDate={customDate} customDateEnd={customDateEnd}
+          onKuukausi={(alku, loppu) => { handleRangeChange(alku, loppu); setPaivaSheet(false); window.scrollTo(0, 0) }}
           alkaen={alkaenKlo} tunnit={alkaenTunnit} naytaNyt={tamaPaiva} onAlkaen={valitseAlkaen}
           onPika={(d) => { setDateFilter(d); setCustomDate(''); setCustomDateEnd(''); setPaivaSheet(false); window.scrollTo(0, 0) }}
           onPaiva={(pv) => { setCustomDate(pv); setCustomDateEnd(''); setDateFilter('custom'); setPaivaSheet(false); window.scrollTo(0, 0) }} />

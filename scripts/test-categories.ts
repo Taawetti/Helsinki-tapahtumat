@@ -120,6 +120,7 @@ import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtu
 import { kirjattavaAsennusPinta, asennusMuoto, alustaTunnisteesta, playLinkkiSallittu, PLAY_URL, kehotteenAika, onPalaava, SELAUS_UUSI_PX, SELAUS_PALAAVA_PX } from '../lib/install'
 import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
+import { kuukausiVali, valittuKuukausi, pikaKuukaudet, kuukaudenPituus, valuuEdelliseltaIllalta } from '../lib/kuukausivalinta'
 import { ohjelmatyyppi } from '../lib/event-classify'
 import { getEventVibes } from '../lib/event-classify'
 import { onRobotti } from '../lib/bot'
@@ -5235,6 +5236,31 @@ for (const c of kwChecks) {
       ok: !kehotteenAika({ palaava: true, selattuPx: 9000, tapahtumaAvattu: false, korttiAuki: true }) },
     { name: 'kehote: palaava = ensimmäinen käynti oli eri päivänä; sama päivä tai ei talletusta = uusi',
       ok: onPalaava('2026-12-27', '2026-12-28') && !onPalaava('2026-12-28', '2026-12-28') && !onPalaava(null, '2026-12-28') },
+    // Kokonaisen kuukauden valinta päivävalikosta (omistaja 28.12.2026).
+    { name: 'kuukausi: tuleva kuukausi on ensimmäisestä viimeiseen päivään',
+      ok: JSON.stringify(kuukausiVali(2027, 0, '2026-12-28')) === JSON.stringify({ alku: '2027-01-01', loppu: '2027-01-31' }) },
+    { name: 'kuukausi: käynnissä oleva kuukausi alkaa tästä päivästä, mennyt kuukausi ei ole valittavissa',
+      ok: JSON.stringify(kuukausiVali(2026, 11, '2026-12-28')) === JSON.stringify({ alku: '2026-12-28', loppu: '2026-12-31' })
+        && kuukausiVali(2026, 10, '2026-12-28') === null },
+    { name: 'kuukausi: helmikuun pituus karkausvuonna ja tavallisena vuonna',
+      ok: kuukaudenPituus(2028, 1) === 29 && kuukaudenPituus(2027, 1) === 28 && kuukausiVali(2027, 1, '2026-12-28')?.loppu === '2027-02-28' },
+    { name: 'kuukausi: valittu väli tunnistetaan kuukaudeksi, muu väli ja yksi päivä eivät',
+      ok: JSON.stringify(valittuKuukausi('2027-01-01', '2027-01-31', '2026-12-28')) === JSON.stringify({ y: 2027, m: 0 })
+        && JSON.stringify(valittuKuukausi('2026-12-28', '2026-12-31', '2026-12-28')) === JSON.stringify({ y: 2026, m: 11 })
+        && valittuKuukausi('2027-01-02', '2027-01-31', '2026-12-28') === null
+        && valittuKuukausi('2027-01-01', '2027-01-30', '2026-12-28') === null
+        && valittuKuukausi('2027-01-05', '2027-01-05', '2026-12-28') === null
+        && valittuKuukausi('', '', '2026-12-28') === null },
+    { name: 'kuukausi: pikavalinnoissa tämä ja seuraava kuukausi, vuodenvaihde mukana; kuun viimeisenä päivänä vain seuraava',
+      ok: JSON.stringify(pikaKuukaudet('2026-12-28')) === JSON.stringify([{ y: 2026, m: 11 }, { y: 2027, m: 0 }])
+        && JSON.stringify(pikaKuukaudet('2027-01-15')) === JSON.stringify([{ y: 2027, m: 0 }, { y: 2027, m: 1 }])
+        && JSON.stringify(pikaKuukaudet('2026-12-31')) === JSON.stringify([{ y: 2027, m: 0 }]) },
+    { name: 'kuukausi: uudenvuodenaaton bileet (23–04) eivät kuulu tammikuun listaan',
+      ok: valuuEdelliseltaIllalta('2026-12-31T21:00:00Z', '2027-01-01T02:00:00Z', '2027-01-01') === true },
+    { name: 'kuukausi: 1.1. alkava tapahtuma ja aamun yli jatkuva pitkä tapahtuma jäävät listaan',
+      ok: valuuEdelliseltaIllalta('2027-01-01T10:00:00Z', '2027-01-01T12:00:00Z', '2027-01-01') === false
+        && valuuEdelliseltaIllalta('2026-12-31T08:00:00Z', '2027-01-01T20:00:00Z', '2027-01-01') === false
+        && valuuEdelliseltaIllalta('2026-12-31T21:00:00Z', null, '2027-01-01') === false },
     // Paluupino (hooks/useTaaksepain): kerroksen merkintä peruutetaan vain
     // kun se on looginen kärki JA sivu on sama kuin avattaessa. Tämä on se
     // vika jossa ⋯-valikon /lataa-siirtymä katosi back():n alle.
