@@ -177,7 +177,7 @@ import { helsinkiDateOf as hkiPaiva } from '../lib/helsinki-time'
 import { onTulossa } from '../lib/tulevat'
 import { kideKategoriat, kideOnBileet } from '../lib/kide-luokat'
 import { onEstettyPaikka } from '../lib/venue-blocklist'
-import { haeKahdessaVaiheessa, tapahtumaHakuParams, ESILADATTAVAT, lammitettavatParams, sivumaara, SIVUN_PAIVAT } from '../lib/events-fetch'
+import { haeKahdessaVaiheessa, tapahtumaHakuParams, ESILADATTAVAT, lammitettavatParams, kuukausisivujenParams, sivumaara, SIVUN_PAIVAT } from '../lib/events-fetch'
 import { kevennaKartalle, taydennaKevyt } from '../lib/tapahtumat-kevyt'
 import { osuuPaivaan, viikonlopunPaivat, paivaPlus } from '../lib/map-date-filter'
 import { venueKey, acceptSite } from '../scripts/fetch-venue-sites'
@@ -5325,7 +5325,7 @@ odotettavat.push((async () => {
       ok: (() => {
         const l = lammitettavatParams()
         const avaimet = l.map((x) => x.params.toString())
-        const paiva = l.filter((x) => x.filter !== 'search')
+        const paiva = l.filter((x) => x.filter !== 'search' && x.filter !== 'range')
         const haku = l.filter((x) => x.filter === 'search')
         const { start, end } = getDateRange('search')
         return paiva.length === 6 && new Set(avaimet).size === l.length
@@ -5337,6 +5337,20 @@ odotettavat.push((async () => {
           && haku.map((x) => x.params.get('page')).join(',') === haku.map((_, i) => String(i + 1)).join(',')
           && haku.every((x) => x.params.toString() === tapahtumaHakuParams({ dateFilter: 'search', page: Number(x.params.get('page')), municipality: 'helsinki' }).toString())
       })() },
+    // Päivävalikon kuukaudet (28.12.2026): samat osoitteet kuin selaimen pyyntö.
+    { name: 'lämmitys: tämän ja seuraavan kuukauden kaikki sivut, avaimet = kuukausinapin haun avaimet',
+      ok: (() => {
+        const k = kuukausisivujenParams('helsinki', '2026-12-28')
+        const avaimet = k.map((x) => x.params.toString())
+        const tammi = (p: number) => tapahtumaHakuParams({ dateFilter: 'range', customDate: '2027-01-01', customDateEnd: '2027-01-31', page: p, municipality: 'helsinki' }).toString()
+        return k.length === 5 && k.every((x) => x.filter === 'range') && new Set(avaimet).size === 5
+          && avaimet[0] === tapahtumaHakuParams({ dateFilter: 'range', customDate: '2026-12-28', customDateEnd: '2026-12-31', page: 1, municipality: 'helsinki' }).toString()
+          && [1, 2, 3, 4].every((p) => avaimet.includes(tammi(p)))
+          && avaimet[1].startsWith('start=2027-01-01&end=2027-01-31&page=1&municipality=helsinki')
+      })() },
+    { name: 'lämmitys: kuukausisivut ovat mukana vain hakusivujen kierroksella; kuun viimeisenä päivänä vain seuraava kuukausi',
+      ok: lammitettavatParams().some((x) => x.filter === 'range') && !lammitettavatParams('helsinki', { hakusivut: false }).some((x) => x.filter === 'range')
+        && kuukausisivujenParams('helsinki', '2026-12-31').every((x) => x.params.get('start') === '2027-01-01') && kuukausisivujenParams('helsinki', '2026-12-31').length === 4 },
     { name: 'lämmitys ilman hakusivuja (joka kolmas kierros ohittaa ne): vain 6 päiväikkunaa', ok: lammitettavatParams('helsinki', { hakusivut: false }).length === 6 && lammitettavatParams('helsinki', { hakusivut: false }).every((x) => x.filter !== 'search') },
     { name: 'sivumaara: 91 pv → 10 sivua, 32 → 4, 10 → 1, 11 → 2, 1 → 1; sivun pituus 10', ok: sivumaara('2026-11-04', '2027-02-02') === 10 && sivumaara('2026-11-04', '2026-12-05') === 4 && sivumaara('2026-11-04', '2026-11-13') === 1 && sivumaara('2026-11-04', '2026-11-14') === 2 && sivumaara('2026-11-04', '2026-11-04') === 1 && SIVUN_PAIVAT === 10 },
     { name: 'hakuavain: kuukausi (kartta) pyytää kevyen muodon kentat=kartta; Tänään, Viikko ja haku eivät',

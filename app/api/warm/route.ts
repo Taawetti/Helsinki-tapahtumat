@@ -82,7 +82,8 @@ async function lammitaNostot(origin: string): Promise<NostoLammitys[]> {
   }))
 }
 
-/** Hakuikkunan 10 sivua lämmitetään joka kolmannella kierroksella (15 min),
+/** Hakuikkunan 10 sivua ja päivävalikon kuukausien sivut (tämä ja seuraava
+ *  kuukausi, 28.12.2026) lämmitetään joka kolmannella kierroksella (15 min),
  *  ei joka viides minuutti: jokainen sivu lukee omat palansa Supabasen
  *  lähdevarastosta, ja kaikki 10 sivua ovat n. 1,5 × koko 90 pv aineisto
  *  (7,8 MB, mitattu 4.11.2026) — joka kierroksella se olisi kaksinkertaistanut

@@ -20,6 +20,8 @@
 import { CATEGORIES, type DateFilter } from './types'
 import { getDateRange } from './utils'
 import { KENTAT_KARTTA } from './tapahtumat-kevyt'
+import { helsinkiToday } from './helsinki-time'
+import { kuukausiVali, pikaKuukaudet } from './kuukausivalinta'
 
 /** Armonaika: kuinka kauan täyttä tulosta odotetaan ennen pikatuloksen
  *  näyttämistä. Lämpimän täyden haun p95 oli mitatusti alle 0,8 s;
@@ -188,5 +190,21 @@ export function lammitettavatParams(municipality = 'helsinki', o: { hakusivut?: 
   const { start, end } = getDateRange('search')
   const hakusivut = Array.from({ length: sivumaara(start, end) }, (_, i) =>
     ({ filter: 'search' as DateFilter, params: tapahtumaHakuParams({ dateFilter: 'search', page: i + 1, municipality }) }))
-  return [...paivaikkunat, ...hakusivut]
+  return [...paivaikkunat, ...hakusivut, ...kuukausisivujenParams(municipality)]
+}
+
+/** Päivävalikon kuukausinappien välit (tämä ja seuraava kuukausi) kaikkine
+ *  sivuineen. Kuukausi valittiin ensimmäisen kerran 28.12.2026, ja kylmänä
+ *  tammikuun neljä sivua rakentuivat 6–16 s kukin: näkymä valmistui 20 s:ssa
+ *  ja kärkikortit vaihtuivat kesken latauksen. Lämpimänä sama aukesi 0,5 s:ssa.
+ *  Lämmitetään samalla kierroksella kuin hakusivut (15 min välein); reuna
+ *  tarjoaa sitä vanhemman sivun heti ja päivittää taustalla. Osoite on sama
+ *  kuin selaimen pyyntö: 'range' + kuukauden alku ja loppu (lib/kuukausivalinta). */
+export function kuukausisivujenParams(municipality = 'helsinki', tanaan: string = helsinkiToday()): { filter: DateFilter; params: URLSearchParams }[] {
+  return pikaKuukaudet(tanaan).flatMap(({ y, m }) => {
+    const vali = kuukausiVali(y, m, tanaan)
+    if (!vali) return []
+    return Array.from({ length: sivumaara(vali.alku, vali.loppu) }, (_, i) =>
+      ({ filter: 'range' as DateFilter, params: tapahtumaHakuParams({ dateFilter: 'range', customDate: vali.alku, customDateEnd: vali.loppu, page: i + 1, municipality }) }))
+  })
 }
