@@ -13,7 +13,8 @@
 // KOLME SISÄLTÖÄ kuten InstallBannerissa, valinta lib/install asennusMuoto:
 //   native  — selain antoi beforeinstallprompt-tapahtuman → Asenna-nappi
 //   ios     — Safarin Jaa → Lisää Koti-valikkoon (Apple ei tarjoa APIa)
-//   android — ilman kehotetta: selaimen valikko → Asenna sovellus
+//   play    — Android (28.12.2026): linkki Google Play -kauppaan, myös
+//             sisäisessä selaimessa. Ei koskaan iPhonella (lib/install).
 //   inapp   — sovelluksen sisäinen selain (WhatsApp, Instagram…): asennus
 //             ei ole mahdollista; kehotus avata oikeassa selaimessa + Kopioi
 //             linkki, koska sisäisestä selaimesta ei aina pääse jakamaan
@@ -35,7 +36,7 @@ import BottomSheet from '@/components/BottomSheet'
 import { useLanguage } from '@/contexts/LanguageContext'
 import {
   subscribeInstall, getInstallPrompt, getInstallPromptServer,
-  detectPlatform, isInAppBrowser, asennusMuoto, naytaAsennuskehote, type Platform,
+  detectPlatform, isInAppBrowser, asennusMuoto, naytaAsennuskehote, PLAY_URL, kirjaaPlaySiirtyma, type Platform,
 } from '@/lib/install'
 
 interface Props {
@@ -79,7 +80,6 @@ export default function InstallSheet({ open, onClose }: Props) {
 
   const askeleet: string[] =
     muoto === 'ios' ? [t('dl.ios_1'), t('dl.ios_2'), t('dl.ios_3')]
-    : muoto === 'android' ? [t('dl.android_1'), t('install.android_menu')]
     : muoto === 'desktop' ? [t('dl.desktop_1'), t('dl.desktop_2')]
     : []
 
@@ -112,6 +112,16 @@ export default function InstallSheet({ open, onClose }: Props) {
             <Download size={20} />
             {t('install.button')}
           </button>
+        )}
+
+        {muoto === 'play' && (
+          <a href={PLAY_URL} target="_blank" rel="noopener"
+            onClick={() => { kirjaaPlaySiirtyma('sheet'); onClose() }}
+            className="flex items-center justify-center gap-2 w-full h-14 rounded-[16px] font-black text-white text-[16px] transition-all active:scale-[.99]"
+            style={{ background: 'var(--kor-nappi)', color: 'var(--kor-nappi-teksti)', boxShadow: '0 12px 32px -8px rgba(var(--kor-hehku-rgb),.55)' }}>
+            <Download size={20} />
+            {t('install.play_button')}
+          </a>
         )}
 
         {muoto === 'inapp' && (

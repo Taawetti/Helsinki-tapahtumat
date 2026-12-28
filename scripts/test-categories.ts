@@ -117,7 +117,7 @@ import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti, lapsiS
 import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPaikka, heroJarjestys, onKlubi, onIsoStandupTaiUrheilu, paikkaporras } from '../lib/picks'
 import { mapAspEvent, onAllasLiveKeikka } from '../lib/allas'
 import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtumaperhe'
-import { kirjattavaAsennusPinta, asennusMuoto } from '../lib/install'
+import { kirjattavaAsennusPinta, asennusMuoto, alustaTunnisteesta, playLinkkiSallittu, PLAY_URL } from '../lib/install'
 import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
 import { ohjelmatyyppi } from '../lib/event-classify'
@@ -5175,12 +5175,48 @@ for (const c of kwChecks) {
       ok: kirjattavaAsennusPinta(false, true, 'android') === null },
     // Asennuslevyn sisältö (4.10.2026): kehote voittaa aina, sisäinen selain
     // ennen laitetta, muuten laitteen ohjeet.
-    { name: 'asennuslevy: selaimen kehote → Asenna-nappi riippumatta laitteesta',
-      ok: asennusMuoto(true, false, 'android') === 'native' && asennusMuoto(true, false, 'ios') === 'native' && asennusMuoto(true, true, 'android') === 'native' },
-    { name: 'asennuslevy: sovelluksen sisäinen selain ilman kehotetta → "avaa oikeassa selaimessa" (ei iOS-ohjetta)',
-      ok: asennusMuoto(false, true, 'ios') === 'inapp' && asennusMuoto(false, true, 'android') === 'inapp' },
-    { name: 'asennuslevy: iPhone Safari → Jaa-ohje, Android ilman kehotetta → valikko-ohje, työpöytä → työpöydän ohje',
-      ok: asennusMuoto(false, false, 'ios') === 'ios' && asennusMuoto(false, false, 'android') === 'android' && asennusMuoto(false, false, 'desktop') === 'desktop' },
+    { name: 'asennuslevy: selaimen kehote → Asenna-nappi työpöydällä (ja iPhonella, jos selain joskus antaisi kehotteen)',
+      ok: asennusMuoto(true, false, 'desktop') === 'native' && asennusMuoto(true, false, 'ios') === 'native' },
+    { name: 'asennuslevy: sovelluksen sisäinen selain iPhonella ilman kehotetta → "avaa oikeassa selaimessa" (ei iOS-ohjetta)',
+      ok: asennusMuoto(false, true, 'ios') === 'inapp' && asennusMuoto(false, true, 'desktop') === 'inapp' },
+    { name: 'asennuslevy: iPhone Safari → Jaa-ohje, työpöytä → työpöydän ohje',
+      ok: asennusMuoto(false, false, 'ios') === 'ios' && asennusMuoto(false, false, 'desktop') === 'desktop' },
+    // Play-kauppa (omistaja 28.12.2026): Android saa aina kauppalinkin, iPhone
+    // ei koskaan. Kaikki neljä yhdistelmää kummallekin laitteelle.
+    { name: 'play: Android saa Play-kaupan joka tilanteessa (kehote, sisäinen selain, molemmat, ei kumpaakaan)',
+      ok: [[true, false], [false, true], [true, true], [false, false]].every(([k, s]) => asennusMuoto(k, s, 'android') === 'play') },
+    { name: 'play: iPhone ei saa Play-kauppaa missään tilanteessa',
+      ok: [[true, false], [false, true], [true, true], [false, false]].every(([k, s]) => asennusMuoto(k, s, 'ios') !== 'play') && playLinkkiSallittu('ios') === false },
+    { name: 'play: työpöydän asennuslevy ei vaihdu Play-kaupaksi',
+      ok: [[true, false], [false, true], [true, true], [false, false]].every(([k, s]) => asennusMuoto(k, s, 'desktop') !== 'play') },
+    { name: 'play: linkki osoittaa oikeaan sovellukseen',
+      ok: PLAY_URL === 'https://play.google.com/store/apps/details?id=fi.mitatanaan.app' },
+    // Laitetunnistus oikeilla selaintunnisteilla: Applen laite ei saa päätyä
+    // Android-haaraan millään selaimella.
+    { name: 'laite: iPhonen Safari, Chrome, Instagram ja WhatsApp → ios',
+      ok: [
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22C152 Instagram 361.0.0.35.82 (iPhone15,3; iOS 18_2; fi_FI; fi; scale=3.00; 1290x2796; 674117118)',
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 WhatsApp/24.25.80',
+        'Mozilla/5.0 (iPod touch; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.6 Mobile/15E148 Safari/604.1',
+      ].every((ua) => alustaTunnisteesta(ua, 5) === 'ios') },
+    { name: 'laite: iPad (myös Macintoshina esiintyvä iPadOS) → ios',
+      ok: alustaTunnisteesta('Mozilla/5.0 (iPad; CPU OS 17_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.7 Mobile/15E148 Safari/604.1', 5) === 'ios'
+        && alustaTunnisteesta('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15', 5) === 'ios' },
+    { name: 'laite: Mac ilman kosketusnäyttöä ja Windows → desktop (ei Play-kauppaa asennuslevyllä)',
+      ok: alustaTunnisteesta('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15', 0) === 'desktop'
+        && alustaTunnisteesta('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 0) === 'desktop' },
+    { name: 'laite: Androidin Chrome, Samsung Internet ja Instagram → android',
+      ok: [
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+        'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36',
+        'Mozilla/5.0 (Linux; Android 14; SM-A546B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.81 Mobile Safari/537.36 Instagram 361.0.0.46.88 Android',
+      ].every((ua) => alustaTunnisteesta(ua, 5) === 'android') },
+    // Applen tarkistus tulee ensin: vaikka tunnisteessa olisi molemmat sanat,
+    // tulos on ios eikä kauppalinkkiä näytetä.
+    { name: 'laite: tunniste, jossa on sekä iPhone että Android → ios',
+      ok: alustaTunnisteesta('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Android', 5) === 'ios' },
     // Paluupino (hooks/useTaaksepain): kerroksen merkintä peruutetaan vain
     // kun se on looginen kärki JA sivu on sama kuin avattaessa. Tämä on se
     // vika jossa ⋯-valikon /lataa-siirtymä katosi back():n alle.

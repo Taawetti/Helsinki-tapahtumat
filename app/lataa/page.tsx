@@ -6,7 +6,7 @@ import DownloadView from '@/components/DownloadView'
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 
-const DESC = 'Asenna Mitä tänään? puhelimeen tai tietokoneelle suoraan selaimesta — ei sovelluskauppaa. Ohjeet iPhonelle, Androidille ja tietokoneelle.'
+const DESC = 'Lataa Mitä tänään? Android-puhelimeen Google Play -kaupasta tai asenna se iPhoneen ja tietokoneelle suoraan selaimesta. Ohjeet joka laitteelle.'
 
 export const metadata: Metadata = {
   title: 'Lataa sovellus',

@@ -3,11 +3,15 @@
 // "Lataa sovellus" -sivu. Omistaja 26.8.2026: sivulle tarvitaan kohta josta
 // sovelluksen voi ladata puhelimeen ja tietokoneelle.
 //
-// TÄRKEÄ TAUSTA: tämä on PWA, ei sovelluskaupan sovellus. Sitä ei "ladata"
-// vaan asennetaan suoraan selaimesta. Sivun tehtävä on tehdä se ymmärrettäväksi
-// ja helpoksi — siksi ohjeet ovat laitekohtaiset ja käyttäjän oma laite avataan
-// ensin. Sovelluskauppaversio on tulossa myöhemmin; se sanotaan tässä ääneen,
-// jottei kävijä jää etsimään sitä.
+// TAUSTA: Androidille sovellus on Google Play -kaupassa (14.12.2026 alkaen),
+// iPhonelle ja tietokoneelle se asennetaan suoraan selaimesta (PWA). Ohjeet
+// ovat laitekohtaiset ja käyttäjän oma laite avataan ensin. App Store -versiota
+// ei ole; se sanotaan ääneen, jottei iPhone-kävijä jää etsimään sitä.
+//
+// PLAY-LINKKI (28.12.2026): Android-laitteella sivun pääpainike vie Play-
+// kauppaan. Tietokoneella linkki näkyy vain Android-välilehden ohjeiden alla.
+// iPhonella ja iPadilla linkkiä EI piirretä missään kohdassa, ei edes Android-
+// välilehdellä (lib/install playLinkkiSallittu).
 //
 // Asennuspainike voi näkyä vain siellä missä selain sen sallii (Chrome, Edge).
 // iOS:ssä asennus tehdään AINA jakovalikosta, eikä sitä voi laukaista koodista
@@ -18,7 +22,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import { Logo } from '@/components/Logo'
 import {
   subscribeInstall, getInstallPrompt, getInstallPromptServer,
-  isInstalled, detectPlatform, naytaAsennuskehote, type Platform,
+  isInstalled, detectPlatform, naytaAsennuskehote, PLAY_URL, kirjaaPlaySiirtyma, playLinkkiSallittu, type Platform,
 } from '@/lib/install'
 
 const alwaysFalse = () => false
@@ -32,7 +36,9 @@ export default function DownloadView() {
   const selaimessa = useSyncExternalStore(subscribeInstall, () => true, alwaysFalse)
   const [avattu, setAvattu] = useState<Platform | null>(null)
 
-  const laite: Platform = avattu ?? (selaimessa ? detectPlatform() : 'desktop')
+  /** Kävijän oma laite (ei valittu välilehti): tämä ratkaisee Play-linkin. */
+  const oma: Platform = selaimessa ? detectPlatform() : 'desktop'
+  const laite: Platform = avattu ?? oma
 
   async function asenna() {
     // Jaettu kehote (lib/install): tyhjentää tapahtuman käytön jälkeen ja
@@ -68,6 +74,12 @@ export default function DownloadView() {
             style={{ background: 'rgba(16,185,129,.10)', color: '#6ee7b7' }}>
             {t('dl.installed')}
           </p>
+        ) : oma === 'android' ? (
+          <a href={PLAY_URL} target="_blank" rel="noopener" onClick={() => kirjaaPlaySiirtyma('download_page')}
+            className="block text-center w-full px-5 py-3.5 rounded-2xl font-black text-[15px] text-white transition-transform active:scale-[.99] mb-8"
+            style={{ background: 'linear-gradient(150deg,#6b76ff,#5059e6)', boxShadow: '0 14px 34px -10px rgba(91,101,230,.55)' }}>
+            {t('install.play_button')}
+          </a>
         ) : prompt ? (
           <button onClick={asenna}
             className="w-full px-5 py-3.5 rounded-2xl font-black text-[15px] text-white transition-transform active:scale-[.99] mb-8"
@@ -91,7 +103,7 @@ export default function DownloadView() {
           ))}
         </div>
 
-        <ol className="space-y-3 mb-10">
+        <ol className={`space-y-3 ${laite === 'android' && oma === 'desktop' ? 'mb-5' : 'mb-10'}`}>
           {OHJEET.find((o) => o.id === laite)!.askeleet.map((k, i) => (
             <li key={k} className="flex gap-3">
               <span className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-black"
@@ -100,6 +112,17 @@ export default function DownloadView() {
             </li>
           ))}
         </ol>
+
+        {/* Tietokoneelta Android-ohjeita lukeva saa linkin kauppaan (asennuksen
+            voi lähettää sieltä omaan puhelimeen). Android-laitteella linkki on
+            jo sivun pääpainike, ja iPhonella sitä ei näytetä lainkaan. */}
+        {laite === 'android' && oma === 'desktop' && playLinkkiSallittu(oma) && (
+          <a href={PLAY_URL} target="_blank" rel="noopener" onClick={() => kirjaaPlaySiirtyma('download_page_desktop')}
+            className="inline-block text-sm px-4 py-2.5 rounded-full font-bold mb-10"
+            style={{ border: '1px solid rgba(107,118,255,.4)', color: '#a3abff' }}>
+            {t('dl.play_open')} →
+          </a>
+        )}
 
         <h2 className="text-[15px] font-black tracking-[.06em] uppercase text-white/70 mb-3">{t('dl.why')}</h2>
         <ul className="space-y-2.5 mb-9">

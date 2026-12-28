@@ -21,7 +21,7 @@ import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt,
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
 import { track } from '@/lib/track'
-import { subscribeInstall, getInstallPrompt, getInstallPromptServer, isInstalled, naytaAsennuskehote } from '@/lib/install'
+import { subscribeInstall, getInstallPrompt, getInstallPromptServer, isInstalled, naytaAsennuskehote, detectPlatform, PLAY_URL, kirjaaPlaySiirtyma } from '@/lib/install'
 import { canBuyTickets } from '@/lib/tickets'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import { useEvents, preloadEventsCache } from '@/hooks/useEvents'
@@ -2945,6 +2945,13 @@ function useInstallAction() {
   async function install() {
     // Jaettu kehote (lib/install): tyhjentää tapahtuman käytön jälkeen,
     // kirjaa hyväksynnän. null = kehotetta ei ole → ohjesivu.
+    // Android (esim. tabletti työpöytänäkymässä): Play-kauppaan. iPhone ja
+    // iPad eivät tule tähän haaraan (lib/install).
+    if (detectPlatform() === 'android') {
+      kirjaaPlaySiirtyma('header')
+      window.open(PLAY_URL, '_blank', 'noopener')
+      return
+    }
     if (prompt && (await naytaAsennuskehote('header')) !== null) return
     router.push(lang === 'en' ? '/en/download' : '/lataa')
   }

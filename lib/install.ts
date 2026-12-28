@@ -79,15 +79,42 @@ export async function naytaAsennuskehote(surface: string): Promise<'accepted' | 
   }
 }
 
-export type AsennusMuoto = 'native' | 'ios' | 'android' | 'inapp' | 'desktop'
+// ── Google Play (Android) ─────────────────────────────────────────────────
+// Sovellus on ollut Play-kaupassa 14.12.2026 alkaen (TWA fi.mitatanaan.app).
+// Omistaja 28.12.2026: Android-kävijän asennusnappi vie Play-kauppaan, koska
+// lataukset ja arvostelut kertyvät sinne ja kauppa on kävijälle tuttu. Samalla
+// omistajan ehto: "voimmeko varmistua siitä että iphone käyttäjä ei vie tuonne
+// play kauppaan". SÄÄNTÖ: Play-linkki piirretään vain, kun playLinkkiSallittu
+// on tosi, eikä se ole iPhonella tai iPadilla tosi missään tilanteessa
+// (scripts/test-categories.ts testaa jokaisen yhdistelmän).
+export const PLAY_URL = 'https://play.google.com/store/apps/details?id=fi.mitatanaan.app'
 
-/** Mikä sisältö asennuslevylle/bannerille: selaimen kehote jos sellainen on,
- *  muuten laitteen ohjeet; sovelluksen sisäisessä selaimessa asennus ei ole
- *  mahdollista lainkaan. Puhdas funktio testejä varten. */
+export type AsennusMuoto = 'native' | 'play' | 'ios' | 'inapp' | 'desktop'
+
+/** Mikä sisältö asennuslevylle/bannerille. Android saa aina Play-kaupan
+ *  (myös sovelluksen sisäisessä selaimessa, jossa selainasennus ei toimi mutta
+ *  kauppalinkki toimii). Muilla: selaimen kehote jos sellainen on, muuten
+ *  laitteen ohjeet; sisäisessä selaimessa kehotus avata oikea selain.
+ *  Puhdas funktio testejä varten. */
 export function asennusMuoto(kehote: boolean, sisainenSelain: boolean, alusta: Platform): AsennusMuoto {
+  if (alusta === 'android') return 'play'
   if (kehote) return 'native'
   if (sisainenSelain) return 'inapp'
   return alusta
+}
+
+/** Saako tällä laitteella näyttää linkin Play-kauppaan. iPhonella ja iPadilla
+ *  ei koskaan, ei edes latausivun Android-välilehdellä. Tietokoneella linkki
+ *  näkyy vain Android-ohjeiden yhteydessä (ks. DownloadView). */
+export function playLinkkiSallittu(alusta: Platform): boolean {
+  return alusta !== 'ios'
+}
+
+/** Kirjaa siirtymän Play-kauppaan. EI 'install': oikea asennus kirjautuu
+ *  sovelluksen ensimmäisestä käynnistyksestä (standalone_android), joten
+ *  napautuksen laskeminen asennukseksi tuplaisi luvun. */
+export function kirjaaPlaySiirtyma(pinta: string): void {
+  track('external_click', { surface: `play_${pinta}`, label: 'Google Play' })
 }
 
 /** Onko sovellus jo asennettu ja avattu omana sovelluksenaan.
@@ -96,19 +123,44 @@ export function asennusMuoto(kehote: boolean, sisainenSelain: boolean, alusta: P
 export function isInstalled(): boolean {
   if (typeof window === 'undefined') return false
   if (window.matchMedia?.('(display-mode: standalone)').matches) return true
+  // Play-kaupan sovellus (TWA): varmistus sen varalle, ettei standalone-kysely
+  // täsmää. Play-kehote ei saa näkyä Play-sovelluksen sisällä.
+  if (playSovelluksessa()) return true
   return (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+}
+
+const TWA_AVAIN = 'twa-v1'
+
+/** Avattiinko sivu Play-kaupan sovelluksesta. TWA:n ensimmäisen sivun
+ *  referrer on android-app://<paketti>; tieto talletetaan istunnon ajaksi,
+ *  koska seuraavilla sivuilla referrer on jo oma osoite. */
+function playSovelluksessa(): boolean {
+  try {
+    if (document.referrer.startsWith('android-app://fi.mitatanaan.app')) {
+      sessionStorage.setItem(TWA_AVAIN, '1')
+      return true
+    }
+    return sessionStorage.getItem(TWA_AVAIN) === '1'
+  } catch { return false }
 }
 
 export type Platform = 'ios' | 'android' | 'desktop'
 
-/** Karkea laitetunnistus vain OHJEIDEN valintaan — ei mitään toiminnallista
- *  riipu tästä, joten väärä arvaus ei riko mitään. Käyttäjä näkee silti
- *  kaikkien laitteiden ohjeet, tämä vain avaa oikean ensin. */
+/** Karkea laitetunnistus ohjeiden ja asennustavan valintaan. Käyttäjä näkee
+ *  latausivulla silti kaikkien laitteiden ohjeet, tämä avaa oikean ensin. */
 export function detectPlatform(): Platform {
   if (typeof navigator === 'undefined') return 'desktop'
-  const ua = navigator.userAgent
+  return alustaTunnisteesta(navigator.userAgent, typeof document !== 'undefined' ? navigator.maxTouchPoints : 0)
+}
+
+/** Laite selaimen tunnisteesta, puhtaana funktiona testejä varten.
+ *  JÄRJESTYS ON TAHALLINEN: Applen laite tarkistetaan ENSIN, joten tunniste,
+ *  jossa on iPhone, iPad tai iPod, ei voi koskaan päätyä Android-haaraan
+ *  (eikä siten Play-kauppaan). 28.12.2026 alkaen arvo ohjaa myös toimintaa:
+ *  Android-arvo vaihtaa asennusnapin Play-linkiksi. */
+export function alustaTunnisteesta(ua: string, kosketuspisteita: number): Platform {
   // iPadOS esiintyy Macintoshina; kosketuspisteet erottavat sen.
-  const iPadOS = /Macintosh/.test(ua) && typeof document !== 'undefined' && navigator.maxTouchPoints > 1
+  const iPadOS = /Macintosh/.test(ua) && kosketuspisteita > 1
   if (/iPhone|iPad|iPod/.test(ua) || iPadOS) return 'ios'
   if (/Android/.test(ua)) return 'android'
   return 'desktop'

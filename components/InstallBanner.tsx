@@ -13,6 +13,11 @@
 //   3. sovelluksen sisäinen selain (WhatsApp, Instagram…) → kehote avata
 //      sivu oikeassa selaimessa, koska asennus ei ole siellä mahdollista
 //
+// 28.12.2026: ANDROID SAA AINA PLAY-KAUPAN LINKIN (muoto 'play'), myös
+// sisäisessä selaimessa ja ilman selaimen kehotetta. iPhone ja iPad eivät
+// koskaan: muoto valitaan lib/install detectPlatformin arvosta, joka tarkistaa
+// Applen laitteen ensin.
+//
 // Työpöydällä ilman promptia (Safari/Firefox) banneria EI näytetä — siellä
 // riittää yläpalkin pysyvä latausnappi, eikä työpöytäkäyttäjää kannata
 // häiritä kelluvalla kehotteella jota ei voi täyttää yhdellä napilla.
@@ -28,7 +33,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import {
   subscribeInstall, getInstallPrompt, getInstallPromptServer, isInstalled,
   detectPlatform, isInAppBrowser, isBannerDismissed, dismissBanner,
-  naytaAsennuskehote,
+  naytaAsennuskehote, PLAY_URL, kirjaaPlaySiirtyma,
 } from '@/lib/install'
 
 const alwaysFalse = () => false
@@ -47,14 +52,15 @@ export default function InstallBanner({ odotaSelausta = false }: {
   const [dismissed, setDismissed] = useState(false)
   // Laitetieto vasta mountissa: palvelin ei tunne selainta, ja eri sisältö
   // palvelimen ja selaimen ensimmäisessä maalauksessa rikkoisi hydraation.
-  const [laite, setLaite] = useState<'native' | 'ios' | 'inapp' | null>(null)
+  const [laite, setLaite] = useState<'native' | 'play' | 'ios' | 'inapp' | null>(null)
 
   useEffect(() => {
     // Hiljennetty banneri: laite jää nulliin eikä mitään renderöidä — yksi
     // setState riittää, erillistä dismissed-asetusta ei tarvita tässä.
     if (isBannerDismissed()) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- laitetunnistus mountissa (hydraatio)
-    setLaite(isInAppBrowser() ? 'inapp' : detectPlatform() === 'ios' ? 'ios' : 'native')
+    const alusta = detectPlatform()
+    setLaite(alusta === 'android' ? 'play' : isInAppBrowser() ? 'inapp' : alusta === 'ios' ? 'ios' : 'native')
   }, [])
 
   const [selattu, setSelattu] = useState(false)
@@ -66,7 +72,7 @@ export default function InstallBanner({ odotaSelausta = false }: {
     return () => window.removeEventListener('scroll', onScroll)
   }, [odotaSelausta, selattu])
 
-  // native-muoto vaatii promptin; ios/inapp eivät (niissä ei promptia tule)
+  // native-muoto vaatii promptin; play/ios/inapp eivät (niissä ei promptia tarvita)
   const muoto = laite === 'native' ? (prompt ? 'native' : null) : laite
   if (!muoto || dismissed || installed || (odotaSelausta && !selattu)) return null
 
@@ -105,6 +111,18 @@ export default function InstallBanner({ odotaSelausta = false }: {
                 <Download size={12} />
                 {t('install.button')}
               </button>
+            </>
+          )}
+
+          {muoto === 'play' && (
+            <>
+              <p className="text-white/50 text-xs mt-0.5">{t('install.play_desc')}</p>
+              <a href={PLAY_URL} target="_blank" rel="noopener"
+                onClick={() => { kirjaaPlaySiirtyma('banner'); handleDismiss() }}
+                className="mt-3 inline-flex items-center gap-1.5 bg-[color:var(--kor)] hover:bg-[color:var(--kor2)] text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors">
+                <Download size={12} />
+                {t('install.play_button')}
+              </a>
             </>
           )}
 

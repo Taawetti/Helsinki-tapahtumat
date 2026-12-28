@@ -6,7 +6,7 @@ import DownloadView from '@/components/DownloadView'
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || 'https://mitatanaan.fi'
 
-const DESC = 'Install Mitä tänään? on your phone or computer straight from the browser — no app store. Instructions for iPhone, Android and desktop.'
+const DESC = 'Get Mitä tänään? for Android on Google Play, or install it on iPhone and desktop straight from the browser. Instructions for every device.'
 
 export const metadata: Metadata = {
   title: 'Get the app',
