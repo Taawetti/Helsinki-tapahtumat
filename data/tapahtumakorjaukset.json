@@ -317,6 +317,19 @@
         "infoUrl": "https://helsinginuusivuosi.fi/"
       },
       "muistiinpano": "Omistaja 28.12.2026: helsinginuusivuosi.fi: koko perheen juhla Kansalaistorilla klo 17, Hevisaurus. Stadissan vanha ilmoitus (45525) antaa paikaksi Senaatintorin. Koordinaatit samat kuin kaupungin kalenterin rivillä \"Helsingin uusivuosi 31.12.2026\"."
+    },
+    {
+      "id": "mirella-albumikonsertti-finlandia-talo-2027-01-08-aika",
+      "osuma": {
+        "otsikko": "mirella",
+        "paiva": "2027-01-08",
+        "paikka": "finlandia"
+      },
+      "aseta": {
+        "kello": "19:00",
+        "loppu": "21:30"
+      },
+      "muistiinpano": "28.12.2026 (omistaja: väärät ajat korjataan): finlandiatalo.fi: perjantai 8.1.2027 klo 19.00–21.30. Sovellus näytti 18.00."
     }
   ]
 }
