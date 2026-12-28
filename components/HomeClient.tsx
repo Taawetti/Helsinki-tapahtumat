@@ -21,7 +21,7 @@ import { helsinkiDateOf, helsinkiToday, helsinkiMinutesOfDay, paivaOtsikkoLyhyt,
 import { useTaaksepain } from '@/hooks/useTaaksepain'
 import { Logo } from '@/components/Logo'
 import { track } from '@/lib/track'
-import { subscribeInstall, getInstallPrompt, getInstallPromptServer, isInstalled, naytaAsennuskehote, detectPlatform, PLAY_URL, kirjaaPlaySiirtyma } from '@/lib/install'
+import { subscribeInstall, getInstallPrompt, getInstallPromptServer, isInstalled, naytaAsennuskehote, detectPlatform, PLAY_URL, kirjaaPlaySiirtyma, merkitseTapahtumaAvattu } from '@/lib/install'
 import { canBuyTickets } from '@/lib/tickets'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import { useEvents, preloadEventsCache } from '@/hooks/useEvents'
@@ -520,6 +520,9 @@ export default function HomeClient({
   const avaa = useMemo(() => {
     const tee = (surface: string) => (e: Event) => {
       track('event_open', { surface, eventId: e.id, label: e.title, meta: e.categories?.[0] })
+      // Asennuskehote saa tulla vasta, kun kävijä on itse avannut tapahtuman
+      // (lib/install kehotteenAika). Jaetun linkin valmiiksi avaama kortti ei laske.
+      merkitseTapahtumaAvattu()
       setSelectedEvent(e)
     }
     return {
@@ -2904,7 +2907,7 @@ export default function HomeClient({
         etaisyysKm={karttaSijainti && selectedEvent?.location?.lat != null && selectedEvent.location.lon != null
           ? haversineMeters(karttaSijainti[0], karttaSijainti[1], selectedEvent.location.lat, selectedEvent.location.lon) / 1000
           : null}/>
-      <InstallBanner odotaSelausta={syote} />
+      <InstallBanner korttiAuki={!!selectedEvent} />
 
       {showEiTieda && (
         <EiTiedaModal

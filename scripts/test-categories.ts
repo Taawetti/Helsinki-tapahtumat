@@ -117,7 +117,7 @@ import { isOutsideTargetAudience, isPrimaryPick, onOsallistumisformaatti, lapsiS
 import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPaikka, heroJarjestys, onKlubi, onIsoStandupTaiUrheilu, paikkaporras } from '../lib/picks'
 import { mapAspEvent, onAllasLiveKeikka } from '../lib/allas'
 import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtumaperhe'
-import { kirjattavaAsennusPinta, asennusMuoto, alustaTunnisteesta, playLinkkiSallittu, PLAY_URL } from '../lib/install'
+import { kirjattavaAsennusPinta, asennusMuoto, alustaTunnisteesta, playLinkkiSallittu, PLAY_URL, kehotteenAika, onPalaava, SELAUS_UUSI_PX, SELAUS_PALAAVA_PX } from '../lib/install'
 import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
 import { ohjelmatyyppi } from '../lib/event-classify'
@@ -5217,6 +5217,24 @@ for (const c of kwChecks) {
     // tulos on ios eikä kauppalinkkiä näytetä.
     { name: 'laite: tunniste, jossa on sekä iPhone että Android → ios',
       ok: alustaTunnisteesta('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Android', 5) === 'ios' },
+    // Asennuskehotteen ajoitus (omistajan säännöt 28.12.2026).
+    { name: 'kehote: ei koskaan heti sivun auettua, ei uudelle eikä palaavalle',
+      ok: !kehotteenAika({ palaava: false, selattuPx: 0, tapahtumaAvattu: false, korttiAuki: false })
+        && !kehotteenAika({ palaava: true, selattuPx: 0, tapahtumaAvattu: false, korttiAuki: false }) },
+    { name: 'kehote: uusi kävijä, kaksi korttia selattu → ei vielä; viisi korttia → kyllä',
+      ok: !kehotteenAika({ palaava: false, selattuPx: SELAUS_PALAAVA_PX, tapahtumaAvattu: false, korttiAuki: false })
+        && !kehotteenAika({ palaava: false, selattuPx: SELAUS_UUSI_PX - 200, tapahtumaAvattu: false, korttiAuki: false })
+        && kehotteenAika({ palaava: false, selattuPx: SELAUS_UUSI_PX, tapahtumaAvattu: false, korttiAuki: false }) },
+    { name: 'kehote: palaava kävijä, kaksi korttia selattu → kyllä',
+      ok: !kehotteenAika({ palaava: true, selattuPx: SELAUS_PALAAVA_PX - 200, tapahtumaAvattu: false, korttiAuki: false })
+        && kehotteenAika({ palaava: true, selattuPx: SELAUS_PALAAVA_PX, tapahtumaAvattu: false, korttiAuki: false }) },
+    { name: 'kehote: tapahtuman avaus riittää ilman selausta, mutta vasta kun kortti on suljettu',
+      ok: !kehotteenAika({ palaava: false, selattuPx: 0, tapahtumaAvattu: true, korttiAuki: true })
+        && kehotteenAika({ palaava: false, selattuPx: 0, tapahtumaAvattu: true, korttiAuki: false }) },
+    { name: 'kehote: ei ilmesty avoimen tapahtumakortin päälle, vaikka selaus riittäisi',
+      ok: !kehotteenAika({ palaava: true, selattuPx: 9000, tapahtumaAvattu: false, korttiAuki: true }) },
+    { name: 'kehote: palaava = ensimmäinen käynti oli eri päivänä; sama päivä tai ei talletusta = uusi',
+      ok: onPalaava('2026-12-27', '2026-12-28') && !onPalaava('2026-12-28', '2026-12-28') && !onPalaava(null, '2026-12-28') },
     // Paluupino (hooks/useTaaksepain): kerroksen merkintä peruutetaan vain
     // kun se on looginen kärki JA sivu on sama kuin avattaessa. Tämä on se
     // vika jossa ⋯-valikon /lataa-siirtymä katosi back():n alle.

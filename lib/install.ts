@@ -223,6 +223,67 @@ export function kirjattavaAsennus(): string | null {
   return kirjattavaAsennusPinta(isInstalled(), asennusJoKirjattu(), detectPlatform())
 }
 
+// ── Milloin asennuskehote saa tulla ───────────────────────────────────────
+// Omistaja 28.12.2026: "tuleeko tuo asenna sovellus ehdotus liian nopeasti ...
+// onko se ahdistava uudelle käyttäjälle". Kehote tuli hakusivuilla heti sivun
+// auettua, ennen kuin Googlesta tullut kävijä oli nähnyt mitään. Omistajan
+// valitsemat säännöt, samat joka sivulla ja joka laitteella:
+//   - EI KOSKAAN heti sivun auettua
+//   - uusi kävijä: kun hän on itse avannut tapahtuman ja sulkenut sen, TAI
+//     selannut noin viiden kortin verran
+//   - palaava kävijä (käynyt aiempana päivänä): noin kahden kortin selauksen
+//     jälkeen
+//   - kehote ei ilmesty avoimen tapahtumakortin päälle
+//   - rastista suljettu kehote pysyy poissa 14 päivää (ennallaan, ks. alla)
+// ⋯-valikon "Lataa sovellus" -rivi on tarjolla koko ajan näistä riippumatta.
+/** Syötekortti on puhelimella noin 520–600 px korkea. */
+export const SELAUS_UUSI_PX = 3000
+export const SELAUS_PALAAVA_PX = 1200
+
+/** Puhdas sääntö testejä varten. selattuPx = pisin selaus tällä sivulatauksella. */
+export function kehotteenAika(t: { palaava: boolean; selattuPx: number; tapahtumaAvattu: boolean; korttiAuki: boolean }): boolean {
+  if (t.korttiAuki) return false
+  if (t.tapahtumaAvattu) return true
+  return t.selattuPx >= (t.palaava ? SELAUS_PALAAVA_PX : SELAUS_UUSI_PX)
+}
+
+const AVATTU_AVAIN = 'install-avattu-v1'
+let avattuMuisti = false
+
+/** Kävijä avasi tapahtuman itse (ei jaetun linkin valmiiksi avaama kortti).
+ *  Tieto säilyy käynnin ajan, myös sivulta toiselle siirryttäessä. */
+export function merkitseTapahtumaAvattu(): void {
+  if (avattuMuisti) return
+  avattuMuisti = true
+  try { sessionStorage.setItem(AVATTU_AVAIN, '1') } catch { /* privaattitila: muisti riittää */ }
+  listeners.forEach((l) => l())
+}
+
+export function onTapahtumaAvattu(): boolean {
+  if (avattuMuisti) return true
+  try { return sessionStorage.getItem(AVATTU_AVAIN) === '1' } catch { return false }
+}
+
+const EKA_PAIVA_AVAIN = 'install-eka-paiva-v1'
+
+/** Puhdas: onko kävijä palaava, kun ensimmäinen käyntipäivä ja tämä päivä
+ *  tunnetaan (VVVV-KK-PP). Tyhjä talletus = ensimmäinen käynti. */
+export function onPalaava(ekaPaiva: string | null, tanaan: string): boolean {
+  return !!ekaPaiva && ekaPaiva !== tanaan
+}
+
+/** Selainkääre: tallettaa ensimmäisen käyntipäivän ja kertoo, onko kävijä
+ *  käynyt jo aiempana päivänä. Päivä on laitteen oma kalenteripäivä. */
+export function palaavaKavija(): boolean {
+  const d = new Date()
+  const tanaan = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  try {
+    const eka = localStorage.getItem(EKA_PAIVA_AVAIN)
+    if (!eka) localStorage.setItem(EKA_PAIVA_AVAIN, tanaan)
+    return onPalaava(eka, tanaan)
+  } catch { return false }
+}
+
 // ── Bannerin hiljennys ────────────────────────────────────────────────────
 // ✕ hiljentää saapumisbannerin 14 päiväksi. Aiemmin sessionStorage → banneri
 // palasi JOKA istunnossa, mikä ärsyttää vakiokävijää joka on jo päättänyt

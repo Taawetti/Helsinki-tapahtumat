@@ -18,6 +18,12 @@
 // koskaan: muoto valitaan lib/install detectPlatformin arvosta, joka tarkistaa
 // Applen laitteen ensin.
 //
+// AJOITUS (omistaja 28.12.2026, säännöt lib/install kehotteenAika): kehote ei
+// tule koskaan heti sivun auettua. Uudelle kävijälle se tulee, kun hän on
+// avannut tapahtuman ja sulkenut sen tai selannut noin viisi korttia;
+// palaavalle noin kahden kortin selauksen jälkeen. Sama joka sivulla. Sivulla,
+// joka on viittä korttia lyhyempi, sivun loppuun selaaminen riittää.
+//
 // Työpöydällä ilman promptia (Safari/Firefox) banneria EI näytetä — siellä
 // riittää yläpalkin pysyvä latausnappi, eikä työpöytäkäyttäjää kannata
 // häiritä kelluvalla kehotteella jota ei voi täyttää yhdellä napilla.
@@ -34,17 +40,14 @@ import {
   subscribeInstall, getInstallPrompt, getInstallPromptServer, isInstalled,
   detectPlatform, isInAppBrowser, isBannerDismissed, dismissBanner,
   naytaAsennuskehote, PLAY_URL, kirjaaPlaySiirtyma,
+  kehotteenAika, onTapahtumaAvattu, palaavaKavija, SELAUS_UUSI_PX,
 } from '@/lib/install'
 
 const alwaysFalse = () => false
-/** Näin pitkän selauksen jälkeen (px) kehote näytetään syöte-etusivulla: noin kaksi korttia. */
-const SELAUSKYNNYS = 1200
 
-export default function InstallBanner({ odotaSelausta = false }: {
-  /** Syöte-etusivu: kehote tulee vasta, kun kävijä on selannut syötettä.
-   *  Heti näytettynä se peitti ensimmäisen kortin sydämen, pääpainikkeen ja
-   *  kellonajan eli juuri sen, mitä varten etusivu uudistettiin. */
-  odotaSelausta?: boolean
+export default function InstallBanner({ korttiAuki = false }: {
+  /** Tapahtuman tietokortti on auki: kehote odottaa, kunnes se suljetaan. */
+  korttiAuki?: boolean
 }) {
   const { t, lang } = useLanguage()
   const prompt = useSyncExternalStore(subscribeInstall, getInstallPrompt, getInstallPromptServer)
@@ -58,23 +61,40 @@ export default function InstallBanner({ odotaSelausta = false }: {
     // Hiljennetty banneri: laite jää nulliin eikä mitään renderöidä — yksi
     // setState riittää, erillistä dismissed-asetusta ei tarvita tässä.
     if (isBannerDismissed()) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- laitetunnistus mountissa (hydraatio)
     const alusta = detectPlatform()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- laitetunnistus mountissa (hydraatio)
     setLaite(alusta === 'android' ? 'play' : isInAppBrowser() ? 'inapp' : alusta === 'ios' ? 'ios' : 'native')
   }, [])
 
-  const [selattu, setSelattu] = useState(false)
+  const tapahtumaAvattu = useSyncExternalStore(subscribeInstall, onTapahtumaAvattu, alwaysFalse)
+  const [palaava, setPalaava] = useState(false)
   useEffect(() => {
-    if (!odotaSelausta || selattu) return
-    const onScroll = () => { if (window.scrollY > SELAUSKYNNYS) setSelattu(true) }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- selainmuisti luetaan mountissa (hydraatio)
+    setPalaava(palaavaKavija())
+  }, [])
+  // Pisin selaus tällä sivulatauksella, 200 px:n portain (ei renderöintiä joka
+  // vierityksellä). Mitataan sekä ikkunasta että sivun sisäisistä vieritys-
+  // alueista (capture), koska osa näkymistä vierittää omaa säiliötään.
+  const [selattuPx, setSelattuPx] = useState(0)
+  useEffect(() => {
+    const onScroll = (e?: globalThis.Event) => {
+      const kohde = e?.target
+      const y = Math.max(window.scrollY, kohde instanceof HTMLElement ? kohde.scrollTop : 0)
+      // Lyhyt sivu (työpöydän ruudukko, hakusivu jolla on vähän tapahtumia):
+      // sivun loppuun selaaminen vastaa viittä korttia, koska enempää ei ole.
+      const pohjassa = window.scrollY >= 600 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120
+      const porras = pohjassa ? Math.max(SELAUS_UUSI_PX, Math.floor(y / 200) * 200) : Math.floor(y / 200) * 200
+      setSelattuPx((ed) => (porras > ed ? porras : ed))
+    }
     onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [odotaSelausta, selattu])
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    return () => window.removeEventListener('scroll', onScroll, { capture: true })
+  }, [])
+  const aika = kehotteenAika({ palaava, selattuPx, tapahtumaAvattu, korttiAuki })
 
   // native-muoto vaatii promptin; play/ios/inapp eivät (niissä ei promptia tarvita)
   const muoto = laite === 'native' ? (prompt ? 'native' : null) : laite
-  if (!muoto || dismissed || installed || (odotaSelausta && !selattu)) return null
+  if (!muoto || dismissed || installed || !aika) return null
 
   async function handleInstall() {
     // Jaettu kehote (lib/install): tyhjentää tapahtuman käytön jälkeen ja
