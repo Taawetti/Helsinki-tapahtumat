@@ -273,6 +273,50 @@
       "aseta": {},
       "piilota": true,
       "muistiinpano": "Omistaja 23.11.2026: kaksoiskappale. Stadissan rivi \"Stepa\" (stadissa-117612) on sama keikka; näkyviin jää \"Stepa & Heimo ilman menneisyyttä, AB\". Tarkka osuma, koska \"stepa\" sisältyy myös oikean tapahtuman otsikkoon."
+    },
+    {
+      "id": "we-love-helsinki-uudenvuodentanssit-2026-12-31-aika",
+      "osuma": {
+        "otsikko": "we love helsinki uudenvuodentanssit",
+        "paiva": "2026-12-31",
+        "paikka": "korjaamo"
+      },
+      "aseta": {
+        "kello": "18:00",
+        "loppu": "04:00"
+      },
+      "muistiinpano": "Omistaja 28.12.2026: Tiketin lipputyypit: koko ilta klo 18.00–04.00 (alkuilta 18–22, loppuilta 22–04). Kaupungin kalenterissa paikalliset ajat on kirjattu UTC:nä (18:00Z–04:00Z), joten sovellus näytti 20.00–06.00."
+    },
+    {
+      "id": "uudenvuodenaaton-stand-up-show-halo-2026-12-31-aika",
+      "osuma": {
+        "otsikko": "Uudenvuodenaaton Stand Up Show!",
+        "paiva": "2026-12-31",
+        "paikka": "halo",
+        "tarkka": true
+      },
+      "aseta": {
+        "kello": "20:00"
+      },
+      "muistiinpano": "Omistaja 28.12.2026: nauramaan.com: esitys klo 20–22, ruokailu klo 18–20. Stadissan rivi antoi ruokailun alun. Tarkka osuma: rivi \"Show & Dinner!\" alkaa oikeasti klo 18 eikä saa muuttua."
+    },
+    {
+      "id": "lasten-uudenvuodenjuhla-hevisaurus-2026-12-31-paikka",
+      "osuma": {
+        "otsikko": "lasten uudenvuodenjuhla hevisaurus",
+        "paiva": "2026-12-31",
+        "paikka": "senaatintori"
+      },
+      "aseta": {
+        "paikka": {
+          "name": "Kansalaistori",
+          "streetAddress": "Alvar Aallon kuja 1",
+          "lat": 60.17282,
+          "lon": 24.936316
+        },
+        "infoUrl": "https://helsinginuusivuosi.fi/"
+      },
+      "muistiinpano": "Omistaja 28.12.2026: helsinginuusivuosi.fi: koko perheen juhla Kansalaistorilla klo 17, Hevisaurus. Stadissan vanha ilmoitus (45525) antaa paikaksi Senaatintorin. Koordinaatit samat kuin kaupungin kalenterin rivillä \"Helsingin uusivuosi 31.12.2026\"."
     }
   ]
 }

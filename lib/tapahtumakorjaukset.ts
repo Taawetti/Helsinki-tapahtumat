@@ -75,6 +75,16 @@ export interface Tapahtumakorjaus {
      *  aukeamisen eikä esityksen alkua (Tavastia 19.11.2026: ovet 19.00,
      *  Kauko Röyhkä lavalla 20.00). Päivä ei muutu, joten osuma pysyy. */
     kello?: string
+    /** Päättymisaika "HH:MM". Jos se ei ole alkamisajan jälkeen samana päivänä,
+     *  se on seuraavan päivän puolella (klo 18–04). Tarvitaan, kun lähde on
+     *  kirjannut paikallisen ajan UTC:nä: We Love Helsingin uudenvuodentanssit
+     *  31.12.2026 näkyivät 20.00–06.00, oikea 18.00–04.00. */
+    loppu?: string
+    /** Paikka lähteen tilalle, kun lähde antaa väärän (stadissan vanha ilmoitus
+     *  "Lasten uudenvuodenjuhla – Hevisaurus" Senaatintorilla, vaikka juhla on
+     *  Kansalaistorilla, 28.12.2026). Annetut kentät korvaavat, muut (city)
+     *  säilyvät. Osuma tehdään LÄHTEEN paikalla. */
+    paikka?: { name: string; streetAddress?: string; lat?: number; lon?: number }
   }
   /** Osuva tapahtuma pois koosteesta kokonaan (kaksoiskappale, jota dedup ei
    *  tunnista). aseta jätetään tyhjäksi. */
@@ -94,6 +104,7 @@ export interface TapahtumakorjausTiedosto {
 export interface Korjattava {
   title: string
   startTime: string
+  endTime?: string | null
   location?: { name?: string | null } | null
   image?: string | null
   ticketUrl?: string | null
@@ -117,6 +128,15 @@ export function korjattuAlku(startTime: string, kello: string): string | null {
   let paiva: string
   try { paiva = helsinkiDateOf(startTime) } catch { return null }
   return helsinkiISO(Number(paiva.slice(0, 4)), Number(paiva.slice(5, 7)), Number(paiva.slice(8, 10)), h, min)
+}
+
+/** "HH:MM" → endTime: sama Helsinki-päivä kuin alku, tai seuraava päivä jos
+ *  kellonaika ei ole alun jälkeen (klo 18–04). null = kelvoton, ei muutosta. */
+export function korjattuLoppu(alku: string, kello: string): string | null {
+  const sama = korjattuAlku(alku, kello)
+  if (!sama) return null
+  if (Date.parse(sama) > Date.parse(alku)) return sama
+  return korjattuAlku(new Date(Date.parse(alku) + 24 * 3_600_000).toISOString(), kello)
 }
 
 /** Vertailumuoto: pienet kirjaimet, ääkköset pelkiksi kirjaimiksi, välimerkit välilyönneiksi. */
@@ -145,6 +165,7 @@ export function sovellaTapahtumakorjaukset<T extends Korjattava>(events: T[], ko
     for (const k of korjaukset) {
       if (!osuukoKorjaus(e, k)) continue
       const alku = k.aseta.kello ? korjattuAlku(tulos.startTime, k.aseta.kello) : null
+      const loppu = k.aseta.loppu ? korjattuLoppu(alku ?? tulos.startTime, k.aseta.loppu) : null
       tulos = {
         ...tulos,
         ...(k.aseta.image ? { image: k.aseta.image } : {}),
@@ -156,6 +177,8 @@ export function sovellaTapahtumakorjaukset<T extends Korjattava>(events: T[], ko
         ...(k.aseta.title ? { title: k.aseta.title } : {}),
         ...(k.aseta.price ? { price: k.aseta.price } : {}),
         ...(alku ? { startTime: alku, startTimeApprox: false } : {}),
+        ...(loppu ? { endTime: loppu } : {}),
+        ...(k.aseta.paikka?.name ? { location: { ...(tulos.location ?? {}), ...k.aseta.paikka } } : {}),
         ...(k.illanNosto ? { illanNosto: true } : {}),
         ...(k.eiIllanNostoihin ? { eiIllanNostoihin: true } : {}),
       }

@@ -5494,6 +5494,26 @@ odotettavat.push((async () => {
     const [r] = sovellaTapahtumakorjaukset<Korjattava>([{ title: 'Kauko Röyhkä & Voimaeläin', startTime: '2026-11-19T17:00:00+00:00', location: { name: 'Tavastia' } }], tiedosto.korjaukset)
     kCases.push({ name: 'Röyhkä 19.11.2026 Tavastiassa klo 20.00 (ei ovien 19.00)', ok: r.startTime === '2026-11-19T20:00:00+02:00', got: r.startTime })
   }
+  kCases.push({ name: 'korjaustiedoston loppu on muotoa HH:MM', ok: tiedosto.korjaukset.every((r) => r.aseta.loppu === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(r.aseta.loppu)) })
+  {
+    // loppu ja paikka (omistaja 28.12.2026): uudenvuodenaaton kolme virhettä.
+    const yo = sovellaTapahtumakorjaukset<Korjattava>([{ ...osuva, startTime: '2026-12-09T18:00:00Z', endTime: '2026-12-10T04:00:00Z' }], [{ ...k, aseta: { kello: '18:00', loppu: '04:00' } }])[0]
+    kCases.push({ name: 'loppu ennen alkua on seuraavan päivän puolella (klo 18–04)', ok: yo.startTime === '2026-12-09T18:00:00+02:00' && yo.endTime === '2026-12-10T04:00:00+02:00', got: `${yo.startTime} → ${yo.endTime}` })
+    const ilta = sovellaTapahtumakorjaukset<Korjattava>([{ ...osuva, endTime: null }], [{ ...k, aseta: { loppu: '22:00' } }])[0]
+    kCases.push({ name: 'loppu alun jälkeen on samana päivänä, alku ei muutu', ok: ilta.endTime === '2026-12-09T22:00:00+02:00' && ilta.startTime === osuva.startTime, got: String(ilta.endTime) })
+    kCases.push({ name: 'kelvoton loppu jättää päättymisajan ennalleen', ok: sovellaTapahtumakorjaukset<Korjattava>([{ ...osuva, endTime: 'x' }], [{ ...k, aseta: { loppu: '26:00' } }])[0].endTime === 'x' })
+    const siirto = sovellaTapahtumakorjaukset([{ title: 'Jannan joulu', startTime: '2026-12-09T19:00:00+02:00', location: { name: 'Kallion kirkko', city: 'Helsinki', streetAddress: '', lat: 1, lon: 2 } }], [{ ...k, aseta: { paikka: { name: 'Temppeliaukion kirkko', lat: 60.173, lon: 24.925 } } }])[0]
+    kCases.push({ name: 'paikka korvaa nimen ja koordinaatit, kaupunki säilyy', ok: siirto.location.name === 'Temppeliaukion kirkko' && siirto.location.lat === 60.173 && siirto.location.city === 'Helsinki', got: JSON.stringify(siirto.location) })
+    const uv = sovellaTapahtumakorjaukset<Korjattava>([
+      { title: 'We Love Helsinki Uudenvuodentanssit 2026', startTime: '2026-12-31T18:00:00Z', endTime: '2027-01-01T04:00:00Z', location: { name: 'Kulttuuritehdas Korjaamo' } },
+      { title: 'Uudenvuodenaaton Stand Up Show!', startTime: '2026-12-31T18:00:00+02:00', location: { name: 'Ravintola HALO' } },
+      { title: 'Uudenvuodenaaton Stand Up Show & Dinner!', startTime: '2026-12-31T18:00:00+02:00', location: { name: 'Halo' } },
+      { title: 'Lasten uudenvuodenjuhla - Hevisaurus', startTime: '2026-12-31T17:00:00+02:00', location: { name: 'Senaatintori' } },
+    ], tiedosto.korjaukset)
+    kCases.push({ name: 'uusivuosi 2026: We Love Helsinki klo 18–04, stand up klo 20 (Show & Dinner yhä 18), Hevisaurus Kansalaistorilla',
+      ok: uv[0].startTime === '2026-12-31T18:00:00+02:00' && uv[0].endTime === '2027-01-01T04:00:00+02:00' && uv[1].startTime === '2026-12-31T20:00:00+02:00' && uv[2].startTime === '2026-12-31T18:00:00+02:00' && uv[3].location?.name === 'Kansalaistori' && uv[3].startTime === '2026-12-31T17:00:00+02:00',
+      got: JSON.stringify(uv.map((x) => [x.startTime, x.endTime, x.location?.name])) })
+  }
   kCases.push({ name: 'piilotusrivillä on aina paikka eikä asetettavia kenttiä',
     ok: tiedosto.korjaukset.filter((r) => r.piilota).every((r) => (r.osuma.paikka ?? '').trim().length > 0 && Object.keys(r.aseta).length === 0) })
   {
