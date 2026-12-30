@@ -96,6 +96,12 @@ interface UseEventsResult {
   fetchingFull: boolean
   /** Näkyvä lista on osittainen (pikatulos/siemen) ja täysi haku kesken. */
   osittainen: boolean
+  /** Suodatin (päivä, kunta, laji) on juuri vaihtunut, mutta `events` on vielä
+   *  EDELLISEN suodattimen lista: uusi haku käynnistyy vasta effektissä, joten
+   *  väliin jää 1–2 ruudunpäivitystä (mitattu tuotannosta 30.12.2026: 9–25 ms,
+   *  "Huomisen parhaat poiminnat · 47 tapahtumaa", kun 47 oli tämän päivän
+   *  luku). Lukumäärää ei saa näyttää tänä aikana. */
+  vaihtumassa: boolean
   error: string | null
   hasMore: boolean
   total: number
@@ -173,6 +179,11 @@ export function useEvents({
    *  joka on tosi myös täyden mutta yli 5 min vanhan datan hiljaisessa
    *  päivityksessä (silloin skeletonit lupaisivat lisää sisältöä turhaan). */
   const [osittainen, setOsittainen] = useState(!!alkuSiemen)
+  // Minkä suodattimen haku on viimeksi käynnistetty (ks. vaihtumassa). Avain
+  // on pelkät syötteet, ei päivämääriä: kellosta riippuva avain voisi jäädä
+  // eri arvoon kuin haun oma ja piilottaa luvun pysyvästi.
+  const pyydetty = [dateFilter, customDate, customDateEnd ?? '', municipality, activeCategories.join(','), bbox ?? ''].join('|')
+  const [haettuAvain, setHaettuAvain] = useState(pyydetty)
   const [error, setError] = useState<string | null>(null)
   /** Ensimmäinen haku mountissa: siemen näytetään heti (ei skeleton-välähdystä
    *  etusivun ensimaalaukseen); myöhemmät suodatinvaihdot odottavat armonajan. */
@@ -224,6 +235,8 @@ export function useEvents({
 
       setError(null)
       setFetchingFull(false) // reset from any previous aborted fetch
+      // Samassa erässä kuin alla tuleva listan vaihto (välimuisti) tai lataustila.
+      setHaettuAvain([dateFilter, customDate, customDateEnd ?? '', municipality, activeCategories.join(','), bbox ?? ''].join('|'))
 
       // Avain ja parametrit YHDESTÄ rakentajasta (lib/events-fetch), jotta
       // esilataus ja suodatinvaihdon välimuistitarkistus osuvat samaan
@@ -455,7 +468,7 @@ export function useEvents({
     })()
   }, [dateFilter, customDate, customDateEnd, municipality, bbox, activeCategories, applySort])
 
-  return { events, loading, fetchingFull, osittainen, error, hasMore, total, generatedAt, sources, loadMore, lataaLoputSivut }
+  return { events, loading, fetchingFull, osittainen, vaihtumassa: haettuAvain !== pyydetty, error, hasMore, total, generatedAt, sources, loadMore, lataaLoputSivut }
 }
 
 // Lightweight hook for collection previews (fetches up to 10 events)

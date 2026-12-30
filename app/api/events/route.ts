@@ -636,6 +636,10 @@ export async function GET(req: NextRequest) {
     // and return events from wrong dates (e.g. past events, future events, wrong month).
     // Compare HELSINKI calendar dates: LinkedEvents emits Z-suffixed UTC times, so a
     // naive ISO-prefix compare would assign a 00:30 Helsinki event to the previous day.
+    // total seuraa myös tätä rajausta (30.12.2026): ennen se jäi lukuun ennen
+    // päivärajausta (201, kun rivejä palautettiin 52), ja työpöydän etusivu
+    // näytti sen tapahtumamääränä.
+    const ennenPaivarajausta = events.length
     events = events.filter((e: Event) => {
       const d = helsinkiDateOf(e.startTime)
       if (d >= start && d <= end) return true
@@ -650,6 +654,7 @@ export async function GET(req: NextRequest) {
       const kestoPv = (new Date(e.endTime).getTime() - new Date(e.startTime).getTime()) / 86400000
       return kestoPv > 0 && kestoPv <= 4
     })
+    total -= ennenPaivarajausta - events.length
 
     if (startAfter) {
       // Compare as timestamps, not strings — startAfter is UTC (…Z) while most

@@ -719,7 +719,7 @@ export default function HomeClient({
   // initialSearchSeed (ks. siemennetyt alla).
   const alkuSiemen = !initialSearch && alkuData && alkuData.events.length > 0 ? { events: alkuData.events, total: alkuData.total } : null
 
-  const { events: rawEvents, loading, fetchingFull, osittainen: osittainenHaku, error, hasMore, total, generatedAt, sources, loadMore, lataaLoputSivut } = useEvents({
+  const { events: rawEvents, loading, fetchingFull, osittainen: osittainenHaku, vaihtumassa, error, hasMore, generatedAt, sources, loadMore, lataaLoputSivut } = useEvents({
     // Idea-näkymä on aina "tänään" — ei riipu Discoverin päivävalinnasta (muuten
     // esim. "Huomenna" tyhjentäisi Idea-deckin tapahtumat). Ei muuta tallennettua
     // dateFilteriä, joten Discoveriin palatessa käyttäjän valinta säilyy.
@@ -753,6 +753,9 @@ export default function HomeClient({
   // näkymä on osittainen, kunnes ne ovat tulleet (ks. effekti alempana).
   const syotteenVali = syote && dateFilter === 'range' && !hakuIkkuna && mode !== 'map' && mode !== 'idea'
   const osittainen = osittainenHaku || (syotteenVali && !error && (hasMore || fetchingFull))
+  // Tapahtumamäärää ei näytetä, kun lista on vajaa TAI vielä edellisen
+  // päivävalinnan lista (hooks/useEvents vaihtumassa): luku olisi väärä.
+  const lukuOdottaa = osittainen || vaihtumassa
   // Kuukauden poiminnat tehdään koko kuukaudesta. Jos ensimmäiset 10 päivää
   // näytettäisiin heti, kärkikortit vaihtuisivat pari sekuntia myöhemmin, kun
   // loput sivut saapuvat (mitattu: ensimmäinen kortti 8.1. → 23.1.). Siksi
@@ -1127,6 +1130,26 @@ export default function HomeClient({
   const [nowTs, setNowTs] = useState<number | null>(preloadedData.luotu ?? null)
   // eslint-disable-next-line react-hooks/set-state-in-effect -- nowTs asetetaan mountissa SSR-hydraatioristiriidan välttämiseksi (vrt. kommentti yllä)
   useEffect(() => { setNowTs(esikatseluNyt()) }, [])
+  // TAUSTALTA PALUU (30.12.2026, omistaja: tapahtumamäärän pitää pitää paikkansa).
+  // nowTs asetettiin vain mountissa, joten iltapäivällä avattu ja illalla
+  // uudelleen esiin otettu sovellus näytti yhä iltapäivän luvun ja jo
+  // päättyneet tapahtumat (alle 6 h tauolla sivua ei ladata uudestaan, ks.
+  // tuoreutus ylempänä). Vähintään 10 min tauon jälkeen kello päivitetään;
+  // lyhyellä sovelluksen vaihdolla ei, ettei syötteen järjestys elä sormen
+  // alla. Jos Helsingin päivä on vaihtunut, "Tänään" tarkoittaa eri päivää
+  // ja sivu ladataan uudestaan.
+  useEffect(() => {
+    const TAUKO_MS = 10 * 60 * 1000
+    const avausPaiva = helsinkiToday()
+    let piilotettu = 0
+    const onNakyvyys = () => {
+      if (document.visibilityState === 'hidden') { piilotettu = Date.now(); return }
+      if (helsinkiToday() !== avausPaiva) { window.location.reload(); return }
+      if (piilotettu && Date.now() - piilotettu >= TAUKO_MS) setNowTs(esikatseluNyt())
+    }
+    document.addEventListener('visibilitychange', onNakyvyys)
+    return () => document.removeEventListener('visibilitychange', onNakyvyys)
+  }, [])
   const upcomingEvents = useMemo(() => {
     if (!nowTs) return events
     // Sääntö on lib/tulevat: palvelimen siemen (lib/ensiruudun-siemen)
@@ -1922,7 +1945,7 @@ export default function HomeClient({
                     Safarin ICU antoi "torstai 5.11." ja palvelin "torstaina
                     5.11." → hydraatiovirhe joka Safari-latauksella (5.11.2026). */}
                 {paivaOtsikkoLyhyt(new Date(), lang === 'en' ? 'en' : 'fi')}
-                {osittainen && !haku
+                {lukuOdottaa && !haku
                   ? ` · ${t('discover.fetching_short')}`
                   : !loading && baseEvents.length > 0 && !haku
                     ? ` · ${baseEvents.length} ${dateFilter === 'today' || dateFilter === 'tonight' ? t('discover.events_today') : t('discover.events_count')}`
@@ -1940,8 +1963,13 @@ export default function HomeClient({
               {fetchingFull ? (
                 <span className="normal-case tracking-normal">{' · '}{t('discover.updating_sources')}</span>
               ) : generatedAt && sources.length > 1 ? (
+                // Vain kellonaika. Tässä oli myös rajapinnan total ("201
+                // tapahtumaa"), joka laskettiin ennen päivärajausta ja oli eri
+                // luku kuin alla oleva tilarivi ("47 tapahtumaa tänään", omistaja
+                // 30.12.2026: määrän pitää pitää paikkansa). Määrä kerrotaan
+                // yhdessä paikassa: tilarivillä, samasta listasta kuin näkymä.
                 <span className="normal-case tracking-normal">
-                  {total > 0 ? `${' · '}${total} ${t('discover.events_count')}` : ''} · {t('share.at_time')} {formatTime(generatedAt, lang)}
+                  {' · '}{t('discover.updated_at')} {formatTime(generatedAt, lang)}
                 </span>
               ) : null}
             </p>
@@ -2120,7 +2148,7 @@ export default function HomeClient({
                 </h2>
                 {/* Haku kesken (pikatulos näkyvissä): EI lukumäärää kuin valmiina —
                     "· 3" muuttui "· 19":ksi sekuntien päästä (omistaja 24.9.2026). */}
-                {osittainen && koCatEvents.length > 0 ? (
+                {lukuOdottaa && koCatEvents.length > 0 ? (
                   <HakuKesken />
                 ) : !((loading || fetchingFull) && koCatEvents.length === 0) && (
                   <span className="text-white/30 text-[13px] font-bold">· {koCatEvents.length}</span>
@@ -2270,7 +2298,7 @@ export default function HomeClient({
                   {/* Osittaisella datalla luku olisi siemenen koko ("80 tapahtumaa
                       tänään" → 215). Rivi pysyy paikallaan, jotta mikään ei hypi. */}
                   <span className="text-[13px] font-bold" style={{ color: 'rgba(255,255,255,.55)' }}>
-                    {osittainen
+                    {lukuOdottaa
                       ? t('discover.fetching_short')
                       : `${baseEvents.length} ${dateFilter === 'today' || dateFilter === 'tonight' ? t('discover.events_today') : t('discover.events_count')}`}
                   </span>
@@ -2295,16 +2323,23 @@ export default function HomeClient({
                     const tanaan = dateFilter === 'today' || dateFilter === 'tonight'
                     return (
                       <div className="pb-1">
+                        {/* Kaupunki näkyviin ensimmäiseen ruutuun (omistaja 30.12.2026):
+                            somesta tuleva kävijä ei muuten näe, että kyse on Helsingistä.
+                            Tavallinen kappale, EI otsikko: h1 on alla (ks. heroAsHeading). */}
+                        <p data-kaupunki className="text-[11px] font-black uppercase tracking-[.2em] mb-1" style={{ color: 'rgba(255,255,255,.62)' }}>Helsinki</p>
                         <SyoteTag className="text-[16px] font-bold text-white">
                           <span aria-hidden style={{ color: 'var(--kor)' }}>✦ </span>{picksHeading}
                           {heroAsHeading && <span className="sr-only"> – {t('feed.h1_place')} – {t('seo.h1_suffix')}</span>}
                         </SyoteTag>
-                        <p className="text-[13px] font-medium mt-0.5" style={{ color: 'rgba(255,255,255,.62)' }}>
-                          {tanaan ? paivaOtsikkoLyhyt(new Date(), lang === 'en' ? 'en' : 'fi') : ''}
-                          {osittainen
-                            ? `${tanaan ? ' · ' : ''}${t('discover.fetching_short')}`
-                            : !loading && baseEvents.length > 0
-                              ? `${tanaan ? ' · ' : ''}${baseEvents.length} ${tanaan ? t('discover.events_today') : t('discover.events_count')}`
+                        {/* Vain määrä (omistaja 30.12.2026): päivä lukee jo päivänapissa
+                            ja otsikossa. Luku on sama lista, jonka "Näytä kaikki" avaa
+                            (baseEvents). Vähimmäiskorkeus pitää rivin paikallaan, kun
+                            luku vielä puuttuu (lataus), ettei syöte hypähdä. */}
+                        <p className="text-[13px] font-medium mt-0.5 min-h-[1.5em]" style={{ color: 'rgba(255,255,255,.62)' }}>
+                          {lukuOdottaa || loading
+                            ? t('discover.fetching_short')
+                            : baseEvents.length > 0
+                              ? `${baseEvents.length} ${tanaan ? t('discover.events_today') : t('discover.events_count')}`
                               : ''}
                         </p>
                         {/* Kellonaikavalinta näkyy vain, kun se on päällä: valinta
