@@ -134,16 +134,24 @@ async function fetchWeek(dt: string): Promise<StadissaRaw[]> {
 // (Aiemmin haettiin AINA vain "tänään + 4 vko" pyynnöstä riippumatta →
 // menneet tapahtumat eivät löytyneet historiasta eivätkä festivaalit
 // yli 4 viikon päästä tulevaisuuteen. Vika 8/2026.)
-async function fetchEventsForRange(start: string, end: string): Promise<{ all: StadissaRaw[]; weeks: number; failedWeeks: number }> {
+async function fetchEventsForRange(start: string, end: string): Promise<{ all: StadissaRaw[]; weeks: number; failedWeeks: number; syy: string | null }> {
   const dates = weekParamDates(start, end, 12)
   const fetches = await Promise.allSettled(dates.map(fetchWeek))
 
   const seenIds = new Set<string>()
   const all: StadissaRaw[] = []
   let failedWeeks = 0
+  // Ensimmäisen epäonnistuneen viikon syy lokiin. 2.1.2027 yön katkossa loki
+  // kertoi vain "2/2 epäonnistui", eikä syytä (aikakatkaisu) saanut selville
+  // kuin varaston kestosarakkeesta.
+  let syy: string | null = null
 
   for (const result of fetches) {
-    if (result.status !== 'fulfilled') { failedWeeks++; continue }
+    if (result.status !== 'fulfilled') {
+      failedWeeks++
+      if (!syy) syy = result.reason instanceof Error ? `${result.reason.name}: ${result.reason.message}`.slice(0, 160) : String(result.reason).slice(0, 160)
+      continue
+    }
     for (const e of result.value) {
       if (!seenIds.has(e.id)) {
         seenIds.add(e.id)
@@ -152,7 +160,7 @@ async function fetchEventsForRange(start: string, end: string): Promise<{ all: S
     }
   }
 
-  return { all, weeks: dates.length, failedWeeks }
+  return { all, weeks: dates.length, failedWeeks, syy }
 }
 
 export async function GET(req: NextRequest) {
@@ -161,8 +169,8 @@ export async function GET(req: NextRequest) {
   const end   = searchParams.get('end')   || start
 
   try {
-    const { all, weeks, failedWeeks } = await fetchEventsForRange(start, end)
-    if (failedWeeks > 0) console.error(`stadissa: ${failedWeeks}/${weeks} viikkohakua epäonnistui (${start}..${end})`)
+    const { all, weeks, failedWeeks, syy } = await fetchEventsForRange(start, end)
+    if (failedWeeks > 0) console.error(`stadissa: ${failedWeeks}/${weeks} viikkohakua epäonnistui (${start}..${end}): ${syy}`)
 
     const startTs = new Date(start).getTime()
     const endTs   = new Date(end).getTime() + 24 * 60 * 60 * 1000

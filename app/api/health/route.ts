@@ -44,6 +44,11 @@ export async function GET(req: NextRequest) {
         // hetkelliseen lähteen pätkäisyyn → varmista yhdellä tuoreella ajolla
         // ennen 503:ta.
         issues = (await checkSourceHealth(origin)).issues
+        // Syy lokiin. health_state.issues ylikirjoittuu seuraavalla terveellä
+        // mittauksella, joten 2.1.2027 yön hälytyksen syy piti päätellä
+        // lähteiden virheriveistä. Tämä rivi löytyy Vercelin lokista haulla
+        // "DEEP-HEALTH".
+        if (issues.length > 0) console.warn('DEEP-HEALTH mitattu alhaalla:', issues.join(' | '))
       }
 
       // ── HYSTEREESI (lib/health-hysteresis): max yksi tilanvaihto / vrk.

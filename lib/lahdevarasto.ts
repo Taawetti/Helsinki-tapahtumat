@@ -163,11 +163,41 @@ export function onEraantynyt(rivi: { yritetty: string | null; ok: boolean }, nyt
  *  on enintään 6 päivitysväliä vanha (tämän päivän pala 1 h, seuraava 3 h,
  *  kaukaiset 12 h). Vanhempi tai puuttuva → haetaan suoraan lähteestä.
  *  ok=false ei estä: lähteen katkossa näytetään edellinen onnistunut data
- *  (ja sources-tila kertoo katkosta). */
+ *  (ja sources-tila kertoo katkosta) — ks. lahdeYhdistetaan. */
 export function kelpaaLukuun(rivi: { haettu: string | null }, nyt: Date, tanaan: string, alku: string): boolean {
   if (!rivi.haettu) return false
   const ika = nyt.getTime() - new Date(rivi.haettu).getTime()
   return ika >= 0 && ika <= 6 * paivitysvaliMs(alku, tanaan)
+}
+
+/** Rakentajan saama TYHJÄ vastaus palalle, jossa on tapahtumia: tulkitaan
+ *  epäonnistuneeksi yritykseksi niin kauan kuin edellinen onnistunut haku on
+ *  vielä lukukelpoinen (kelpaaLukuun: tämän päivän pala 1 h, seuraava 3 h,
+ *  kaukaiset 12 h). Tapahtumat säilyvät ja uusi yritys tulee puolen välin
+ *  kuluttua.
+ *
+ *  SYY (2.1.2027, sama kuin pubivisat 12.11.2026): lähdereitit vastaavat
+ *  epäonnistuneeseen hakuun "200 + tyhjä lista". stadissa.fi jätti yöllä
+ *  vastaamatta 10 s aikarajassa, rakentaja tallensi sen onnistuneena nollana,
+ *  lähteen 98 tapahtumaa katosivat sovelluksesta ja lähdevahti hälytti.
+ *
+ *  Pitkä katko tai oikeasti tyhjentynyt pala EI jää piiloon: kun edellinen
+ *  onnistunut haku vanhenee, tyhjä vastaus hyväksytään kuten ennen (ja
+ *  lattialähteen nolla hälyttää lähdevahdissa). Hinta: peruttu tai siirretty
+ *  viimeinen tapahtuma näkyy enintään tuon ajan pidempään. */
+export function tyhjaVastausEpailyttaa(rivi: { lkm?: number | null; haettu: string | null; alku: string }, uusiLkm: number, nyt: Date, tanaan: string): boolean {
+  return uusiLkm === 0 && (rivi.lkm ?? 0) > 0 && kelpaaLukuun(rivi, nyt, tanaan, rivi.alku)
+}
+export const TYHJA_VASTAUS_VIRHE = 'tyhjä vastaus (edelliset tapahtumat säilytetty)'
+
+/** Yhdistetäänkö lähteen tapahtumat koosteeseen. ok=false kertoo vain, että
+ *  lähteen VIIMEISIN haku epäonnistui — varastossa voi silti olla edellisen
+ *  onnistuneen haun tapahtumat (tai osa paloista on kunnossa), ja ne
+ *  näytetään. Ennen 2.1.2027 kooste pudotti ne, vaikka kelpaaLukuun lupasi
+ *  toista: jokainen epäonnistunut haku vei lähteen tapahtumat näkyvistä
+ *  seuraavaan onnistuneeseen asti. Tila (sources[].ok) pysyy rehellisenä. */
+export function lahdeYhdistetaan(tulos: { ok: boolean; events: unknown[] } | undefined): boolean {
+  return !!tulos && (tulos.ok || tulos.events.length > 0)
 }
 
 // ── Tapahtumien jako paloihin ───────────────────────────────────────────────
@@ -462,7 +492,7 @@ export interface RakennusTulos {
   siivottu: number
 }
 
-interface MetaRivi { lahde: string; alku: string; loppu: string; ok: boolean; haettu: string | null; yritetty: string | null }
+interface MetaRivi { lahde: string; alku: string; loppu: string; ok: boolean; haettu: string | null; yritetty: string | null; lkm?: number | null }
 
 /**
  * Hakee erääntyneet (lähde, pala) -parit horisontista ja tallentaa ne.
@@ -499,7 +529,7 @@ export async function rakennaVarasto(o: { origin: string; nyt?: Date; budjettiMs
     tulos.siivottu = siivous.data?.length ?? 0
 
     // 3) Erääntyneet parit läheisin ensin.
-    const meta = await supabaseAdmin.from(TAULU).select('lahde, alku, loppu, ok, haettu, yritetty').in('alku', palat)
+    const meta = await supabaseAdmin.from(TAULU).select('lahde, alku, loppu, ok, haettu, yritetty, lkm').in('alku', palat)
     if (meta.error) return valmis(`luku: ${meta.error.message}`)
     const rivit = (meta.data ?? []) as MetaRivi[]
     tulos.rivit = rivit.length
@@ -517,7 +547,7 @@ export async function rakennaVarasto(o: { origin: string; nyt?: Date; budjettiMs
       if (nimet.length === 0) continue
       const raja = new Date(nyt.getTime() - paivitysvaliMs(alku, tanaan) / 2).toISOString()
       const varaus = await supabaseAdmin.from(TAULU).update({ yritetty: nytISO }).eq('alku', alku).in('lahde', nimet)
-        .or(`yritetty.is.null,yritetty.lt.${raja}`).select('lahde, alku, loppu, ok, haettu, yritetty')
+        .or(`yritetty.is.null,yritetty.lt.${raja}`).select('lahde, alku, loppu, ok, haettu, yritetty, lkm')
       if (!varaus.error) varatut.push(...((varaus.data ?? []) as MetaRivi[]))
     }
 
@@ -533,8 +563,12 @@ export async function rakennaVarasto(o: { origin: string; nyt?: Date; budjettiMs
         const vali = rakentajanVali(r.alku, r.loppu, tanaan)
         const haku = await haeLahdeVali(o.origin, r.lahde, vali.start, vali.end, aikakatkaisu)
         tulos.haettu++
-        if (haku.ok) {
-          const palanTapahtumat = haku.events.filter((e) => kuuluuPalaan(e, r.alku, r.loppu))
+        const palanTapahtumat = haku.ok ? haku.events.filter((e) => kuuluuPalaan(e, r.alku, r.loppu)) : []
+        if (haku.ok && tyhjaVastausEpailyttaa(r, palanTapahtumat.length, nyt, tanaan)) {
+          // Tyhjä vastaus palalle, jossa on tapahtumia → kuin epäonnistunut
+          // haku: tapahtumat säilyvät, uusi yritys puolen välin kuluttua.
+          epaonnistuneet.push({ lahde: r.lahde, alku: r.alku, virhe: TYHJA_VASTAUS_VIRHE, ms: haku.ms })
+        } else if (haku.ok) {
           const leima = new Date().toISOString()
           onnistuneet.push({ lahde: r.lahde, alku: r.alku, loppu: r.loppu, tapahtumat: palanTapahtumat, lkm: palanTapahtumat.length, ok: true, virhe: null, kesto_ms: haku.ms, haettu: leima, yritetty: leima })
         } else {

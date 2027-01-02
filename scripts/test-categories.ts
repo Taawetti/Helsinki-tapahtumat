@@ -118,7 +118,7 @@ import { valitseHero, kaistaA, kaistaB, onPeruttu, onVisa, iltakello, onSuuriPai
 import { mapAspEvent, onAllasLiveKeikka } from '../lib/allas'
 import { samaTapahtumaSarja, ryhmitaSarjat, sarjaEtuliite } from '../lib/tapahtumaperhe'
 import { kirjattavaAsennusPinta, asennusMuoto, alustaTunnisteesta, playLinkkiSallittu, PLAY_URL, kehotteenAika, onPalaava, SELAUS_UUSI_PX, SELAUS_PALAAVA_PX } from '../lib/install'
-import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
+import { palanAlku, palanLoppu, palatValille, horisontinPalat, palanEtaisyys, paivitysvaliMs, onEraantynyt, kelpaaLukuun, kuuluuPalaan, erittelePaloihin, jarjestaRakennettavat, normalisoiAikaleimat, jaaEriin, rakentajanVali, kattaakoVarasto, varastoonSaaKirjoittaa, ohitettavatLahteet, tyhjaVastausEpailyttaa, lahdeYhdistetaan, ULKOISET_LAHTEET, PALAN_PITUUS_PV, HORISONTTI_PV } from '../lib/lahdevarasto'
 import { saaPeruuttaa } from '../hooks/useTaaksepain'
 import { kuukausiVali, valittuKuukausi, pikaKuukaudet, kuukaudenPituus, valuuEdelliseltaIllalta } from '../lib/kuukausivalinta'
 import { ohjelmatyyppi } from '../lib/event-classify'
@@ -1387,7 +1387,9 @@ const arcFixtures: { name: string; ok: boolean }[] = []
 // 14. PAKKA: mennyt tapahtuma ei tule mukaan kortteihin (deck-taso)
 {
   const eilen = mkEvent({ id: 'ev-eilen', title: 'Eilinen keikka', startTime: '2026-08-06T19:00:00+03:00' })
-  const tuleva = mkEvent({ id: 'ev-tuleva', title: 'Tuleva keikka', startTime: '2026-12-31T19:00:00+02:00' })
+  // Suhteessa tähän hetkeen: kiinteä 31.12.2026 muuttui menneeksi vuoden
+  // vaihtuessa ja testi alkoi kaatua 1.1.2027, vaikka koodi oli ennallaan.
+  const tuleva = mkEvent({ id: 'ev-tuleva', title: 'Tuleva keikka', startTime: new Date(Date.now() + 30 * 86400000).toISOString() })
   const deck = buildDeck(
     { events: [eilen, tuleva], restaurants: [], activities: [], activityRatings: new Map() },
     { when: 'tonight', fiilis: [] },
@@ -5038,6 +5040,26 @@ for (const c of kwChecks) {
           && !kelpaaLukuun({ haettu: new Date(NYT.getTime() - 120 * 60000).toISOString() }, NYT, TANAAN, alku)
           && kelpaaLukuun({ haettu: new Date(NYT.getTime() - 120 * 60000).toISOString() }, NYT, TANAAN, horisontinPalat(TANAAN)[5])
           && !kelpaaLukuun({ haettu: null }, NYT, TANAAN, alku) },
+      // 2.1.2027: stadissa.fi jätti yöllä vastaamatta, lähdereitti vastasi
+      // "200 + tyhjä lista" ja rakentaja korvasi palan 98 tapahtumaa nollalla.
+      { name: 'varasto: tyhjä vastaus palalle jossa on tapahtumia ja tuore onnistunut haku → epäilyttää (tapahtumat säilyvät)',
+        ok: tyhjaVastausEpailyttaa({ lkm: 98, haettu: new Date(NYT.getTime() - 10 * 60000).toISOString(), alku }, 0, NYT, TANAAN) },
+      { name: 'varasto: tyhjä vastaus palalle joka oli jo tyhjä → hyväksytään (ei mitään säilytettävää)',
+        ok: !tyhjaVastausEpailyttaa({ lkm: 0, haettu: new Date(NYT.getTime() - 10 * 60000).toISOString(), alku }, 0, NYT, TANAAN)
+          && !tyhjaVastausEpailyttaa({ lkm: null, haettu: null, alku }, 0, NYT, TANAAN) },
+      { name: 'varasto: vastaus jossa on tapahtumia hyväksytään aina, vaikka määrä putoaisi (98 → 1)',
+        ok: !tyhjaVastausEpailyttaa({ lkm: 98, haettu: new Date(NYT.getTime() - 10 * 60000).toISOString(), alku }, 1, NYT, TANAAN) },
+      { name: 'varasto: pitkä katko ei jää piiloon — kun edellinen onnistunut haku on vanhentunut (tämän päivän pala yli 1 h), tyhjä hyväksytään',
+        ok: tyhjaVastausEpailyttaa({ lkm: 98, haettu: new Date(NYT.getTime() - 59 * 60000).toISOString(), alku }, 0, NYT, TANAAN)
+          && !tyhjaVastausEpailyttaa({ lkm: 98, haettu: new Date(NYT.getTime() - 61 * 60000).toISOString(), alku }, 0, NYT, TANAAN) },
+      { name: 'varasto: kaukaisen palan tyhjä vastaus epäilyttää 12 h, ei enää sen jälkeen',
+        ok: tyhjaVastausEpailyttaa({ lkm: 58, haettu: new Date(NYT.getTime() - 11 * 3600000).toISOString(), alku: horisontinPalat(TANAAN)[5] }, 0, NYT, TANAAN)
+          && !tyhjaVastausEpailyttaa({ lkm: 58, haettu: new Date(NYT.getTime() - 13 * 3600000).toISOString(), alku: horisontinPalat(TANAAN)[5] }, 0, NYT, TANAAN) },
+      { name: 'varasto: kooste yhdistää katkossa olevan lähteen säilyneet tapahtumat (ok=false + tapahtumia), ei tyhjää epäonnistunutta eikä puuttuvaa',
+        ok: lahdeYhdistetaan({ ok: false, events: [ev('s', alku + 'T19:00:00+03:00')] })
+          && lahdeYhdistetaan({ ok: true, events: [] })
+          && !lahdeYhdistetaan({ ok: false, events: [] })
+          && !lahdeYhdistetaan(undefined) },
       { name: 'varasto: palaan kuuluu alkupäivä alku−4…loppu (käynnissä-sääntö), ei aiempi eikä myöhempi, ei rikkinäinen aika',
         ok: kuuluuPalaan(ev('a', alku + 'T19:00:00+03:00'), alku, palanLoppu(alku))
           && kuuluuPalaan(ev('b', new Date(new Date(alku + 'T12:00:00Z').getTime() - 4 * 86400000).toISOString().slice(0, 10) + 'T10:00:00+03:00'), alku, palanLoppu(alku))

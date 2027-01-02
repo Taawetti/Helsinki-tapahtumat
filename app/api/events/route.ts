@@ -12,7 +12,7 @@ import { decodeHtmlEntities, httpsKuva } from '@/lib/utils'
 import { classifyEvent, extractYsoIds } from '@/lib/event-classify'
 import { eventMatchesKeyword } from '@/lib/keyword-filter'
 import { onEstettyPaikka } from '@/lib/venue-blocklist'
-import { haeUlkoisetLahteet, ULKOISET_LAHTEET } from '@/lib/lahdevarasto'
+import { haeUlkoisetLahteet, lahdeYhdistetaan, ULKOISET_LAHTEET } from '@/lib/lahdevarasto'
 import { sovellaTapahtumakorjaukset, poistaPiilotetut, type TapahtumakorjausTiedosto } from '@/lib/tapahtumakorjaukset'
 import tapahtumakorjaukset from '@/data/tapahtumakorjaukset.json'
 import { kevennaKartalle, KENTAT_KARTTA } from '@/lib/tapahtumat-kevyt'
@@ -430,7 +430,7 @@ export async function GET(req: NextRequest) {
     // vain kun päivältä löytyy täsmälleen yksi ehdokas.
     const jaetutTuotteet = jaetutLipputuotteet([
       events,
-      ...(ulkoiset ? [...ulkoiset.tulokset.values()].filter((r) => r.ok).map((r) =>
+      ...(ulkoiset ? [...ulkoiset.tulokset.values()].filter((r) => lahdeYhdistetaan(r)).map((r) =>
         r.events.map((e) => ({ ...e, startTime: normalizeHelsinkiTimestamp(e.startTime) ?? e.startTime }))) : []),
     ])
     const etsiSamaTuote = (e: Event, paiva: string): number | undefined => {
@@ -454,8 +454,10 @@ export async function GET(req: NextRequest) {
       let count = 0
       // Lähde pettänyt (varastossa ei kelvollista palaa eikä suora haku
       // onnistunut; aikakatkaisu, verkko, muu kuin 200, rikkinäinen JSON —
-      // kaikki suodattuvat lib/lahdevarasto haeLahdeValissa) → ok jää falseksi
-      if (res && res.ok) {
+      // kaikki suodattuvat lib/lahdevarasto haeLahdeValissa) → ok jää falseksi.
+      // Varastossa säilyneet edellisen onnistuneen haun tapahtumat yhdistetään
+      // silti (lahdeYhdistetaan): katko ei saa viedä tapahtumia näkyvistä.
+      if (res && lahdeYhdistetaan(res)) {
         try {
           const incomingRaw: Event[] = res.events
           // AIKAVYÖHYKE ENSIN: skraperit tuottavat naiivia seinäkelloaikaa
@@ -602,7 +604,9 @@ export async function GET(req: NextRequest) {
           }
           // Status only after the whole batch merged — a mid-merge throw
           // (malformed row) must not report the source as both ok and counted.
-          ok = true
+          // ok = lähteen viimeisin haku onnistui; count = yhdistetyt rivit
+          // (katkossa varaston säilyttämät).
+          ok = res.ok
           count = incoming.length
         } catch {
           ok = false
